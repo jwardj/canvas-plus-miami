@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Docket for Canvas",
+  "version": "0.1.0",
+  "description": "Everything due across your Canvas courses, in one list at the top of your dashboard.",
+  "content_scripts": [
+    {
+      "matches": ["https://*.instructure.com/*"],
+      "js": ["src/docket.js", "src/ui.js", "src/content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    { "resources": ["src/docket.css"], "matches": ["https://*.instructure.com/*"] }
+  ]
+}

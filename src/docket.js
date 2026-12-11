@@ -1,0 +1,128 @@
+// Docket core: Canvas API access + pure planning logic. No DOM in here.
+// Loaded as a classic script (content scripts can't be ES modules) and by node for tests.
+(function (root) {
+  const DAY = 864e5;
+
+  const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+  const byDue = (a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) || a.title.localeCompare(b.title);
+
+  // Canvas planner item -> the flat shape the UI renders.
+  function normalize(p, courses = {}, colors = {}) {
+    const pl = p.plannable || {};
+    const sub = p.submissions || {};
+    const due = pl.due_at || pl.todo_date || p.plannable_date;
+    const override = p.planner_override;
+    // Same rule as Canvas's planner: an explicit override wins, otherwise the submission decides.
+    const done = override ? !!override.marked_complete
+      : !!((sub.submitted && !sub.redo_request) || sub.excused || sub.graded);
+    return {
+      id: `${p.plannable_type}:${p.plannable_id}`,
+      type: p.plannable_type,
+      plannableId: p.plannable_id,
+      title: pl.title || pl.name || 'Untitled',
+      course: courses[p.course_id]?.code || p.context_name || 'Personal',
+      courseId: p.course_id ?? null,
+      color: colors[`course_${p.course_id}`] || null,
+      due: due ? new Date(due) : null,
+      points: pl.points_possible ?? null,
+      url: p.html_url || null,
+      missing: !!sub.missing,
+      late: !!sub.late,
+      submitted: !!sub.submitted,
+      graded: !!sub.graded,
+      done,
+      overrideId: override?.id ?? null,
+    };
+  }
+
+  // Ordered, non-empty groups for the list. Days 2-6 get their own weekday group.
+  function groups(items, now = new Date(), { showDone = false } = {}) {
+    const today = startOfDay(now).getTime();
+    const map = new Map();
+    const put = (key, label, it) => { if (!map.has(key)) map.set(key, { key, label, items: [] }); map.get(key).items.push(it); };
+    const order = ['overdue', 'today', 'tomorrow', 'd2', 'd3', 'd4', 'd5', 'd6', 'later', 'undated', 'done'];
+    for (const it of items) {
+      if (it.done) { if (showDone) put('done', 'Done', it); continue; }
+      if (!it.due) { put('undated', 'No due date', it); continue; }
+      const t = it.due.getTime();
+      const d = Math.floor((startOfDay(it.due).getTime() - today) / DAY);
+      if (t < now.getTime()) put('overdue', 'Overdue', it);
+      else if (d === 0) put('today', 'Today', it);
+      else if (d === 1) put('tomorrow', 'Tomorrow', it);
+      else if (d < 7) put(`d${d}`, it.due.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }), it);
+      else put('later', 'Later', it);
+    }
+    return order.filter((k) => map.has(k)).map((k) => (map.get(k).items.sort(byDue), map.get(k)));
+  }
+
+  // One entry per day for the runway strip, open items only.
+  function days(items, now = new Date(), n = 14) {
+    const start = startOfDay(now).getTime();
+    const out = Array.from({ length: n }, (_, i) => ({ date: new Date(start + i * DAY), items: [] }));
+    for (const it of items) {
+      if (it.done || !it.due || it.due < now) continue;
+      const i = Math.floor((startOfDay(it.due).getTime() - start) / DAY);
+      if (i >= 0 && i < n) out[i].items.push(it);
+    }
+    out.forEach((d) => d.items.sort(byDue));
+    return out;
+  }
+
+  function summary(items, now = new Date()) {
+    const open = items.filter((i) => !i.done && i.due);
+    const overdue = open.filter((i) => i.due < now);
+    const week = open.filter((i) => i.due >= now && i.due - now < 7 * DAY);
+    const pts = week.reduce((s, i) => s + (i.points || 0), 0);
+    return { overdue: overdue.length, week: week.length, points: pts };
+  }
+
+  const nextUp = (items) => items.filter((i) => !i.done && i.due).sort(byDue)[0] || null;
+
+  // ---- Canvas API (same-origin: runs inside the logged-in Canvas tab) ----
+
+  const nextLink = (h) => (h && h.match(/<([^>]+)>;\s*rel="next"/) || [])[1] || null;
+
+  async function getJSON(url, init = {}) {
+    const res = await fetch(url, { credentials: 'same-origin', ...init, headers: { Accept: 'application/json', ...init.headers } });
+    if (!res.ok) throw Object.assign(new Error(`Canvas answered ${res.status}`), { status: res.status });
+    const text = await res.text();
+    return { data: text ? JSON.parse(text.replace(/^while\(1\);/, '')) : null, next: nextLink(res.headers.get('Link')) };
+  }
+
+  async function getAll(url) {
+    let out = [];
+    // ponytail: sequential paging; 100/page means 1-2 pages for a normal semester.
+    while (url) { const r = await getJSON(url); out = out.concat(r.data); url = r.next; }
+    return out;
+  }
+
+  async function loadCanvas(now = new Date()) {
+    const start = new Date(now - 21 * DAY).toISOString();
+    const end = new Date(+now + 60 * DAY).toISOString();
+    const [raw, courses, colors] = await Promise.all([
+      getAll(`/api/v1/planner/items?start_date=${start}&end_date=${end}&per_page=100`),
+      getAll('/api/v1/courses?enrollment_state=active&per_page=100').catch(() => []),
+      getJSON('/api/v1/users/self/colors').then((r) => r.data.custom_colors || {}, () => ({})),
+    ]);
+    const byId = Object.fromEntries(courses.map((c) => [c.id, { code: shortCode(c.course_code || c.name) }]));
+    return raw.map((p) => normalize(p, byId, colors));
+  }
+
+  // "ECE 306 A FS26" -> "ECE 306". Leaves anything it doesn't recognise alone.
+  const shortCode = (s = '') => (s.match(/^[A-Z]{2,4}\s?\d{3}[A-Z]?/) || [s])[0];
+
+  const csrf = () => decodeURIComponent((document.cookie.match(/(?:^|;\s*)_csrf_token=([^;]+)/) || [])[1] || '');
+
+  // Mark done / not done in Canvas's own planner, so the checkmark shows up in the Canvas app too.
+  async function setDoneCanvas(item, done) {
+    const headers = { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf() };
+    const r = item.overrideId
+      ? await getJSON(`/api/v1/planner/overrides/${item.overrideId}`, { method: 'PUT', headers, body: JSON.stringify({ marked_complete: done }) })
+      : await getJSON('/api/v1/planner/overrides', { method: 'POST', headers, body: JSON.stringify({ plannable_type: item.type, plannable_id: item.plannableId, marked_complete: done }) });
+    return r.data?.id ?? item.overrideId;
+  }
+
+  const api = { DAY, startOfDay, normalize, groups, days, summary, nextUp, nextLink, shortCode, loadCanvas, setDoneCanvas };
+  if (typeof module !== 'undefined') module.exports = api;
+  else root.Docket = Object.assign(root.Docket || {}, api);
+})(typeof window !== 'undefined' ? window : globalThis);

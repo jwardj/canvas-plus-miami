@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docket dev harness</title>
+<!-- Renders Docket with fixture data, no Canvas needed. ?theme=light|dark forces a theme; default follows the OS. -->
+<style>body { margin: 0; padding: 32px; background: #fff; } body.dark { background: #0e141b; } @media (max-width: 640px) { body { padding: 12px; } }</style>
+<div id="host"></div>
+<script src="../src/docket.js"></script>
+<script src="../src/ui.js"></script>
+<script src="fixtures.js"></script>
+<script>
+  const q = new URLSearchParams(location.search);
+  const host = document.getElementById('host');
+  if (q.get('theme')) host.dataset.theme = q.get('theme');
+  if (q.get('theme') === 'dark' || (!q.get('theme') && matchMedia('(prefers-color-scheme: dark)').matches)) document.body.classList.add('dark');
+  localStorage.removeItem('docket:dev');
+  Docket.mount(host, {
+    css: '../src/docket.css',
+    cacheKey: 'docket:dev',
+    load: async (now) => DocketFixture(now).map((p) => Docket.normalize(p, DocketFixture.courses, DocketFixture.colors)),
+    setDone: async (it) => it.overrideId || Date.now(),
+  });
+</script>
+</html>
