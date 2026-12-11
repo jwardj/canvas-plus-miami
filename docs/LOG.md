@@ -80,3 +80,17 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - The builder flipped src/docket.js to CRLF. I restored LF so the diff stays small.
   - `state.at` now uses the injectable clock. In production that's the same as Date.now().
 - Next candidates: signed out means gone (cache keyed by user, 401 on save, re-check cached links/colors) (S); the big red "Open next up" button (S); tick updates only the status text (S)
+
+## Iteration 6: next-up and course labels you can trust (2026-12-11 15:53)
+- Why: qa-expert #1 (the yellow next-up mark sat on a 2-day-overdue item, because `nextUp` ignored the clock it was given), #2 (a course missing from /courses showed its full Canvas name, e.g. "ECE 306 A FS26: Signals"), #3 (one course with a null code and name threw inside `loadCanvas` and failed the whole load). Even N, so robustness won the tie. The product-manager picked these over the signed-out cache item (needs a user-id lookup, riskier) and the code-reviewer's tick findings (queued next).
+- Shipped:
+  - The highlighted "next up" item is now the soonest thing you can still hand in on time. Overdue work stays in the red Overdue group, without the highlight.
+  - One odd course in Canvas (no code, no name) no longer stops your whole list from loading.
+  - If Canvas leaves a course out of its course list (ended or not started yet), its rows still read "ECE 306", not the full section name.
+- Checks: tests 16/16 (next-up test rewritten for the new rule; helpers test covers `shortCode(null)` and the missing-course label; the loadCanvas test now serves a null course). ui-designer: PASS on all 4 checks, slop 2→2. qa-expert: PASS on all 4, plus probes (an item due exactly now is next up and not overdue; null or empty context_name is "Personal"; only caller is ui.js:90). a11y unchanged.
+- Screens: docs/screens/iter-06-light.png
+- Decided without Josh:
+  - Role agents ran as general-purpose agents told to read their role file. The product-manager got the five reports in a scratch file, near-verbatim (the a11y, code-review and ux reports were lightly condensed).
+  - Next-up now means "not yet past due". The old test asserted the oldest overdue item, so I treated that as a product change and rewrote it. With a course filter where everything is overdue, nothing is highlighted; qa flagged this as a product call and I left it that way (the red Overdue group already says what to chase).
+  - Kept the builder's comma-expression `shortCode`; ui-designer called it a little clever but harmless.
+- Next candidates: signed out means gone (S); open tab stays fresh: tick refetches when stale, select guard only right after a pick (S)

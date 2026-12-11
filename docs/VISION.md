@@ -13,16 +13,16 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 | Criterion | Canvas To Do | Canvas Planner | Tasks for Canvas | Better Canvas | Docket |
 |---|---|---|---|---|---|
 | Every course in one list, overdue included | ✗ 7 items, past due kept 4 weeks [^1][^8] | ✓ [^2] | ✓ "Unfinished" list, no date window [^6] | ~ overdue opt-in, cards 7 days back [^7] | ~ 3-week lookback [^3] |
-| "What's next" answerable at a glance | ✗ | ~ "Today" jump [^4] | ? | ~ date sort, 6-hour due-soon flag [^7] | ~ highlighter lands on overdue work [^3] |
+| "What's next" answerable at a glance | ✗ | ~ "Today" jump [^4] | ? | ~ date sort, 6-hour due-soon flag [^7] | ~ highlighter lands on overdue work [^3][^10] |
 | Two-week workload at a glance | ✗ | ✗ | ~ one week at a time, week paging [^6] | ✗ count-capped lists, no day view [^7] | ✓ runway |
-| Mark done syncs back to Canvas | ✓ | ✓ | ? | ✗ cross-off stored locally [^7] | ✓ planner overrides |
-| Undo a mis-click in place | ? | ✓ [^5] | ? | ✓ cross-off toggles back [^7] | ✗ row hides after 350 ms [^3] |
+| Mark done syncs back to Canvas | ✓ | ✓ | ✓ planner overrides [^10] | ✗ cross-off stored locally [^7] | ✓ planner overrides |
+| Undo a mis-click in place | ? | ✓ [^5] | ✓ "Revert" on the card [^10] | ✓ cross-off toggles back [^7] | ✗ row hides after 350 ms [^3] |
 | Instant paint (cached) | ✗ | ✗ | ? | ? | ✓ |
 | Fully usable by keyboard | ? | ? | ? | ? | ~ tab order passes; group-header focus lost on refresh [^9] |
 | WCAG AA contrast, screen-reader labels | ? | ? | ? | ? | ~ text AA both themes; status not announced, runway lost in forced colors, dark today ring 2.87:1 [^9] |
 | Progress shown as you finish | ? | ? | ✓ per-course rings, streaks [^6] | ? | ✗ row just disappears |
-| Dark mode | ✗ | ✗ | ? | ✓ | ~ follows the OS, so a dark slab on white Canvas [^9] |
-| Filter by course | ✗ | ✗ | ? | ? | ✓ |
+| Dark mode | ✗ | ✗ | ✓ [^10] | ✓ | ~ follows the OS, so a dark slab on white Canvas [^9] |
+| Filter by course | ✗ | ✗ | ✓ [^10] | ? | ✓ |
 | Personal to-dos | ? | ✓ "Add To Do" [^4] | ✓ custom + weekly recurring [^6] | ✓ custom assignments [^7] | ~ shows Canvas To Do notes, can't add one [^9] |
 | Feedback / new activity | ✓ "Recent Feedback", 4 weeks [^8] | ✓ "New Activity", Feedback/Replies/Graded pills [^4][^9] | ? | ? | ✗ fields fetched but dropped [^9] |
 | Zero setup (no token, no account) | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -36,6 +36,8 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 [^7]: ux-researcher iter 3: Better Canvas README and `js/content.js` (github.com/UseBetterCanvas/bettercanvas, main). Overdue needs `todo_overdues`/`card_overdues`; `/api/v1/planner/overrides` call is commented out; `crs` cross-off vs `rem` remove; `custom_assignments_overflow`; `num_todo_items` cap; `combineAssignments` sort and `dueSoon` at 6 h.
 [^8]: ux-researcher iter 4: Seton Hall KB, To Do List and Sidebar in the Canvas Dashboard (setonhall.atlassian.net/wiki/spaces/PUBLICKBA/pages/3773988872). Canvas's opt-in customizable student dashboard (GA April 2026) adds a Coursework widget filterable by course and Missing/Upcoming (dts.ucla.edu, canvas.rutgers.edu 2026-05-25); whether it has a day-by-day workload view or mark done is unconfirmed, so no column yet.
 [^9]: Iteration 5 internal review: accessibility-tester (headless Edge tab order, CDP forced-colors emulation, computed contrast); ui-designer (`src/docket.css:19-21` uses prefers-color-scheme, `src/content.js` never reads Canvas's theme); ux-researcher (`src/ui.js:5` labels `planner_note` as Note; `normalize` drops `new_activity`, `has_feedback`, `unread_count`; Planner pills from canvas-lms `ui/shared/planner/utilities/statusUtils.js` and `components/PlannerItem/index.tsx`).
+
+[^10]: Iteration 6: ux-researcher read Tasks for Canvas source (github.com/UseBetterCanvas/canvas-task-extension, `src/pages/Content/modules/`): `markAssignment.ts` PUT/POST `planner/overrides`; `TaskCard.tsx:277` "Revert"; course filter and dark mode in the extension; `loadMissingAssignments.ts` merges `missing_submissions`. qa-expert: `nextUp` (`src/docket.js:96`) ignores `now`, so the dev fixture highlights a 2-day-overdue item.
 
 ## Non-goals
 

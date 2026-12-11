@@ -37,7 +37,7 @@
       type: p.plannable_type,
       plannableId: p.plannable_id,
       title: pl.title || pl.name || 'Untitled',
-      course: courses[p.course_id]?.code || p.context_name || 'Personal',
+      course: courses[p.course_id]?.code || shortCode(p.context_name) || 'Personal',
       courseId: p.course_id ?? null,
       color: /^#[0-9a-f]{3,8}$/i.test(color) ? color : null,
       due,
@@ -93,7 +93,7 @@
     return { overdue: overdue.length, week: week.length, points: pts };
   }
 
-  const nextUp = (items) => items.filter((i) => work(i) && i.due).sort(byDue)[0] || null;
+  const nextUp = (items, now = new Date()) => items.filter((i) => work(i) && i.due && i.due >= now).sort(byDue)[0] || null;
 
   // Saves that finished after a load started win over that load's older answer from Canvas.
   const overlay = (items, saved, startedAt) => items.map((i) => (saved[i.id]?.at >= startedAt ? { ...i, done: saved[i.id].done, overrideId: saved[i.id].overrideId } : i));
@@ -135,7 +135,7 @@
   }
 
   // "ECE 306 A FS26" -> "ECE 306". Leaves anything it doesn't recognise alone.
-  const shortCode = (s = '') => (s.match(/^[A-Z]{2,4}\s?\d{3}[A-Z]?/) || [s])[0];
+  const shortCode = (s) => (s = String(s ?? ''), (s.match(/^[A-Z]{2,4}\s?\d{3}[A-Z]?/) || [s])[0]);
 
   const csrf = () => decodeURIComponent((document.cookie.match(/(?:^|;\s*)_csrf_token=([^;]+)/) || [])[1] || '');
 

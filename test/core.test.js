@@ -36,8 +36,12 @@ test('runway buckets open work by day', () => {
   assert.equal(ds[9].items[0].title, 'Final project report');
 });
 
-test('next up is the oldest open item', () => {
-  assert.equal(D.nextUp(items).title, 'Homework 11: Joint distributions');
+test('next up is the soonest open item not yet past due', () => {
+  assert.equal(D.nextUp(items, now).title, D.days(items, now)[0].items[0].title);
+  const it = (title, due) => ({ title, due, type: 'assignment', done: false });
+  const list = [it('Old', new Date(2026, 11, 9)), it('Soon', new Date(2026, 11, 11, 17))];
+  assert.equal(D.nextUp(list, now).title, 'Soon');
+  assert.equal(D.nextUp(list.slice(0, 1), now), null);
 });
 
 test('helpers', () => {
@@ -45,6 +49,10 @@ test('helpers', () => {
   assert.equal(D.nextLink('<https://x/api?page=5>; rel="last"'), null);
   assert.equal(D.shortCode('ECE 306 A FS26'), 'ECE 306');
   assert.equal(D.shortCode('Senior Design'), 'Senior Design');
+  assert.equal(D.shortCode(null), '');
+  assert.equal(D.shortCode(undefined), '');
+  const p = { plannable_type: 'assignment', plannable_id: 1, course_id: 7, context_name: 'ECE 306 A FS26: Signals', plannable: {} };
+  assert.equal(D.normalize(p, {}).course, 'ECE 306');
 });
 
 test('events and announcements are never overdue; all-day events are due at end of day', () => {
@@ -140,7 +148,7 @@ test('loadCanvas stays on this origin and survives an empty colors answer', asyn
     globalThis.fetch = async (u) => {
       calls.push(u);
       const planner = u.startsWith('/api/v1/planner/items');
-      const body = planner ? JSON.stringify(F(now)) : u.includes('/colors') ? colorsBody : '[]';
+      const body = planner ? JSON.stringify(F(now)) : u.includes('/colors') ? colorsBody : JSON.stringify([{ id: 9, course_code: null, name: null }]);
       return { ok: true, status: 200, text: async () => body, headers: { get: () => (planner ? '<https://evil.example/api/v1/planner/items?page=2>; rel="next"' : null) } };
     };
     const its = await D.loadCanvas(now);
