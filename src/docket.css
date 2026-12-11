@@ -1,41 +1,51 @@
-/* Docket. One loud thing: the highlighter on what's next. Everything else stays quiet. */
+/* Docket, in Miami colors (miamioh.edu/brand/style). Red and white lead; Corn Yellow is the one
+   emphasis, reserved for the next thing to do. Values are the official hexes; no tints of brand colors. */
 :host {
-  --bg: #f3f5f7;
-  --ink: #14212e;
-  --ink-2: #566472;
-  --rule: #dce1e6;
-  --mark: #ffe45c;
-  --bad: #b3261e;
-  --focus: #1f5fbf;
+  --red: #c41230;     /* Miami Red: header band only */
+  --bg: #faf9f7;      /* Warm White (web only) */
+  --ink: #000;        /* Black: text */
+  --ink-2: #666666;   /* Medium Gray: secondary text, 5.5:1 on bg */
+  --rule: #ccc9b8;    /* Medium Tan: dividers, control borders */
+  --mark: #fde778;    /* Corn Yellow: next-up highlighter */
+  --bad: #ad102a;     /* Accent Red: overdue, missing, errors */
+  --focus: #3e5468;   /* Slate Blue: focus ring */
   all: initial;
   display: block;
   margin: 0 0 24px;
   font: 15px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   color: var(--ink);
 }
+/* Dark has no brand spec: warm dark built off Dark Tan, brand red band kept, lighter red for contrast. */
 @media (prefers-color-scheme: dark) {
-  :host(:not([data-theme="light"])) { --bg: #18212b; --ink: #e6ecf1; --ink-2: #9aa8b5; --rule: #2b3743; --mark: #5f5418; --bad: #ff8a80; --focus: #8ab4f8; }
+  :host(:not([data-theme="light"])) { --bg: #1c1a17; --ink: #faf9f7; --ink-2: #ccc9b8; --rule: #423d36; --bad: #f4a0aa; --focus: #fde778; }
 }
-:host([data-theme="dark"]) { --bg: #18212b; --ink: #e6ecf1; --ink-2: #9aa8b5; --rule: #2b3743; --mark: #5f5418; --bad: #ff8a80; --focus: #8ab4f8; }
+:host([data-theme="dark"]) { --bg: #1c1a17; --ink: #faf9f7; --ink-2: #ccc9b8; --rule: #423d36; --bad: #f4a0aa; --focus: #fde778; }
 
 * { box-sizing: border-box; }
-.docket { background: var(--bg); border-radius: 12px; padding: 18px 22px 10px; max-width: 920px; }
+.docket { background: var(--bg); border-radius: 10px; padding: 0 22px 10px; max-width: 920px; overflow: hidden; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .bad { color: var(--bad); }
 
-header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.mark { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
-.controls { display: flex; align-items: center; gap: 12px; margin-left: auto; font-size: 13px; color: var(--ink-2); }
+/* Red band: name, what it is, and freshness. Controls sit on it in white. */
+header { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin: 0 -22px; padding: 12px 22px; background: var(--red); color: #fff; }
+.mark { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+.who { font-size: 12.5px; }
+.controls { display: flex; align-items: center; gap: 12px; margin-left: auto; font-size: 13px; }
 select, button {
   font: inherit; color: var(--ink); background: transparent;
   border: 1px solid var(--rule); border-radius: 6px; padding: 4px 8px;
 }
+header :is(select, button) { color: #fff; border-color: #fff; }
+header option { color: #000; }
+header input { accent-color: #fff; }
 button:hover:not(:disabled), select:hover { border-color: var(--ink-2); }
-button:disabled { opacity: 0.5; }
+header :is(button:hover:not(:disabled), select:hover) { background: #fff; color: var(--red); border-color: #fff; }
+button:disabled { opacity: 0.6; }
 .chk { display: flex; align-items: center; gap: 6px; }
 :is(a, button, select, input, summary):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+header :focus-visible { outline-color: #fff; }
 
-.sum { margin: 14px 0 12px; font-size: 21px; line-height: 1.3; font-weight: 600; letter-spacing: -0.015em; max-width: 34em; }
+.sum { margin: 16px 0 12px; font-size: 21px; line-height: 1.3; font-weight: 600; letter-spacing: -0.015em; max-width: 34em; }
 .error { margin: 12px 0 0; padding: 8px 12px; border-left: 3px solid var(--bad); background: color-mix(in srgb, var(--bad) 8%, transparent); font-size: 14px; }
 
 /* Runway: 14 days of open work. Bar height = share of points, so heavy days look heavy. */
@@ -43,10 +53,11 @@ button:disabled { opacity: 0.5; }
 .day { display: flex; flex-direction: column; gap: 4px; }
 .stack { height: 56px; display: flex; flex-direction: column-reverse; gap: 2px; padding: 3px; border-radius: 5px; background: color-mix(in srgb, var(--ink) 4%, transparent); }
 .wknd .stack { background: transparent; }
-.today .stack { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.today .stack { box-shadow: inset 0 0 0 1.5px var(--red); }
 .bar { height: max(4px, var(--h)); background: var(--c); border-radius: 2px; flex: none; max-height: 100%; }
 .dl { display: flex; justify-content: center; gap: 3px; font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .today .dl { color: var(--ink); font-weight: 700; }
+.today .dl span { color: var(--bad); }
 
 /* List */
 .group { border-top: 1px solid var(--rule); }
@@ -74,8 +85,8 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 /* The highlighter: next thing to do. */
 .next .title { background: linear-gradient(transparent 58%, var(--mark) 58%, var(--mark) 92%, transparent 92%); color: var(--ink); }
 .next .title { -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: 0 2px; margin-left: -2px; }
-@media (prefers-color-scheme: dark) { :host(:not([data-theme="light"])) .next .title { background: var(--mark); border-radius: 2px; } }
-:host([data-theme="dark"]) .next .title { background: var(--mark); border-radius: 2px; }
+@media (prefers-color-scheme: dark) { :host(:not([data-theme="light"])) .next .title { background: var(--mark); color: #000; border-radius: 2px; } }
+:host([data-theme="dark"]) .next .title { background: var(--mark); color: #000; border-radius: 2px; }
 
 .done .title { text-decoration: line-through; color: var(--ink-2); background: none; }
 .done .rule { opacity: 0.35; }
@@ -83,7 +94,8 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .empty { margin: 4px 0 14px; color: var(--ink-2); }
 
 @media (max-width: 640px) {
-  .docket { padding: 14px; }
+  .docket { padding: 0 14px 10px; }
+  header { margin: 0 -14px; padding: 12px 14px; }
   .row { grid-template-columns: 20px 3px 1fr auto; }
   .pts { display: none; }
   .runway { grid-template-columns: repeat(7, 1fr); }

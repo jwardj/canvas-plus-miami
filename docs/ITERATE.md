@@ -7,8 +7,9 @@ Each run ships **one** small, verified improvement, or nothing. Never leave the 
 The roles are in `.claude/agents/*.md`. If `product-manager`, `ui-designer` and the others appear as subagent types, launch them by name. If they don't (the session started outside this folder), launch a `general-purpose` agent and put the role file's full text, minus the frontmatter, at the top of its prompt. Every role prompt must include the absolute repo path `C:\Users\mrwar\OneDrive\Desktop\Claude\docket`.
 
 ## 0. Guard
-- If `.iterate.lock` exists and is less than 3 hours old, another run is in progress: stop.
+- If `.iterate.lock` exists, another run may be in progress. Treat the lock as stale (an earlier run died, usually at the usage limit) if it is more than 3 hours old, **or** if no file in the repo outside `.git/` has changed in the last 45 minutes. Otherwise stop.
 - Write the current time to `.iterate.lock` (it's git-ignored). Delete it when you finish, including on failure.
+- Get times from `date`, never from memory.
 - N = the highest iteration number in `docs/LOG.md` + 1. NN = N zero-padded to 2 digits.
 
 ## 1. Recover

@@ -16,3 +16,10 @@ Newest at the bottom. One entry per run, written by the orchestrator.
 - Screens: docs/screens/iter-01-light.png
 - Decided without Josh: past calendar events are dropped entirely (not shown under Done); events keep their mark-done checkbox (Canvas planner allows it); role agents ran as general-purpose agents told to read their role file rather than pasting the text; I folded the builder's `open`/`work` helpers into one `work` predicate and restored LF line endings the builder's edit tool had turned into CRLF. Not verified on live Canvas: all-day end-of-day uses the browser's timezone, which can shift a day if it differs from the Canvas profile timezone.
 - Next candidates: failed first load shows only the error, never "You're clear" (S); next-up highlights the first item due from now, not overdue work (S).
+
+## Miami direction (set interactively by Josh, 2026-12-11 10:48)
+- Why: Josh asked for Docket to feel like Miami, using One Stop Planner (Unofficial) as the reference; he liked that it looked integrated and not like AI slop, and asked for a big red button.
+- Shipped: official Miami palette (Miami Red band, Warm White panel, Black text, Medium Tan rules, Accent Red for overdue, Slate Blue focus, Corn Yellow highlighter); "Unofficial student tool. Your Canvas data stays in this tab." in the band; today marked in red on the runway.
+- Checks: tests 7/7; light and dark screenshots reviewed.
+- Screens: docs/screens/miami-light.png, docs/screens/miami-dark.png
+- Next candidates: big red button for next-up; Miami pass part 2 (palette and AA audit of every surface).

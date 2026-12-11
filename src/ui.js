@@ -95,7 +95,7 @@
       const focusAt = boxes.indexOf(shadow.activeElement);
       app.innerHTML = `<section class="docket" aria-label="Docket: everything due">
         <header>
-          <h2 class="mark">Docket</h2>
+          <div><h2 class="mark">Docket</h2><div class="who">Unofficial student tool. Your Canvas data stays in this tab.</div></div>
           <div class="controls">
             <label class="sel"><span class="sr">Course</span>
               <select data-act="course"><option value="">All courses</option>${courses.map((c) => `<option ${c === state.course ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>

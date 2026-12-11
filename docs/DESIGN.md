@@ -1,21 +1,37 @@
 # Docket design rules
 
-Docket lives inside Canvas, so it should read as a calm, precise tool sitting on top of a busy page. **Spend boldness in one place:** the yellow highlighter on the next thing to do. Everything else stays quiet.
+Docket should feel like **Miami**: it uses Miami University's own brand colors (source: [miamioh.edu/brand/style](https://miamioh.edu/brand/style/)) and sits calmly on top of a busy Canvas page. The reference point Josh liked is *One Stop Planner (Unofficial)*, a Miami student's Chrome extension. It has a Miami Red header band with white text, a plain "unofficial, your data stays on this device" line, white panels, red primary buttons with outlined secondary ones, and nothing that reads as AI slop. His one ask for it was **a big red button for the main action**.
 
-## Tokens (source of truth: `src/docket.css`)
+**Spend boldness in one place.** The red band says "Miami". Corn Yellow marks the next thing to do. Everything else stays quiet.
 
-| Token | Light | Dark | Use |
+## Miami palette (official hexes; source of truth in code: `src/docket.css`)
+
+| Brand name | Hex | Docket token | Use |
 |---|---|---|---|
-| `--bg` | #f3f5f7 | #18212b | panel |
-| `--ink` | #14212e | #e6ecf1 | text |
-| `--ink-2` | #566472 | #9aa8b5 | secondary text |
-| `--rule` | #dce1e6 | #2b3743 | dividers, control borders |
-| `--mark` | #ffe45c | #5f5418 | highlighter, next-up only |
-| `--bad` | #b3261e | #ff8a80 | overdue, missing, errors |
+| Miami Red | #C41230 | `--red` | Header band, the one primary button, today marker |
+| White | #FFFFFF | | Text and controls on the red band |
+| Warm White (web only) | #FAF9F7 | `--bg` | Panel |
+| Black | #000000 | `--ink` | Text only |
+| Medium Gray | #666666 | `--ink-2` | Secondary text |
+| Medium Tan | #CCC9B8 | `--rule` | Dividers, control borders |
+| Corn Yellow | #FDE778 | `--mark` | Next-up highlighter **only** (tertiary: "for emphasis, sparingly") |
+| Accent Red | #AD102A | `--bad` | Overdue, missing, errors |
+| Slate Blue | #3E5468 | `--focus` | Focus ring |
+| Light Tan / Dark Tan | #EDECE2 / #70685C | | Available for quiet fills or the dark theme |
 
-Course colors come from the student's own Canvas color choices, and appear only as thin rules and runway bars.
+Miami's rules, followed here:
+- Red and white dominate.
+- Never use secondary colors as if they were primary.
+- No tints or shades of brand colors.
+- Every text/background pair must pass WCAG 2.1 AA. Use Miami's accessible-pairs table; for example, Black on Corn Yellow passes, but white on Corn Yellow does not.
 
-**Type:** the system stack (Segoe UI Variable on Windows). Tabular numerals for times and points. The summary sentence is the largest text, and sentence case is used everywhere.
+Dark theme has no brand spec. It's a warm dark (#1C1A17) with Warm White text and Medium Tan secondary text. The red band stays as is, and a lighter red (#F4A0AA) is used for overdue text so it stays legible.
+
+**Trademark line:** no Miami logos, beveled M, RedHawk marks, mottos, or "Miami University" wordmark, and keep the word *Unofficial* visible. Docket should feel like Miami without pretending to be an official Miami product.
+
+Course colors come from the student's own Canvas choices, and appear only as thin rules and runway bars.
+
+**Type:** Miami's web fonts (Gotham, Proxima Nova) are licensed, so Docket uses the system stack (Segoe UI Variable on Windows), the same as One Stop Planner. Tabular numerals for times and points. The summary sentence is the largest text, and sentence case is used everywhere: no all-caps labels, even though Miami print uses them.
 
 ## Banned (these are the slop tells; reviewers score against this list)
 

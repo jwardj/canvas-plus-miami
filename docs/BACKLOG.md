@@ -3,6 +3,8 @@
 Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size. Trust bugs (wrong date, missing item, wrong done state) go first.
 
 ## Next
+- [ ] **Big red button** (Josh's own ask, from his One Stop Planner feedback): one Miami Red primary button that opens the next-up item, labeled with what it opens (e.g. "Open Homework 11"). It's the only filled red button in the UI. (S)
+- [ ] Miami pass, part 2: check that every remaining surface (runway, tags, empty/error/loading states, focus) uses only the Miami palette in docs/DESIGN.md and passes AA in both themes (S)
 - [ ] Failed first load says only the error, never "You're clear" (S, qa #3)
 - [ ] `nextUp` highlights the first open item due >= now, not overdue work; add "Next up" sr text (S, ux #1, a11y #3)
 - [ ] Mark done: disable the checkbox while the write is pending; no refresh mid-write (S, review #2)
