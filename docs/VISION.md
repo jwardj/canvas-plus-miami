@@ -18,13 +18,13 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 | Mark done syncs back to Canvas | ✓ | ✓ | ? | ✗ cross-off stored locally [^7] | ✓ planner overrides |
 | Undo a mis-click in place | ? | ✓ [^5] | ? | ✓ cross-off toggles back [^7] | ✗ row hides after 350 ms [^3] |
 | Instant paint (cached) | ✗ | ✗ | ? | ? | ✓ |
-| Fully usable by keyboard | ? | ? | ? | ? | ~ focus lost on re-render [^3] |
-| WCAG AA contrast, screen-reader labels | ? | ? | ? | ? | ~ text AA; live region and bars fail [^3] |
+| Fully usable by keyboard | ? | ? | ? | ? | ~ tab order passes; group-header focus lost on refresh [^9] |
+| WCAG AA contrast, screen-reader labels | ? | ? | ? | ? | ~ text AA both themes; status not announced, runway lost in forced colors, dark today ring 2.87:1 [^9] |
 | Progress shown as you finish | ? | ? | ✓ per-course rings, streaks [^6] | ? | ✗ row just disappears |
-| Dark mode | ✗ | ✗ | ? | ✓ | ✓ |
+| Dark mode | ✗ | ✗ | ? | ✓ | ~ follows the OS, so a dark slab on white Canvas [^9] |
 | Filter by course | ✗ | ✗ | ? | ? | ✓ |
-| Personal to-dos | ? | ✓ "Add To Do" [^4] | ✓ custom + weekly recurring [^6] | ✓ custom assignments [^7] | ✗ |
-| Feedback / new activity | ✓ "Recent Feedback", 4 weeks [^8] | ✓ "New Activity" [^4] | ? | ? | ✗ |
+| Personal to-dos | ? | ✓ "Add To Do" [^4] | ✓ custom + weekly recurring [^6] | ✓ custom assignments [^7] | ~ shows Canvas To Do notes, can't add one [^9] |
+| Feedback / new activity | ✓ "Recent Feedback", 4 weeks [^8] | ✓ "New Activity", Feedback/Replies/Graded pills [^4][^9] | ? | ? | ✗ fields fetched but dropped [^9] |
 | Zero setup (no token, no account) | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 [^1]: Sidebar To Do shows at most 7 items (https://community.canvaslms.com/t5/Canvas-Question-Forum/To-Do-Items/m-p/587703); PSU and Iowa reported To Do/List View missing assigned work (https://www.it.psu.edu/?p=239160, https://its.uiowa.edu/alert/10226, https://its.uiowa.edu/alert/10876).
@@ -35,6 +35,7 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 [^6]: ux-researcher iter 2: Tasks for Canvas README (github.com/jtcheng26/canvas-task-extension) and Chrome Web Store changelog (v1.6.4). Whether its mark-complete writes Canvas planner overrides is unconfirmed, so that cell stays ?.
 [^7]: ux-researcher iter 3: Better Canvas README and `js/content.js` (github.com/UseBetterCanvas/bettercanvas, main). Overdue needs `todo_overdues`/`card_overdues`; `/api/v1/planner/overrides` call is commented out; `crs` cross-off vs `rem` remove; `custom_assignments_overflow`; `num_todo_items` cap; `combineAssignments` sort and `dueSoon` at 6 h.
 [^8]: ux-researcher iter 4: Seton Hall KB, To Do List and Sidebar in the Canvas Dashboard (setonhall.atlassian.net/wiki/spaces/PUBLICKBA/pages/3773988872). Canvas's opt-in customizable student dashboard (GA April 2026) adds a Coursework widget filterable by course and Missing/Upcoming (dts.ucla.edu, canvas.rutgers.edu 2026-05-25); whether it has a day-by-day workload view or mark done is unconfirmed, so no column yet.
+[^9]: Iteration 5 internal review: accessibility-tester (headless Edge tab order, CDP forced-colors emulation, computed contrast); ui-designer (`src/docket.css:19-21` uses prefers-color-scheme, `src/content.js` never reads Canvas's theme); ux-researcher (`src/ui.js:5` labels `planner_note` as Note; `normalize` drops `new_activity`, `has_feedback`, `unread_count`; Planner pills from canvas-lms `ui/shared/planner/utilities/statusUtils.js` and `components/PlannerItem/index.tsx`).
 
 ## Non-goals
 

@@ -37,7 +37,7 @@
       try {
         const started = Date.now();
         state.items = D.overlay(await load(now()), state.saved, started); state.saved = {};
-        state.at = Date.now();
+        state.at = +now(); // same clock as render, so "Updated N min ago" and staleness agree
         sessionStorage.setItem(cacheKey, JSON.stringify({ at: state.at, items: state.items }));
       } catch (e) {
         if (e.status === 401) { sessionStorage.removeItem(cacheKey); state.items = []; state.at = 0; } // signed out: drop the old login's list
@@ -93,7 +93,7 @@
         s.overdue ? `<span class="bad">${s.overdue} overdue.</span>` : '',
         s.week ? `${s.week} due in the next 7 days, worth ${s.points} points.` : 'Nothing due in the next 7 days.',
       ].join(' ');
-      const status = state.loading ? 'Updating…' : state.at ? `Updated ${ago(Date.now() - state.at)}` : '';
+      const status = state.loading ? 'Updating…' : state.at ? `Updated ${ago(t - state.at)}` : '';
 
       const key = shadow.activeElement && keyOf(shadow.activeElement); // only move focus that was already in the panel
       app.innerHTML = `<section class="docket" aria-label="Docket: everything due">
@@ -159,6 +159,13 @@
     shadow.addEventListener('click', (e) => {
       if (e.target.getAttribute?.('aria-disabled') === 'true') return e.preventDefault(); // saving checkbox, or Refresh while loading
       if (e.target.dataset?.act === 'refresh') refresh();
+    });
+
+    // Keep up with the clock: rows cross midnight, "Updated" ages. render() restores focus by key, so a tick doesn't move it.
+    setInterval(() => shadow.activeElement?.tagName === 'SELECT' || render(), 60e3); // don't close an open course picker
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      if (D.stale(state.at, now()) && !state.loading) refresh(); else render();
     });
 
     render();

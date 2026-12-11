@@ -101,6 +101,9 @@
   // Where focus goes when row `id` leaves the list: the rows after it, then the ones before, nearest first.
   const neighbors = (ids, id) => { const i = ids.indexOf(id); return i < 0 ? [] : [...ids.slice(i + 1), ...ids.slice(0, i).reverse()]; };
 
+  // A tab coming back after 30+ min refetches; sooner, it just repaints against the clock. at=0 means never loaded.
+  const stale = (at, t, ms = 30 * 6e4) => +t - at > ms;
+
   // ---- Canvas API (same-origin: runs inside the logged-in Canvas tab) ----
 
   const nextLink = (h) => (h && h.match(/<([^>]+)>;\s*rel="next"/) || [])[1] || null;
@@ -145,7 +148,7 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { DAY, startOfDay, normalize, groups, days, summary, nextUp, neighbors, overlay, nextLink, shortCode, loadCanvas, setDoneCanvas };
+  const api = { DAY, startOfDay, normalize, groups, days, summary, nextUp, neighbors, stale, overlay, nextLink, shortCode, loadCanvas, setDoneCanvas };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

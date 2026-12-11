@@ -150,3 +150,17 @@ test('loadCanvas stays on this origin and survives an empty colors answer', asyn
   }
   delete globalThis.fetch;
 });
+
+test('a page left open keeps up with the clock: 23:59 today becomes overdue, runway rolls, stale after 30 min', () => {
+  const load = new Date(2026, 11, 11, 23, 50);
+  const list = [D.normalize({ ...F(load)[3], plannable_date: new Date(2026, 11, 11, 23, 59).toISOString(), plannable: { id: 1, title: 'X', due_at: new Date(2026, 11, 11, 23, 59).toISOString() } }, F.courses)];
+  assert.equal(D.groups(list, load)[0].key, 'today');
+  assert.deepEqual(D.summary(list, load), { overdue: 0, week: 1, points: 0 });
+  const later = new Date(2026, 11, 12, 0, 0, 30);
+  assert.equal(D.groups(list, later)[0].key, 'overdue');
+  assert.equal(D.summary(list, later).overdue, 1);
+  assert.equal(D.days(list, later, 14)[0].date.getDate(), 12);
+  assert.equal(D.stale(+load, new Date(+load + 29 * 6e4)), false);
+  assert.equal(D.stale(+load, new Date(+load + 31 * 6e4)), true);
+  assert.equal(D.stale(0, load), true);
+});

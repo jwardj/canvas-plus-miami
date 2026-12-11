@@ -64,3 +64,19 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - The builder rewrote ui.js and dev/index.html with LF endings. I restored their CRLF so the diff stays small. The `.gitattributes` backlog item would end this.
   - Hex check allows 3 to 8 digits, including invalid 5 and 7. They can't inject anything, so it stays.
 - Next candidates: stale or whitespace course filter hides everything (S, qa #1); no "Nothing due" before the first load succeeds (S, qa #2)
+
+## Iteration 5: Docket keeps up with the clock when the tab stays open (2026-12-11 15:41)
+- Why: qa-expert #1. If the dashboard stays open overnight, last night's work still sat under "Today", the headline count was wrong, the runway ringed yesterday, and the band said "Updated just now". The product-manager ranked this wrong-state bug above the odd-N UX lean (the big red button and the code-reviewer's signed-out cache leak come next).
+- Shipped:
+  - If you leave Canvas open, Docket redraws itself every minute: work moves into Overdue as soon as it's due, the week strip rolls over at midnight, and "Updated N min ago" keeps counting.
+  - When you come back to the tab after 30+ minutes, it fetches a fresh list; sooner than that it just redraws.
+  - The minute redraw skips while the course picker has focus, so it won't close a dropdown you're using.
+- Checks: tests 16/16 (1 new: 23:59 today goes Overdue after midnight, runway rolls, `stale()` at 29/31 min and at=0). The frontend-developer drove all 4 checks in headless Edge with a faked clock: rollover in ≤60 s, status at 1 then 2 min, hide/show at 2 min with no load and at 32 min with one refresh, focus kept on the same checkbox. ui-designer: PASS, slop 2→2; screenshots match iter 4 byte for byte (only timing changed). qa-expert: PASS on all 4. Both flagged the minute redraw closing an open course `<select>`, fixed in the fix round. a11y unchanged.
+- Screens: docs/screens/iter-05-light.png (looks the same as iter 4)
+- Decided without Josh:
+  - Role agents ran as general-purpose agents told to read their role file. The product-manager got the five reports in full.
+  - I applied the fix round's one-line `<select>` guard myself rather than relaunching frontend-developer, and re-ran tests and screenshots afterwards.
+  - Not fixed: the minute redraw still clears a text selection in the panel and can re-announce the status line. The proper fix is to update only the status text on a tick unless the day or the groups changed (S). It's added under Next candidates rather than the backlog, which is at 39 of its 40 lines.
+  - The builder flipped src/docket.js to CRLF. I restored LF so the diff stays small.
+  - `state.at` now uses the injectable clock. In production that's the same as Date.now().
+- Next candidates: signed out means gone (cache keyed by user, 401 on save, re-check cached links/colors) (S); the big red "Open next up" button (S); tick updates only the status text (S)
