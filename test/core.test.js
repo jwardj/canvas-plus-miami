@@ -172,3 +172,30 @@ test('a page left open keeps up with the clock: 23:59 today becomes overdue, run
   assert.equal(D.stale(+load, new Date(+load + 31 * 6e4)), true);
   assert.equal(D.stale(0, load), true);
 });
+
+test('work due at 00:00:00 counts on the day that just ended (New York)', () => {
+  const r = inTZ('America/New_York', (D) => {
+    const now = new Date(2026, 11, 11, 15); // Fri Dec 11, 3pm
+    const mid = { type: 'assignment', title: 'Mid', due: new Date(2026, 11, 12), points: 10 }; // Sat 00:00:00
+    const after = { type: 'assignment', title: 'After', due: new Date(2026, 11, 12, 0, 0, 1) };
+    const wk = { type: 'assignment', title: 'Wk', due: new Date(2026, 11, 18) }; // Fri Dec 18 00:00 = end of Thu, day 6
+    return {
+      zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      g: D.groups([mid, after], now).map((g) => [g.key, g.items.map((i) => i.title)]),
+      day0: D.days([mid, after], now)[0].items.map((i) => i.title),
+      sum: D.summary([mid, wk], now),
+      overdueBefore: D.groups([mid], new Date(2026, 11, 11, 23, 59, 59))[0].key,
+      overdueAfter: D.groups([mid], new Date(2026, 11, 12, 0, 0, 1))[0].key,
+      atMidnight: D.groups([mid], new Date(2026, 11, 12))[0].key,
+      runwayAtMidnight: D.days([mid], new Date(2026, 11, 12))[0].items.map((i) => i.title),
+    };
+  });
+  assert.equal(r.zone, 'America/New_York');
+  assert.deepEqual(r.g, [['today', ['Mid']], ['tomorrow', ['After']]]);
+  assert.deepEqual(r.day0, ['Mid']);
+  assert.deepEqual(r.sum, { overdue: 0, week: 2, points: 10 });
+  assert.equal(r.overdueBefore, 'today');
+  assert.equal(r.overdueAfter, 'overdue');
+  assert.equal(r.atMidnight, 'today'); // the exact instant: not past yet
+  assert.deepEqual(r.runwayAtMidnight, ['Mid']);
+});

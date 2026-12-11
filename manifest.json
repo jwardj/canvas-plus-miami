@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Docket for Canvas",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Everything due across your Canvas courses, in one list at the top of your dashboard.",
   "content_scripts": [
     {

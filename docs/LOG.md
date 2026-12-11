@@ -94,3 +94,18 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - Next-up now means "not yet past due". The old test asserted the oldest overdue item, so I treated that as a product change and rewrote it. With a course filter where everything is overdue, nothing is highlighted; qa flagged this as a product call and I left it that way (the red Overdue group already says what to chase).
   - Kept the builder's comma-expression `shortCode`; ui-designer called it a little clever but harmless.
 - Next candidates: signed out means gone (S); open tab stays fresh: tick refetches when stale, select guard only right after a pick (S)
+
+## Iteration 7: work due at midnight counts as the day before, plus the big red button (2026-12-11 16:11)
+- Why: qa-expert #1 (an assignment due Sat 00:00 showed under "Tomorrow" at "12:00 AM", so a student thinks they have Saturday when it's really due the end of Friday) plus Josh's big red button, which had waited 6 runs and was raised again by ui-designer #1 and ux-researcher #2 (next-up was only a thin yellow underline; Better Canvas flags due-soon work). Odd N leans to UX, and the PM paired the trust bug with the button because both are S and touch ui.js.
+- Shipped:
+  - Work due at exactly 12:00 AM now shows under the day it really ends ("Today", not "Tomorrow"), reads "Midnight", and lands on the right runway day and in the "next 7 days" count. It still turns overdue at the real deadline.
+  - A solid red "Open <next thing due>" button sits under the summary line and takes you straight to it. It hides when there's nothing next or no link.
+- Checks: tests 17/17 (new New York midnight test: 00:00:00 vs 00:00:01, runway, 7-day count, overdue at 23:59:59 vs 00:00:01, and now == that midnight). ui-designer: PASS on all 4 checks, slop 1→1. qa-expert: PASS on 1-3, FAIL on 4 (focus fell off the button on the minute re-render) plus an edge bug (at exactly midnight the item missed the runway). One fix round: `data-act="go"` keeps focus, `days()` clamps to day 0, `restore` no longer throws when the focused link vanishes. Fixes verified by code and tests, not in a live browser. a11y: white on Miami Red 6.0:1, hover 7.3:1; the button is a plain link with the shared focus ring.
+- Screens: docs/screens/iter-07-light.png
+- Decided without Josh:
+  - Role agents ran as general-purpose agents told to read their role file; the PM got the five reports lightly condensed in a scratch file. The ux-researcher's deep-dive this run was Better Canvas (source: github.com/UseBetterCanvas/bettercanvas js/content.js).
+  - The label is "Midnight", not QA's "11:59 PM", which would be wrong by a minute (PM call). Timed events or notes at exactly 00:00 also count as the day before; ui-designer flagged that this may surprise for events, and I left it.
+  - Button hover is the literal Accent Red #ad102a, because dark theme repoints `--bad` to a light pink that would fail with white text.
+  - Kept the yellow highlight alongside the button, though ui-designer notes next-up is now marked twice; dropping the highlight is a later call.
+  - Fixed the stale `--red` comment ("header band only") myself.
+- Next candidates: signed out means gone (S); tick doesn't wreck the page (S, now merged with the stale-refresh item)

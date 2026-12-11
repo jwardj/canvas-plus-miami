@@ -14,6 +14,7 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 |---|---|---|---|---|---|
 | Every course in one list, overdue included | ✗ 7 items, past due kept 4 weeks [^1][^8] | ✓ [^2] | ✓ "Unfinished" list, no date window [^6] | ~ overdue opt-in, cards 7 days back [^7] | ~ 3-week lookback [^3] |
 | "What's next" answerable at a glance | ✗ | ~ "Today" jump [^4] | ? | ~ date sort, 6-hour due-soon flag [^7] | ~ highlighter lands on overdue work [^3][^10] |
+| How soon or how late, in words | ? | ? | ? | ✓ "in 2 hours", "2 days ago" [^11] | ✗ absolute times only [^11] |
 | Two-week workload at a glance | ✗ | ✗ | ~ one week at a time, week paging [^6] | ✗ count-capped lists, no day view [^7] | ✓ runway |
 | Mark done syncs back to Canvas | ✓ | ✓ | ✓ planner overrides [^10] | ✗ cross-off stored locally [^7] | ✓ planner overrides |
 | Undo a mis-click in place | ? | ✓ [^5] | ✓ "Revert" on the card [^10] | ✓ cross-off toggles back [^7] | ✗ row hides after 350 ms [^3] |
@@ -38,6 +39,8 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 [^9]: Iteration 5 internal review: accessibility-tester (headless Edge tab order, CDP forced-colors emulation, computed contrast); ui-designer (`src/docket.css:19-21` uses prefers-color-scheme, `src/content.js` never reads Canvas's theme); ux-researcher (`src/ui.js:5` labels `planner_note` as Note; `normalize` drops `new_activity`, `has_feedback`, `unread_count`; Planner pills from canvas-lms `ui/shared/planner/utilities/statusUtils.js` and `components/PlannerItem/index.tsx`).
 
 [^10]: Iteration 6: ux-researcher read Tasks for Canvas source (github.com/UseBetterCanvas/canvas-task-extension, `src/pages/Content/modules/`): `markAssignment.ts` PUT/POST `planner/overrides`; `TaskCard.tsx:277` "Revert"; course filter and dark mode in the extension; `loadMissingAssignments.ts` merges `missing_submissions`. qa-expert: `nextUp` (`src/docket.js:96`) ignores `now`, so the dev fixture highlights a 2-day-overdue item.
+
+[^11]: Iteration 7: ux-researcher read Better Canvas `js/content.js` (github.com/UseBetterCanvas/bettercanvas): `formatTodoDate` appends "(in 2 hours)"/"(2 days ago)", the `relative_dues` option shows "in 3h"/"3h ago"; its To Do lists only assignments, discussions, quizzes and announcements (no calendar events). Docket's `when()` (`src/ui.js:10-15`) prints only a clock time or date. qa-expert: an item due exactly 00:00 lands in "Tomorrow" (`src/docket.js:66-70`).
 
 ## Non-goals
 

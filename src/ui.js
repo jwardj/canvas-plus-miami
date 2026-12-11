@@ -5,8 +5,8 @@
   const TYPE = { quiz: 'Quiz', discussion_topic: 'Discussion', wiki_page: 'Page', calendar_event: 'Event', planner_note: 'Note', assessment_request: 'Peer review' };
   const FALLBACK = ['#2F6FB3', '#7A4FA0', '#2E8A6A', '#B5651D', '#A3366B', '#4F6B7A'];
 
-  const time = (d) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  const date = (d) => d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const time = (d) => (D.dueDay(d) === d ? d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : 'Midnight');
+  const date = (d) => D.dueDay(d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); // midnight: the day it ends
   function when(it, group) {
     if (!it.due) return '';
     if (it.allDay) return group === 'later' || group === 'overdue' || group === 'done' ? `${date(it.due)}, All day` : 'All day';
@@ -110,6 +110,7 @@
         </header>
         ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ''}
         ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>
+        ${next?.url ? `<a class="go" data-act="go" href="${esc(next.url)}">Open ${esc(next.title)}</a>` : ''}
         ${runway(items, t)}`}
         ${gs.length ? gs.map((g) => `<details class="group g-${g.key}" data-key="${g.key}" ${state.open[g.key] ?? !['later', 'undated', 'done'].includes(g.key) ? 'open' : ''}>
           <summary><span>${esc(g.label)}</span><span class="n">${g.items.length}</span></summary>
@@ -131,7 +132,7 @@
       if (!key) return;
       // A row that left the list hands focus to the nearest focusable row title link (not in a closed group), never a checkbox.
       const el = key.act ? shadow.querySelector(`[data-act="${key.act}"]`) : key.link ? link(key.id) : box(key.id);
-      for (const e of el ? [el] : key.near.map(link)) { e?.focus({ preventScroll: true }); if (e && shadow.activeElement === e) break; }
+      for (const e of el ? [el] : key.near?.map(link) ?? []) { e?.focus({ preventScroll: true }); if (e && shadow.activeElement === e) break; }
     }
 
     shadow.addEventListener('change', async (e) => {

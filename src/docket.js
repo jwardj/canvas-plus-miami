@@ -4,8 +4,11 @@
   const DAY = 864e5;
 
   const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
-  // Calendar days from a to b. Round, not floor: a DST day is 23 or 25 hours long.
-  const dayDiff = (b, a) => Math.round((startOfDay(b) - startOfDay(a)) / DAY);
+  // Work due at exactly 00:00:00 belongs to the day that just ended (Canvas's "due midnight"). Day bucketing only;
+  // overdue still compares the real instant.
+  const dueDay = (d) => (d.getHours() || d.getMinutes() || d.getSeconds() || d.getMilliseconds() ? d : new Date(d - 1));
+  // Calendar days from a to b (b is a due date). Round, not floor: a DST day is 23 or 25 hours long.
+  const dayDiff = (b, a) => Math.round((startOfDay(dueDay(b)) - startOfDay(a)) / DAY);
   const byDue = (a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) || a.title.localeCompare(b.title);
   // Calendar events can't be late: once one has passed it's over, same as done.
   const past = (it, now) => it.type === 'calendar_event' && it.due && it.due < now;
@@ -65,9 +68,9 @@
       const t = it.due.getTime();
       const d = dayDiff(it.due, now);
       if (t < now.getTime()) put('overdue', 'Overdue', it);
-      else if (d === 0) put('today', 'Today', it);
+      else if (d <= 0) put('today', 'Today', it); // -1 only when now is that exact midnight
       else if (d === 1) put('tomorrow', 'Tomorrow', it);
-      else if (d < 7) put(`d${d}`, it.due.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }), it);
+      else if (d < 7) put(`d${d}`, dueDay(it.due).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }), it);
       else put('later', 'Later', it);
     }
     return order.filter((k) => map.has(k)).map((k) => (map.get(k).items.sort(byDue), map.get(k)));
@@ -78,7 +81,7 @@
     const out = Array.from({ length: n }, (_, i) => ({ date: new Date(now.getFullYear(), now.getMonth(), now.getDate() + i), items: [] }));
     for (const it of items) {
       if (!work(it) || !it.due || it.due < now) continue;
-      const i = dayDiff(it.due, now);
+      const i = Math.max(0, dayDiff(it.due, now)); // -1 only when now is that exact midnight, same as groups
       if (i >= 0 && i < n) out[i].items.push(it);
     }
     out.forEach((d) => d.items.sort(byDue));
@@ -148,7 +151,7 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { DAY, startOfDay, normalize, groups, days, summary, nextUp, neighbors, stale, overlay, nextLink, shortCode, loadCanvas, setDoneCanvas };
+  const api = { DAY, startOfDay, dueDay, normalize, groups, days, summary, nextUp, neighbors, stale, overlay, nextLink, shortCode, loadCanvas, setDoneCanvas };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);
