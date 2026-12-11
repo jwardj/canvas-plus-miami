@@ -9,6 +9,7 @@
   const date = (d) => d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   function when(it, group) {
     if (!it.due) return '';
+    if (it.allDay) return group === 'later' || group === 'overdue' || group === 'done' ? `${date(it.due)}, All day` : 'All day';
     if (group === 'later' || group === 'overdue' || group === 'done') return `${date(it.due)}, ${time(it.due)}`;
     return time(it.due);
   }

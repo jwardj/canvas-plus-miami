@@ -46,3 +46,21 @@ test('helpers', () => {
   assert.equal(D.shortCode('ECE 306 A FS26'), 'ECE 306');
   assert.equal(D.shortCode('Senior Design'), 'Senior Design');
 });
+
+test('events and announcements are never overdue; all-day events are due at end of day', () => {
+  const now = new Date(2026, 11, 12, 12); // Dec 12 noon local
+  const raw = [
+    { plannable_id: 1, plannable_type: 'announcement', plannable_date: new Date(2026, 11, 11, 9).toISOString(), plannable: { title: 'Ann' } },
+    { plannable_id: 2, plannable_type: 'calendar_event', plannable_date: new Date(2026, 11, 12, 9).toISOString(), plannable: { title: 'Lecture 9am' } },
+    { plannable_id: 3, plannable_type: 'calendar_event', plannable_date: new Date(2026, 11, 12).toISOString(), plannable: { title: 'All day', all_day: true } },
+  ];
+  const its = raw.map((p) => D.normalize(p));
+  const gs = D.groups(its, now);
+  assert.deepEqual(gs.map((g) => g.key), ['today']);
+  assert.deepEqual(gs[0].items.map((i) => i.title), ['All day']);
+  assert.equal(gs[0].items[0].due.getTime(), new Date(2026, 11, 12, 23, 59, 59, 999).getTime());
+  assert.equal(D.summary(its, now).overdue, 0);
+  const all = D.groups(its, now, { showDone: true }).flatMap((g) => g.items.map((i) => i.title));
+  assert.ok(!all.includes('Ann') && !all.includes('Lecture 9am'));
+  assert.equal(D.nextUp(its, now), null); // events are never next up
+});

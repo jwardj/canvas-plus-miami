@@ -12,16 +12,25 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 
 | Criterion | Canvas To Do | Canvas Planner | Tasks for Canvas | Better Canvas | Docket |
 |---|---|---|---|---|---|
-| Every course in one list, overdue included | ~ | ~ | ? | ? | ✓ (3-week lookback) |
-| "What's next" answerable at a glance | ✗ | ~ | ? | ? | ✓ highlighter |
+| Every course in one list, overdue included | ✗ [^1] | ✓ [^2] | ? | ? | ~ 3-week lookback [^3] |
+| "What's next" answerable at a glance | ✗ | ~ "Today" jump [^4] | ? | ? | ~ highlighter lands on overdue work [^3] |
 | Two-week workload at a glance | ✗ | ✗ | ? | ? | ✓ runway |
 | Mark done syncs back to Canvas | ✓ | ✓ | ? | ? | ✓ planner overrides |
+| Undo a mis-click in place | ? | ✓ [^5] | ? | ? | ✗ row hides after 350 ms [^3] |
 | Instant paint (cached) | ✗ | ✗ | ? | ? | ✓ |
-| Fully usable by keyboard | ? | ? | ? | ? | ~ |
-| WCAG AA contrast, screen-reader labels | ? | ? | ? | ? | ~ |
+| Fully usable by keyboard | ? | ? | ? | ? | ~ focus lost on re-render [^3] |
+| WCAG AA contrast, screen-reader labels | ? | ? | ? | ? | ~ text AA; live region and bars fail [^3] |
 | Dark mode | ✗ | ✗ | ? | ✓ | ✓ |
 | Filter by course | ✗ | ✗ | ? | ? | ✓ |
+| Personal to-dos | ? | ✓ "Add To Do" [^4] | ? | ? | ✗ |
+| Feedback / new activity | ? | ✓ "New Activity" [^4] | ? | ? | ✗ |
 | Zero setup (no token, no account) | ✓ | ✓ | ✓ | ✓ | ✓ |
+
+[^1]: Sidebar To Do shows at most 7 items (https://community.canvaslms.com/t5/Canvas-Question-Forum/To-Do-Items/m-p/587703); PSU and Iowa reported To Do/List View missing assigned work (https://www.it.psu.edu/?p=239160, https://its.uiowa.edu/alert/10226, https://its.uiowa.edu/alert/10876).
+[^2]: Missing-items banner reads the opportunities feed with no date window (canvas-lms `ui/shared/planner/components/MissingAssignments/index.tsx`).
+[^3]: Iteration 1 internal review: `src/docket.js` 21-day window and `nextUp`; `src/ui.js` 350 ms re-render and innerHTML focus loss; contrast ratios from accessibility-tester.
+[^4]: canvas-lms `ui/shared/planner/components/PlannerHeader/index.tsx` (Today, Add To Do, New Activity).
+[^5]: canvas-lms `ui/shared/planner/components/CompletedItemsFacade/index.tsx` keeps completed items in place per day.
 
 ## Non-goals
 

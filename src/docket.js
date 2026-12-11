@@ -5,12 +5,20 @@
 
   const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
   const byDue = (a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) || a.title.localeCompare(b.title);
+  // Calendar events can't be late: once one has passed it's over, same as done.
+  const past = (it, now) => it.type === 'calendar_event' && it.due && it.due < now;
+  // Only open assignments, quizzes, discussions and notes are work. Events show in the list but never
+  // count, never fill the runway and are never next up; announcements never show at all.
+  const work = (it) => !it.done && it.type !== 'calendar_event' && it.type !== 'announcement';
 
   // Canvas planner item -> the flat shape the UI renders.
   function normalize(p, courses = {}, colors = {}) {
     const pl = p.plannable || {};
     const sub = p.submissions || {};
-    const due = pl.due_at || pl.todo_date || p.plannable_date;
+    const allDay = !!pl.all_day;
+    let due = pl.due_at || pl.todo_date || p.plannable_date;
+    due = due ? new Date(due) : null;
+    if (due && allDay) due.setHours(23, 59, 59, 999); // all-day event: due at the end of its day
     const override = p.planner_override;
     // Same rule as Canvas's planner: an explicit override wins, otherwise the submission decides.
     const done = override ? !!override.marked_complete
@@ -23,7 +31,8 @@
       course: courses[p.course_id]?.code || p.context_name || 'Personal',
       courseId: p.course_id ?? null,
       color: colors[`course_${p.course_id}`] || null,
-      due: due ? new Date(due) : null,
+      due,
+      allDay,
       points: pl.points_possible ?? null,
       url: p.html_url || null,
       missing: !!sub.missing,
@@ -42,6 +51,7 @@
     const put = (key, label, it) => { if (!map.has(key)) map.set(key, { key, label, items: [] }); map.get(key).items.push(it); };
     const order = ['overdue', 'today', 'tomorrow', 'd2', 'd3', 'd4', 'd5', 'd6', 'later', 'undated', 'done'];
     for (const it of items) {
+      if (it.type === 'announcement' || past(it, now)) continue;
       if (it.done) { if (showDone) put('done', 'Done', it); continue; }
       if (!it.due) { put('undated', 'No due date', it); continue; }
       const t = it.due.getTime();
@@ -60,7 +70,7 @@
     const start = startOfDay(now).getTime();
     const out = Array.from({ length: n }, (_, i) => ({ date: new Date(start + i * DAY), items: [] }));
     for (const it of items) {
-      if (it.done || !it.due || it.due < now) continue;
+      if (!work(it) || !it.due || it.due < now) continue;
       const i = Math.floor((startOfDay(it.due).getTime() - start) / DAY);
       if (i >= 0 && i < n) out[i].items.push(it);
     }
@@ -69,14 +79,14 @@
   }
 
   function summary(items, now = new Date()) {
-    const open = items.filter((i) => !i.done && i.due);
-    const overdue = open.filter((i) => i.due < now);
-    const week = open.filter((i) => i.due >= now && i.due - now < 7 * DAY);
+    const live = items.filter((i) => work(i) && i.due);
+    const overdue = live.filter((i) => i.due < now);
+    const week = live.filter((i) => i.due >= now && i.due - now < 7 * DAY);
     const pts = week.reduce((s, i) => s + (i.points || 0), 0);
     return { overdue: overdue.length, week: week.length, points: pts };
   }
 
-  const nextUp = (items) => items.filter((i) => !i.done && i.due).sort(byDue)[0] || null;
+  const nextUp = (items) => items.filter((i) => work(i) && i.due).sort(byDue)[0] || null;
 
   // ---- Canvas API (same-origin: runs inside the logged-in Canvas tab) ----
 

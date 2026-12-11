@@ -26,6 +26,10 @@
       item(105, 'assessment_request', 'Peer review: two proposal memos', at(now, 6, 23, 59), null),
       item(101, 'assignment', 'Final project report', at(now, 9, 23, 59), 100),
       item(104, 'calendar_event', 'Final exam, Benton 102', at(now, 10, 8), null),
+      // Events and announcements never count as overdue: a past lecture drops out, an announcement never shows.
+      item(103, 'calendar_event', 'Lecture: review session', at(now, -1, 9), null),
+      item(102, 'announcement', 'Lab 11 room change', at(now, -1, 9), null),
+      item(105, 'calendar_event', 'Reading day, no classes', at(now, 1, 0), null, {}, { plannable: { title: 'Reading day, no classes', all_day: true } }),
       item(null, 'planner_note', 'Email Prof. about final grade', at(now, 12, 12), null, {}, { context_type: undefined, context_name: undefined }),
       item(101, 'assignment', 'Optional: FPGA timing bonus challenge', null, 5),
       item(103, 'assignment', 'Problem set 12: DTFT', at(now, -3, 23, 59), 20, { submitted: true, graded: true }),
