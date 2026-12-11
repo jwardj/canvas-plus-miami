@@ -14,12 +14,15 @@
   const host = document.getElementById('host');
   if (q.get('theme')) host.dataset.theme = q.get('theme');
   if (q.get('theme') === 'dark' || (!q.get('theme') && matchMedia('(prefers-color-scheme: dark)').matches)) document.body.classList.add('dark');
-  localStorage.removeItem('docket:dev');
+  if (!q.has('keep')) localStorage.removeItem('docket:dev'); // ?keep reuses the last list, like a real page load
+  // ?loadMs= and ?saveMs= slow the fake Canvas down; window.saves logs every setDone call (for testing mark done).
+  const wait = (ms) => new Promise((r) => setTimeout(r, +ms || 0));
+  const saves = window.saves = [];
   Docket.mount(host, {
     css: '../src/docket.css',
     cacheKey: 'docket:dev',
-    load: async (now) => DocketFixture(now).map((p) => Docket.normalize(p, DocketFixture.courses, DocketFixture.colors)),
-    setDone: async (it) => it.overrideId || Date.now(),
+    load: async (now) => { await wait(q.get('loadMs')); return DocketFixture(now).map((p) => Docket.normalize(p, DocketFixture.courses, DocketFixture.colors)); },
+    setDone: async (it, done) => { saves.push({ id: it.id, done, overrideId: it.overrideId ?? null }); await wait(q.get('saveMs')); return it.overrideId || Date.now(); },
   });
 </script>
 </html>

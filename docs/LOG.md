@@ -31,3 +31,19 @@ Newest at the bottom. One entry per run, written by the orchestrator.
 - Screens: docs/screens/iter-02-light.png
 - Decided without Josh: bundled four small date fixes as one S goal because they share one helper and one test file; all-day events without `all_day_date` keep the old timestamp path (still off by a day west of the profile timezone), and it's unverified on live Canvas that the planner payload includes `all_day_date`; role agents ran as general-purpose agents told to read their role file; reports reached the product-manager lightly condensed in a scratch file instead of pasted verbatim; manifest was already at 0.1.2, so left as is.
 - Next candidates: stale course filter hides every item (S, qa #1); failed first load also says "You're clear" (S).
+
+## Iteration 3: mark done you can trust (2026-12-11 11:33)
+- Why: a11y #1 (focus restored by index lands on another item's checkbox, so a second Space marks the wrong assignment done in Canvas), qa #1 and code-review #2 (a tick during "Updating…" un-ticks itself; a fast double toggle POSTs twice). Trust bug, so it beat the odd-N UX lean.
+- Shipped:
+  - Ticking an item saves it once. The box is locked until Canvas answers, and the tick sticks even if the list refreshes at the same moment.
+  - After you mark something done, keyboard focus moves to the next assignment's title, never to another checkbox, so a second Space can't tick the wrong thing.
+  - Refresh, the course filter and Show done keep focus, and clicking Refresh or a box no longer scrolls the page back to the top.
+- Checks: tests 13/13. Acceptance checks 1-4 pass in headless Edge, and all four fail against the old ui.js. QA's fix-round probes for save failure, group edge, course filter, outside focus, no scroll jump and save-before-load all pass. Slop score 2→2 (ui-designer gave this change 0/10). a11y: the saving state uses aria-disabled rather than disabled, so focus is never dropped.
+- Verify round: QA failed the first build with 3 findings: a scroll jump caused by `disabled` blurring the control, focus lost when the next group is collapsed, and a save that finishes before a running load getting undone. One fix round fixed all three. That added the `D.overlay` helper with a test and removed the `refocus` workaround.
+- Screens: docs/screens/iter-03-light.png (behavior-only change, so it looks the same as iter 2)
+- Decided without Josh:
+  - Role agents ran as general-purpose agents told to read their role file. The files are 50 KB+ together, too much to paste into every prompt.
+  - The saving state is a locked, checked box with no new styling.
+  - The dev page gained `?loadMs`, `?saveMs` and `?keep` for timing tests.
+  - Group-header focus after a refresh, and hover styles on a busy Refresh, were left for the backlog.
+- Next candidates: stale or whitespace course filter hides everything; wrong course labels from 4-digit codes

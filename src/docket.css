@@ -40,7 +40,7 @@ header option { color: #000; }
 header input { accent-color: #fff; }
 button:hover:not(:disabled), select:hover { border-color: var(--ink-2); }
 header :is(button:hover:not(:disabled), select:hover) { background: #fff; color: var(--red); border-color: #fff; }
-button:disabled { opacity: 0.6; }
+button[aria-disabled="true"] { opacity: 0.6; }
 .chk { display: flex; align-items: center; gap: 6px; }
 :is(a, button, select, input, summary):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
 header :focus-visible { outline-color: #fff; }

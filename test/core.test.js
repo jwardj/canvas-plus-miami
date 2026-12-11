@@ -105,3 +105,18 @@ test('an unparseable Canvas date becomes no due date', () => {
   assert.deepEqual(D.groups(all, now).find((g) => g.key === 'undated').items.includes(bad), true);
   assert.deepEqual(D.groups(all, now).map((g) => g.items.map((i) => i.id)), D.groups(all.slice().reverse(), now).map((g) => g.items.map((i) => i.id)));
 });
+
+test('focus moves to the nearest remaining row: after first, then before', () => {
+  assert.deepEqual(D.neighbors(['a', 'b', 'c', 'd'], 'b'), ['c', 'd', 'a']);
+  assert.deepEqual(D.neighbors(['a', 'b', 'c'], 'c'), ['b', 'a']);
+  assert.deepEqual(D.neighbors(['a'], 'a'), []);
+  assert.deepEqual(D.neighbors(['a'], 'z'), []);
+});
+
+test('a save that finished after a load started overrides that load', () => {
+  const loaded = [{ id: 'a', done: false, overrideId: null }, { id: 'b', done: false, overrideId: null }, { id: 'c', done: true, overrideId: 7 }];
+  const saved = { a: { done: true, overrideId: 42, at: 200 }, c: { done: false, overrideId: 7, at: 50 } };
+  const out = D.overlay(loaded, saved, 100);
+  assert.deepEqual(out.map((i) => [i.id, i.done, i.overrideId]), [['a', true, 42], ['b', false, null], ['c', true, 7]]);
+  assert.equal(loaded[0].done, false); // inputs untouched
+});

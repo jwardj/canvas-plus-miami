@@ -23,7 +23,7 @@
     const shadow = host.attachShadow({ mode: 'open' });
     shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><div class="app"></div>`; // link added once: no restyle flash per render
     const app = shadow.querySelector('.app');
-    const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', showDone: localStorage.getItem('docket:done') === '1', at: 0, error: '', loading: true };
+    const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', showDone: localStorage.getItem('docket:done') === '1', at: 0, error: '', loading: true, saving: {}, saved: {} };
     const colorOf = (it) => it.color || FALLBACK[Math.abs(String(it.courseId ?? it.course).split('').reduce((h, c) => h * 31 + c.charCodeAt(0), 7)) % FALLBACK.length];
 
     try { // stale-while-revalidate: paint last known list instantly, then refresh
@@ -34,7 +34,8 @@
     async function refresh() {
       state.loading = true; state.error = ''; render();
       try {
-        state.items = await load(now());
+        const started = Date.now();
+        state.items = D.overlay(await load(now()), state.saved, started); state.saved = {};
         state.at = Date.now();
         localStorage.setItem(cacheKey, JSON.stringify({ at: state.at, items: state.items }));
       } catch (e) {
@@ -52,8 +53,9 @@
         it.late ? '<b class="tag">Late</b>' : '',
         it.done && it.graded ? '<b class="tag">Graded</b>' : it.done && it.submitted ? '<b class="tag">Submitted</b>' : '',
       ].filter(Boolean).join(' ');
-      return `<li class="row${it.done ? ' done' : ''}${next ? ' next' : ''}" style="--c:${esc(colorOf(it))}">
-        <input type="checkbox" data-id="${esc(it.id)}" ${it.done ? 'checked' : ''} aria-label="Mark ${esc(it.title)} ${it.done ? 'not done' : 'done'}">
+      const saving = it.id in state.saving, done = saving ? state.saving[it.id] : it.done; // a pending save wins over a refresh
+      return `<li class="row${done ? ' done' : ''}${next ? ' next' : ''}" style="--c:${esc(colorOf(it))}">
+        <input type="checkbox" data-id="${esc(it.id)}" ${done ? 'checked' : ''} ${saving ? 'aria-disabled="true"' : ''} aria-label="Mark ${esc(it.title)} ${done ? 'not done' : 'done'}">
         <span class="rule" aria-hidden="true"></span>
         <span class="main">
           ${it.url ? `<a class="title" href="${esc(it.url)}">${esc(it.title)}</a>` : `<span class="title">${esc(it.title)}</span>`}
@@ -91,8 +93,7 @@
       ].join(' ');
       const status = state.loading ? 'Updating…' : state.at ? `Updated ${ago(Date.now() - state.at)}` : '';
 
-      const boxes = [...shadow.querySelectorAll('input[data-id]')];
-      const focusAt = boxes.indexOf(shadow.activeElement);
+      const key = shadow.activeElement && keyOf(shadow.activeElement); // only move focus that was already in the panel
       app.innerHTML = `<section class="docket" aria-label="Docket: everything due">
         <header>
           <div><h2 class="mark">Docket</h2><div class="who">Unofficial student tool. Your Canvas data stays in this tab.</div></div>
@@ -101,7 +102,7 @@
               <select data-act="course"><option value="">All courses</option>${courses.map((c) => `<option ${c === state.course ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
             </label>
             <label class="chk"><input type="checkbox" data-act="done" ${state.showDone ? 'checked' : ''}> Show done</label>
-            <button type="button" data-act="refresh" ${state.loading ? 'disabled' : ''}>Refresh</button>
+            <button type="button" data-act="refresh" ${state.loading ? 'aria-disabled="true"' : ''}>Refresh</button>
             <span class="status" aria-live="polite">${esc(status)}</span>
           </div>
         </header>
@@ -113,32 +114,50 @@
           <ul>${g.items.map((it) => row(it, g.key, next && it.id === next.id)).join('')}</ul>
         </details>`).join('') : state.loading ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
       </section>`;
-      if (focusAt >= 0) { // keep keyboard users where they were after a row moves
-        const after = shadow.querySelectorAll('input[data-id]');
-        after[Math.min(focusAt, after.length - 1)]?.focus();
-      }
+      restore(key);
+    }
+
+    // Focus is kept by data-act or row id, never by index, so it can't land on another item's checkbox.
+    const box = (id) => [...shadow.querySelectorAll('input[data-id]')].find((b) => b.dataset.id === id);
+    const link = (id) => box(id)?.closest('.row').querySelector('a.title');
+    function keyOf(el) {
+      if (el.dataset.act) return { act: el.dataset.act };
+      const id = el.closest('.row')?.querySelector('input[data-id]').dataset.id;
+      return id ? { id, link: el.tagName === 'A', near: D.neighbors([...shadow.querySelectorAll('input[data-id]')].map((b) => b.dataset.id), id) } : null;
+    }
+    function restore(key) {
+      if (!key) return;
+      // A row that left the list hands focus to the nearest focusable row title link (not in a closed group), never a checkbox.
+      const el = key.act ? shadow.querySelector(`[data-act="${key.act}"]`) : key.link ? link(key.id) : box(key.id);
+      for (const e of el ? [el] : key.near.map(link)) { e?.focus({ preventScroll: true }); if (e && shadow.activeElement === e) break; }
     }
 
     shadow.addEventListener('change', async (e) => {
       const el = e.target;
       if (el.dataset.act === 'course') { state.course = el.value; localStorage.setItem('docket:course', el.value); return render(); }
       if (el.dataset.act === 'done') { state.showDone = el.checked; localStorage.setItem('docket:done', el.checked ? '1' : ''); return render(); }
-      const it = el.dataset.id && state.items.find((i) => i.id === el.dataset.id);
-      if (!it) return;
+      const id = el.dataset.id, it = id && state.items.find((i) => i.id === id);
+      if (!it || id in state.saving) return;
       const want = el.checked;
+      state.saving[id] = want; el.setAttribute('aria-disabled', 'true'); // one save per item at a time; the click guard blocks re-toggles
       el.closest('.row').classList.toggle('done', want);
       try {
-        it.overrideId = await setDone(it, want);
-        it.done = want;
+        const overrideId = await setDone(it, want);
+        const cur = state.items.find((i) => i.id === id) || it; // refresh() may have swapped state.items mid-save
+        cur.overrideId = overrideId; cur.done = want;
+        delete state.saving[id]; state.saved[id] = { done: want, overrideId, at: Date.now() }; // so a load already in flight can't undo it
         localStorage.setItem(cacheKey, JSON.stringify({ at: state.at, items: state.items }));
         setTimeout(render, 350); // let the strike-through land before the row moves
       } catch (err) {
-        el.checked = !want; el.closest('.row').classList.toggle('done', !want);
+        delete state.saving[id];
         state.error = `Couldn't save that to Canvas (${err.message}). Try again.`; render();
       }
     });
     shadow.addEventListener('toggle', (e) => { if (e.target.dataset?.key) state.open[e.target.dataset.key] = e.target.open; }, true);
-    shadow.addEventListener('click', (e) => { if (e.target.dataset?.act === 'refresh') refresh(); });
+    shadow.addEventListener('click', (e) => {
+      if (e.target.getAttribute?.('aria-disabled') === 'true') return e.preventDefault(); // saving checkbox, or Refresh while loading
+      if (e.target.dataset?.act === 'refresh') refresh();
+    });
 
     render();
     refresh();

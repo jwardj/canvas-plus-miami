@@ -92,6 +92,12 @@
 
   const nextUp = (items) => items.filter((i) => work(i) && i.due).sort(byDue)[0] || null;
 
+  // Saves that finished after a load started win over that load's older answer from Canvas.
+  const overlay = (items, saved, startedAt) => items.map((i) => (saved[i.id]?.at >= startedAt ? { ...i, done: saved[i.id].done, overrideId: saved[i.id].overrideId } : i));
+
+  // Where focus goes when row `id` leaves the list: the rows after it, then the ones before, nearest first.
+  const neighbors = (ids, id) => { const i = ids.indexOf(id); return i < 0 ? [] : [...ids.slice(i + 1), ...ids.slice(0, i).reverse()]; };
+
   // ---- Canvas API (same-origin: runs inside the logged-in Canvas tab) ----
 
   const nextLink = (h) => (h && h.match(/<([^>]+)>;\s*rel="next"/) || [])[1] || null;
@@ -136,7 +142,7 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { DAY, startOfDay, normalize, groups, days, summary, nextUp, nextLink, shortCode, loadCanvas, setDoneCanvas };
+  const api = { DAY, startOfDay, normalize, groups, days, summary, nextUp, neighbors, overlay, nextLink, shortCode, loadCanvas, setDoneCanvas };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);
