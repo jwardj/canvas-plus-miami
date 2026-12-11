@@ -64,3 +64,44 @@ test('events and announcements are never overdue; all-day events are due at end 
   assert.ok(!all.includes('Ann') && !all.includes('Lecture 9am'));
   assert.equal(D.nextUp(its, now), null); // events are never next up
 });
+
+// Runs fn's source in a child node with TZ pinned (the parent's zone is fixed at startup). Returns its JSON.
+const inTZ = (tz, fn) => JSON.parse(require('node:child_process').execFileSync(process.execPath,
+  ['-e', `const D = require(${JSON.stringify(require.resolve('../src/docket.js'))}); console.log(JSON.stringify((${fn})(D)))`],
+  { env: { ...process.env, TZ: tz } }).toString());
+
+test('day buckets and runway survive DST (New York)', () => {
+  const r = inTZ('America/New_York', (D) => {
+    const it = { type: 'assignment', title: 'X', due: new Date(2026, 2, 9, 9) };
+    const g = D.groups([it], new Date(2026, 2, 7, 10)).map((g) => g.key);
+    const ds = D.days([], new Date(2026, 10, 1, 10), 14).map((d) => [d.date.getFullYear(), d.date.getMonth(), d.date.getDate(), d.date.getHours()]);
+    return { zone: Intl.DateTimeFormat().resolvedOptions().timeZone, g, ds };
+  });
+  assert.equal(r.zone, 'America/New_York');
+  assert.deepEqual(r.g, ['d2']);
+  assert.deepEqual(r.ds, Array.from({ length: 14 }, (_, i) => [2026, 10, 1 + i, 0]));
+});
+
+test('all-day events use all_day_date in every zone', () => {
+  for (const tz of ['America/New_York', 'America/Los_Angeles']) {
+    const d = inTZ(tz, (D) => {
+      const due = D.normalize({ plannable_type: 'calendar_event', plannable_date: '2026-12-12T05:00:00Z', plannable: { title: 'E', all_day: true, all_day_date: '2026-12-12' } }).due;
+      return [due.getFullYear(), due.getMonth(), due.getDate(), due.getDay()];
+    });
+    assert.deepEqual(d, [2026, 11, 12, 6], tz); // Sat Dec 12
+  }
+});
+
+test('next 7 days means calendar days 0-6, same as groups', () => {
+  const it = { type: 'assignment', title: 'Week out', due: new Date(2026, 11, 18, 9), points: 40 };
+  assert.equal(D.summary([it], now).week, 0);
+  assert.deepEqual(D.groups([it], now).map((g) => g.key), ['later']);
+});
+
+test('an unparseable Canvas date becomes no due date', () => {
+  const bad = D.normalize({ plannable_type: 'assignment', plannable_id: 1, plannable_date: '2026-13-45', plannable: { title: 'Bad' } });
+  assert.equal(bad.due, null);
+  const all = [bad, ...items];
+  assert.deepEqual(D.groups(all, now).find((g) => g.key === 'undated').items.includes(bad), true);
+  assert.deepEqual(D.groups(all, now).map((g) => g.items.map((i) => i.id)), D.groups(all.slice().reverse(), now).map((g) => g.items.map((i) => i.id)));
+});

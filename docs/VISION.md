@@ -12,17 +12,18 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 
 | Criterion | Canvas To Do | Canvas Planner | Tasks for Canvas | Better Canvas | Docket |
 |---|---|---|---|---|---|
-| Every course in one list, overdue included | ✗ [^1] | ✓ [^2] | ? | ? | ~ 3-week lookback [^3] |
+| Every course in one list, overdue included | ✗ [^1] | ✓ [^2] | ✓ "Unfinished" list, no date window [^6] | ? | ~ 3-week lookback [^3] |
 | "What's next" answerable at a glance | ✗ | ~ "Today" jump [^4] | ? | ? | ~ highlighter lands on overdue work [^3] |
-| Two-week workload at a glance | ✗ | ✗ | ? | ? | ✓ runway |
+| Two-week workload at a glance | ✗ | ✗ | ~ one week at a time, week paging [^6] | ? | ✓ runway |
 | Mark done syncs back to Canvas | ✓ | ✓ | ? | ? | ✓ planner overrides |
 | Undo a mis-click in place | ? | ✓ [^5] | ? | ? | ✗ row hides after 350 ms [^3] |
 | Instant paint (cached) | ✗ | ✗ | ? | ? | ✓ |
 | Fully usable by keyboard | ? | ? | ? | ? | ~ focus lost on re-render [^3] |
 | WCAG AA contrast, screen-reader labels | ? | ? | ? | ? | ~ text AA; live region and bars fail [^3] |
+| Progress shown as you finish | ? | ? | ✓ per-course rings, streaks [^6] | ? | ✗ row just disappears |
 | Dark mode | ✗ | ✗ | ? | ✓ | ✓ |
 | Filter by course | ✗ | ✗ | ? | ? | ✓ |
-| Personal to-dos | ? | ✓ "Add To Do" [^4] | ? | ? | ✗ |
+| Personal to-dos | ? | ✓ "Add To Do" [^4] | ✓ custom + weekly recurring [^6] | ? | ✗ |
 | Feedback / new activity | ? | ✓ "New Activity" [^4] | ? | ? | ✗ |
 | Zero setup (no token, no account) | ✓ | ✓ | ✓ | ✓ | ✓ |
 
@@ -31,6 +32,7 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 [^3]: Iteration 1 internal review: `src/docket.js` 21-day window and `nextUp`; `src/ui.js` 350 ms re-render and innerHTML focus loss; contrast ratios from accessibility-tester.
 [^4]: canvas-lms `ui/shared/planner/components/PlannerHeader/index.tsx` (Today, Add To Do, New Activity).
 [^5]: canvas-lms `ui/shared/planner/components/CompletedItemsFacade/index.tsx` keeps completed items in place per day.
+[^6]: ux-researcher iter 2: Tasks for Canvas README (github.com/jtcheng26/canvas-task-extension) and Chrome Web Store changelog (v1.6.4). Whether its mark-complete writes Canvas planner overrides is unconfirmed, so that cell stays ?.
 
 ## Non-goals
 

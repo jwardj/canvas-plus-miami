@@ -23,3 +23,11 @@ Newest at the bottom. One entry per run, written by the orchestrator.
 - Checks: tests 7/7; light and dark screenshots reviewed.
 - Screens: docs/screens/miami-light.png, docs/screens/miami-dark.png
 - Next candidates: big red button for next-up; Miami pass part 2 (palette and AA audit of every surface).
+
+## Iteration 2: dates you can trust (2026-12-11 11:07)
+- Why: even N leans robustness. qa-expert #2-#5 and code-reviewer #1 all found wrong-date bugs in `src/docket.js`: DST shifted Monday's work into "Tomorrow" and repeated a runway day in November, all-day events landed a day early west of the Canvas timezone, "next 7 days" counted an item listed under Later, and a bad date rendered "Invalid Date".
+- Shipped: due dates stay on the right day across daylight-saving changes; all-day events use the date Canvas gives them, so a Pacific-time laptop doesn't move them to the day before; "due in the next 7 days" now counts exactly what the list shows; an unreadable date files under "No due date".
+- Checks: tests 11/11 (4 new, each pinning TZ in a child node process: New York, Los Angeles); qa also passed under Auckland and Santiago. Slop score 2→2; no UI change, a11y unchanged. ui-designer and qa-expert: pass on all four checks.
+- Screens: docs/screens/iter-02-light.png
+- Decided without Josh: bundled four small date fixes as one S goal because they share one helper and one test file; all-day events without `all_day_date` keep the old timestamp path (still off by a day west of the profile timezone), and it's unverified on live Canvas that the planner payload includes `all_day_date`; role agents ran as general-purpose agents told to read their role file; reports reached the product-manager lightly condensed in a scratch file instead of pasted verbatim; manifest was already at 0.1.2, so left as is.
+- Next candidates: stale course filter hides every item (S, qa #1); failed first load also says "You're clear" (S).

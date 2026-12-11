@@ -4,6 +4,8 @@
   const DAY = 864e5;
 
   const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+  // Calendar days from a to b. Round, not floor: a DST day is 23 or 25 hours long.
+  const dayDiff = (b, a) => Math.round((startOfDay(b) - startOfDay(a)) / DAY);
   const byDue = (a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) || a.title.localeCompare(b.title);
   // Calendar events can't be late: once one has passed it's over, same as done.
   const past = (it, now) => it.type === 'calendar_event' && it.due && it.due < now;
@@ -18,6 +20,10 @@
     const allDay = !!pl.all_day;
     let due = pl.due_at || pl.todo_date || p.plannable_date;
     due = due ? new Date(due) : null;
+    // All-day events: Canvas's all_day_date is the local calendar date; the timestamp can land on the wrong day.
+    const ymd = allDay && /^(\d{4})-(\d{2})-(\d{2})$/.exec(pl.all_day_date || '');
+    if (ymd) due = new Date(ymd[1], ymd[2] - 1, ymd[3]);
+    if (due && isNaN(due)) due = null; // unparseable date files under "No due date"
     if (due && allDay) due.setHours(23, 59, 59, 999); // all-day event: due at the end of its day
     const override = p.planner_override;
     // Same rule as Canvas's planner: an explicit override wins, otherwise the submission decides.
@@ -46,7 +52,6 @@
 
   // Ordered, non-empty groups for the list. Days 2-6 get their own weekday group.
   function groups(items, now = new Date(), { showDone = false } = {}) {
-    const today = startOfDay(now).getTime();
     const map = new Map();
     const put = (key, label, it) => { if (!map.has(key)) map.set(key, { key, label, items: [] }); map.get(key).items.push(it); };
     const order = ['overdue', 'today', 'tomorrow', 'd2', 'd3', 'd4', 'd5', 'd6', 'later', 'undated', 'done'];
@@ -55,7 +60,7 @@
       if (it.done) { if (showDone) put('done', 'Done', it); continue; }
       if (!it.due) { put('undated', 'No due date', it); continue; }
       const t = it.due.getTime();
-      const d = Math.floor((startOfDay(it.due).getTime() - today) / DAY);
+      const d = dayDiff(it.due, now);
       if (t < now.getTime()) put('overdue', 'Overdue', it);
       else if (d === 0) put('today', 'Today', it);
       else if (d === 1) put('tomorrow', 'Tomorrow', it);
@@ -67,11 +72,10 @@
 
   // One entry per day for the runway strip, open items only.
   function days(items, now = new Date(), n = 14) {
-    const start = startOfDay(now).getTime();
-    const out = Array.from({ length: n }, (_, i) => ({ date: new Date(start + i * DAY), items: [] }));
+    const out = Array.from({ length: n }, (_, i) => ({ date: new Date(now.getFullYear(), now.getMonth(), now.getDate() + i), items: [] }));
     for (const it of items) {
       if (!work(it) || !it.due || it.due < now) continue;
-      const i = Math.floor((startOfDay(it.due).getTime() - start) / DAY);
+      const i = dayDiff(it.due, now);
       if (i >= 0 && i < n) out[i].items.push(it);
     }
     out.forEach((d) => d.items.sort(byDue));
@@ -81,7 +85,7 @@
   function summary(items, now = new Date()) {
     const live = items.filter((i) => work(i) && i.due);
     const overdue = live.filter((i) => i.due < now);
-    const week = live.filter((i) => i.due >= now && i.due - now < 7 * DAY);
+    const week = live.filter((i) => i.due >= now && dayDiff(i.due, now) < 7); // calendar days 0-6, same as groups
     const pts = week.reduce((s, i) => s + (i.points || 0), 0);
     return { overdue: overdue.length, week: week.length, points: pts };
   }
