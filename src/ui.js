@@ -26,8 +26,9 @@
     const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', showDone: localStorage.getItem('docket:done') === '1', at: 0, error: '', loading: true, saving: {}, saved: {} };
     const colorOf = (it) => it.color || FALLBACK[Math.abs(String(it.courseId ?? it.course).split('').reduce((h, c) => h * 31 + c.charCodeAt(0), 7)) % FALLBACK.length];
 
+    localStorage.removeItem('docket:v1'); // the item cache used to live here; it now ends with the tab
     try { // stale-while-revalidate: paint last known list instantly, then refresh
-      const c = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+      const c = JSON.parse(sessionStorage.getItem(cacheKey) || 'null');
       if (c) { state.items = c.items.map((i) => ({ ...i, due: i.due ? new Date(i.due) : null })); state.at = c.at; }
     } catch { /* bad cache: ignore, we refetch anyway */ }
 
@@ -37,8 +38,9 @@
         const started = Date.now();
         state.items = D.overlay(await load(now()), state.saved, started); state.saved = {};
         state.at = Date.now();
-        localStorage.setItem(cacheKey, JSON.stringify({ at: state.at, items: state.items }));
+        sessionStorage.setItem(cacheKey, JSON.stringify({ at: state.at, items: state.items }));
       } catch (e) {
+        if (e.status === 401) { sessionStorage.removeItem(cacheKey); state.items = []; state.at = 0; } // signed out: drop the old login's list
         state.error = e.status === 401
           ? 'Canvas signed you out. Reload the page and sign in to update this list.'
           : `Couldn't update from Canvas (${e.message}). Showing the last saved list.`;
@@ -107,12 +109,12 @@
           </div>
         </header>
         ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ''}
-        <p class="sum">${sentence}</p>
-        ${runway(items, t)}
+        ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>
+        ${runway(items, t)}`}
         ${gs.length ? gs.map((g) => `<details class="group g-${g.key}" data-key="${g.key}" ${state.open[g.key] ?? !['later', 'undated', 'done'].includes(g.key) ? 'open' : ''}>
           <summary><span>${esc(g.label)}</span><span class="n">${g.items.length}</span></summary>
           <ul>${g.items.map((it) => row(it, g.key, next && it.id === next.id)).join('')}</ul>
-        </details>`).join('') : state.loading ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
+        </details>`).join('') : state.loading || state.error ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
       </section>`;
       restore(key);
     }
@@ -146,7 +148,7 @@
         const cur = state.items.find((i) => i.id === id) || it; // refresh() may have swapped state.items mid-save
         cur.overrideId = overrideId; cur.done = want;
         delete state.saving[id]; state.saved[id] = { done: want, overrideId, at: Date.now() }; // so a load already in flight can't undo it
-        localStorage.setItem(cacheKey, JSON.stringify({ at: state.at, items: state.items }));
+        sessionStorage.setItem(cacheKey, JSON.stringify({ at: state.at, items: state.items }));
         setTimeout(render, 350); // let the strike-through land before the row moves
       } catch (err) {
         delete state.saving[id];

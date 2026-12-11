@@ -120,3 +120,33 @@ test('a save that finished after a load started overrides that load', () => {
   assert.deepEqual(out.map((i) => [i.id, i.done, i.overrideId]), [['a', true, 42], ['b', false, null], ['c', true, 7]]);
   assert.equal(loaded[0].done, false); // inputs untouched
 });
+
+test('links and colors from Canvas are kept only when safe', () => {
+  globalThis.location = { origin: 'https://canvas.test' };
+  const url = (html_url) => D.normalize({ plannable_type: 'assignment', plannable: { title: 'T' }, html_url }).url;
+  assert.equal(url('javascript:alert(1)'), null);
+  assert.equal(url('https://evil.example/x'), null);
+  assert.equal(url('/courses/1/assignments/2'), '/courses/1/assignments/2');
+  assert.equal(url('https://canvas.test/courses/1'), 'https://canvas.test/courses/1');
+  const color = (c) => D.normalize({ plannable_type: 'assignment', course_id: 1, plannable: {} }, {}, { course_1: c }).color;
+  assert.equal(color('red;background:url(//x.example/p)'), null);
+  assert.equal(color('#AbC123'), '#AbC123');
+});
+
+test('loadCanvas stays on this origin and survives an empty colors answer', async () => {
+  globalThis.location = { origin: 'https://canvas.test' };
+  for (const colorsBody of ['', 'null']) {
+    const calls = [];
+    globalThis.fetch = async (u) => {
+      calls.push(u);
+      const planner = u.startsWith('/api/v1/planner/items');
+      const body = planner ? JSON.stringify(F(now)) : u.includes('/colors') ? colorsBody : '[]';
+      return { ok: true, status: 200, text: async () => body, headers: { get: () => (planner ? '<https://evil.example/api/v1/planner/items?page=2>; rel="next"' : null) } };
+    };
+    const its = await D.loadCanvas(now);
+    assert.equal(its.length, F(now).length);
+    assert.equal(calls.filter((u) => u.startsWith('/api/v1/planner/items')).length, 1);
+    assert.ok(!calls.some((u) => u.includes('evil.example')));
+  }
+  delete globalThis.fetch;
+});

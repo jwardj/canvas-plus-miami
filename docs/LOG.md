@@ -47,3 +47,20 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - The dev page gained `?loadMs`, `?saveMs` and `?keep` for timing tests.
   - Group-header focus after a refresh, and hover styles on a busy Refresh, were left for the backlog.
 - Next candidates: stale or whitespace course filter hides everything; wrong course labels from 4-digit codes
+
+## Iteration 4: data stays on this Canvas origin and with this login (2026-12-11 15:26)
+- Why: code-review #1 (the cached list sat in localStorage, so the next student on a shared PC saw the last one's list, even after a 401), #2 (a `javascript:` html_url survived `esc()`), #3 (a course color could inject CSS that loads an off-origin URL), #5 and qa #4 (paging followed an off-origin `next`; a null colors body failed the whole load). Even N, and these are privacy and origin trust bugs, so they beat the stale course filter (qa #1).
+- Shipped:
+  - Your list now lives only in this tab and disappears when you close it. If Canvas signs you out, the old list is wiped and Docket shows only the sign-in message, not "Nothing due".
+  - Titles only link to pages on your Canvas site. Odd course colors and off-site page links from Canvas are ignored.
+  - A missing or empty course-colors answer from Canvas no longer stops the list from loading.
+- Checks: tests 15/15 (2 new: normalize origin/color guards; stubbed-fetch paging and null colors). qa-expert: PASS on all 4 checks, plus probes for mixed-case and whitespace `javascript:`, `//evil`, `/\evil`, `data:`, and non-401 errors keeping the list. ui-designer: FAIL on the first build (the 401 state still said "Nothing due in the next 7 days." over an empty runway). One fix round hid the headline and runway when an error leaves no items; I verified it with a `fail=401` screenshot. Slop score 2→2 (the change itself scored 1/10). a11y unchanged.
+- Screens: docs/screens/iter-04-light.png (normal state looks the same as iter 3)
+- Decided without Josh:
+  - Role agents ran as general-purpose agents told to read their role file. Reports reached the product-manager lightly condensed in scratch files.
+  - Picked sessionStorage over keeping localStorage and rewording the band. That makes "Your Canvas data stays in this tab." true, at the cost of the instant cached paint in a new tab (the first paint in a fresh tab now waits for Canvas).
+  - The course filter (`docket:course`) and Show done stay in localStorage. They're preferences, not Canvas data. Reviewers flagged the course one as minor.
+  - The dev page now uses the real `docket:v1` key in sessionStorage and gained `?fail=<status>`. The old `localStorage['docket:dev']` key is left alone.
+  - The builder rewrote ui.js and dev/index.html with LF endings. I restored their CRLF so the diff stays small. The `.gitattributes` backlog item would end this.
+  - Hex check allows 3 to 8 digits, including invalid 5 and 7. They can't inject anything, so it stays.
+- Next candidates: stale or whitespace course filter hides everything (S, qa #1); no "Nothing due" before the first load succeeds (S, qa #2)

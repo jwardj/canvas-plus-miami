@@ -12,6 +12,8 @@
   // Only open assignments, quizzes, discussions and notes are work. Events show in the list but never
   // count, never fill the runway and are never next up; announcements never show at all.
   const work = (it) => !it.done && it.type !== 'calendar_event' && it.type !== 'announcement';
+  // Links and paging must stay on this Canvas origin (blocks javascript: and off-site URLs).
+  const sameOrigin = (u) => { try { return new URL(u, location.origin).origin === location.origin; } catch { return false; } };
 
   // Canvas planner item -> the flat shape the UI renders.
   function normalize(p, courses = {}, colors = {}) {
@@ -29,6 +31,7 @@
     // Same rule as Canvas's planner: an explicit override wins, otherwise the submission decides.
     const done = override ? !!override.marked_complete
       : !!((sub.submitted && !sub.redo_request) || sub.excused || sub.graded);
+    const color = colors[`course_${p.course_id}`];
     return {
       id: `${p.plannable_type}:${p.plannable_id}`,
       type: p.plannable_type,
@@ -36,11 +39,11 @@
       title: pl.title || pl.name || 'Untitled',
       course: courses[p.course_id]?.code || p.context_name || 'Personal',
       courseId: p.course_id ?? null,
-      color: colors[`course_${p.course_id}`] || null,
+      color: /^#[0-9a-f]{3,8}$/i.test(color) ? color : null,
       due,
       allDay,
       points: pl.points_possible ?? null,
-      url: p.html_url || null,
+      url: p.html_url && sameOrigin(p.html_url) ? p.html_url : null,
       missing: !!sub.missing,
       late: !!sub.late,
       submitted: !!sub.submitted,
@@ -112,7 +115,7 @@
   async function getAll(url) {
     let out = [];
     // ponytail: sequential paging; 100/page means 1-2 pages for a normal semester.
-    while (url) { const r = await getJSON(url); out = out.concat(r.data); url = r.next; }
+    while (url) { const r = await getJSON(url); out = out.concat(r.data); url = r.next && sameOrigin(r.next) ? r.next : null; }
     return out;
   }
 
@@ -122,7 +125,7 @@
     const [raw, courses, colors] = await Promise.all([
       getAll(`/api/v1/planner/items?start_date=${start}&end_date=${end}&per_page=100`),
       getAll('/api/v1/courses?enrollment_state=active&per_page=100').catch(() => []),
-      getJSON('/api/v1/users/self/colors').then((r) => r.data.custom_colors || {}, () => ({})),
+      getJSON('/api/v1/users/self/colors').then((r) => r.data?.custom_colors || {}, () => ({})),
     ]);
     const byId = Object.fromEntries(courses.map((c) => [c.id, { code: shortCode(c.course_code || c.name) }]));
     return raw.map((p) => normalize(p, byId, colors));

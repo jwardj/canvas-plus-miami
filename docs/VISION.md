@@ -12,7 +12,7 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 
 | Criterion | Canvas To Do | Canvas Planner | Tasks for Canvas | Better Canvas | Docket |
 |---|---|---|---|---|---|
-| Every course in one list, overdue included | ✗ [^1] | ✓ [^2] | ✓ "Unfinished" list, no date window [^6] | ~ overdue opt-in, cards 7 days back [^7] | ~ 3-week lookback [^3] |
+| Every course in one list, overdue included | ✗ 7 items, past due kept 4 weeks [^1][^8] | ✓ [^2] | ✓ "Unfinished" list, no date window [^6] | ~ overdue opt-in, cards 7 days back [^7] | ~ 3-week lookback [^3] |
 | "What's next" answerable at a glance | ✗ | ~ "Today" jump [^4] | ? | ~ date sort, 6-hour due-soon flag [^7] | ~ highlighter lands on overdue work [^3] |
 | Two-week workload at a glance | ✗ | ✗ | ~ one week at a time, week paging [^6] | ✗ count-capped lists, no day view [^7] | ✓ runway |
 | Mark done syncs back to Canvas | ✓ | ✓ | ? | ✗ cross-off stored locally [^7] | ✓ planner overrides |
@@ -24,7 +24,7 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 | Dark mode | ✗ | ✗ | ? | ✓ | ✓ |
 | Filter by course | ✗ | ✗ | ? | ? | ✓ |
 | Personal to-dos | ? | ✓ "Add To Do" [^4] | ✓ custom + weekly recurring [^6] | ✓ custom assignments [^7] | ✗ |
-| Feedback / new activity | ? | ✓ "New Activity" [^4] | ? | ? | ✗ |
+| Feedback / new activity | ✓ "Recent Feedback", 4 weeks [^8] | ✓ "New Activity" [^4] | ? | ? | ✗ |
 | Zero setup (no token, no account) | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 [^1]: Sidebar To Do shows at most 7 items (https://community.canvaslms.com/t5/Canvas-Question-Forum/To-Do-Items/m-p/587703); PSU and Iowa reported To Do/List View missing assigned work (https://www.it.psu.edu/?p=239160, https://its.uiowa.edu/alert/10226, https://its.uiowa.edu/alert/10876).
@@ -34,6 +34,7 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 [^5]: canvas-lms `ui/shared/planner/components/CompletedItemsFacade/index.tsx` keeps completed items in place per day.
 [^6]: ux-researcher iter 2: Tasks for Canvas README (github.com/jtcheng26/canvas-task-extension) and Chrome Web Store changelog (v1.6.4). Whether its mark-complete writes Canvas planner overrides is unconfirmed, so that cell stays ?.
 [^7]: ux-researcher iter 3: Better Canvas README and `js/content.js` (github.com/UseBetterCanvas/bettercanvas, main). Overdue needs `todo_overdues`/`card_overdues`; `/api/v1/planner/overrides` call is commented out; `crs` cross-off vs `rem` remove; `custom_assignments_overflow`; `num_todo_items` cap; `combineAssignments` sort and `dueSoon` at 6 h.
+[^8]: ux-researcher iter 4: Seton Hall KB, To Do List and Sidebar in the Canvas Dashboard (setonhall.atlassian.net/wiki/spaces/PUBLICKBA/pages/3773988872). Canvas's opt-in customizable student dashboard (GA April 2026) adds a Coursework widget filterable by course and Missing/Upcoming (dts.ucla.edu, canvas.rutgers.edu 2026-05-25); whether it has a day-by-day workload view or mark done is unconfirmed, so no column yet.
 
 ## Non-goals
 
