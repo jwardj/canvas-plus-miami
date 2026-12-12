@@ -531,3 +531,49 @@ test('isExam hyphens and nextExam headline phrase', () => {
   assert.equal(D.nextExam([ex('Unit 3 Test', new Date(2026, 11, 12, 9))], now), 'Unit 3 Test tomorrow');
   assert.equal(D.nextExam([ex('Midterm Course Feedback', new Date(2026, 11, 13, 9))], now), ''); // a survey, not the exam
 });
+
+test('all-day events without all_day_date take their date from the timestamp, not the laptop zone', () => {
+  for (const tz of ['America/New_York', 'America/Chicago', 'America/Los_Angeles', 'Europe/London']) {
+    const d = inTZ(tz, (D) => {
+      const due = D.normalize({ plannable_type: 'calendar_event', plannable_date: '2026-12-14T05:00:00Z', plannable: { title: 'Reading day, no classes', all_day: true } }).due;
+      return [due.getFullYear(), due.getMonth(), due.getDate(), due.getDay(), due.getHours(), due.getMinutes(), due.getSeconds()];
+    });
+    assert.deepEqual(d, [2026, 11, 14, 1, 23, 59, 59], tz); // Mon Dec 14 23:59:59 local
+  }
+  const r = find('Reading day'); // fixture: Fri Dec 11 + 3, sent as Eastern midnight
+  assert.deepEqual([r.due.getMonth(), r.due.getDate(), r.due.getHours(), r.due.getMinutes()], [11, 14, 23, 59]);
+});
+
+test('a timed event stays listed until it ends; without end_at it goes at its start', () => {
+  const at = (h, m) => new Date(2026, 11, 11, h, m);
+  const exam = find('ECE 287 Final Exam');
+  assert.equal(+exam.end, +at(12, 0));
+  const listed = (t, its = [exam]) => D.groups(its, t).flatMap((g) => g.items.map((i) => `${g.key}:${i.title}`));
+  assert.deepEqual(listed(at(10, 1)), ['today:ECE 287 Final Exam']);
+  assert.equal(D.nextExam([exam], at(10, 1)), 'ECE 287 Final Exam today');
+  assert.deepEqual(listed(at(12, 1)), []);
+  assert.equal(D.nextExam([exam], at(12, 1)), '');
+  const bare = { ...exam, end: null };
+  assert.deepEqual(listed(at(10, 1), [bare]), []);
+  assert.equal(D.nextExam([bare], at(10, 1)), '');
+  assert.equal(D.nextExam([bare], at(9, 59)), 'ECE 287 Final Exam today');
+  // the session cache revives end as a Date
+  globalThis.location = { origin: 'https://canvas.test' };
+  assert.equal(+D.readCache(JSON.stringify({ uid: 1, items: [exam] }), 1).items[0].end, +at(12, 0));
+  assert.equal(D.readCache(JSON.stringify({ uid: 1, items: [{ ...exam, end: 'junk' }] }), 1).items[0].end, null);
+  // Canvas sends all-day events with end_at = start_at (midnight): they still stay until the end of their day
+  const allDay = D.normalize({ plannable_type: 'calendar_event', plannable_date: '2026-12-11T05:00:00Z',
+    plannable: { title: 'Reading day', all_day: true, start_at: '2026-12-11T05:00:00Z', end_at: '2026-12-11T05:00:00Z' } });
+  assert.equal(allDay.end, null);
+  assert.deepEqual(listed(at(21, 0), [allDay]), ['today:Reading day']);
+});
+
+test('planner notes and /api/ links get no url, so no title link, Open button or reminder link', () => {
+  globalThis.location = { origin: 'https://canvas.test' };
+  const note = D.normalize(F(now).find((p) => p.plannable_type === 'planner_note'));
+  assert.equal(note.url, null);
+  assert.equal(D.normalize({ plannable_type: 'assignment', plannable: { title: 'T' }, html_url: '/api/v1/courses/1/assignments/2' }).url, null);
+  assert.equal(D.normalize({ plannable_type: 'assignment', plannable: { title: 'T' }, html_url: 'https://canvas.test/api/v1/x' }).url, null);
+  assert.equal(D.normalize({ plannable_type: 'assignment', plannable: { title: 'T' }, html_url: '/courses/1/assignments/2' }).url, '/courses/1/assignments/2');
+  assert.equal(D.remindList([{ ...note, due: new Date(+now + 36e5) }], now, 'https://canvas.test')[0].url, null);
+});

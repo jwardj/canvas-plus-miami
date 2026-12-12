@@ -10,8 +10,8 @@
   // Calendar days from a to b (b is a due date). Round, not floor: a DST day is 23 or 25 hours long.
   const dayDiff = (b, a) => Math.round((startOfDay(dueDay(b)) - startOfDay(a)) / DAY);
   const byDue = (a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) || a.title.localeCompare(b.title);
-  // Calendar events can't be late: once one has passed it's over, same as done.
-  const past = (it, now) => it.type === 'calendar_event' && it.due && it.due < now;
+  // Calendar events can't be late: once one has ended (or started, with no end) it's over, same as done.
+  const past = (it, now) => it.type === 'calendar_event' && (it.end || it.due) && (it.end || it.due) < now;
   // Only open assignments, quizzes, discussions and notes are work. Events show in the list but never
   // count, never fill the runway and are never next up; announcements never show at all.
   const work = (it) => !it.done && it.type !== 'calendar_event' && it.type !== 'announcement';
@@ -32,8 +32,12 @@
     // All-day events: Canvas's all_day_date is the local calendar date; the timestamp can land on the wrong day.
     const ymd = allDay && /^(\d{4})-(\d{2})-(\d{2})$/.exec(pl.all_day_date || '');
     if (ymd) due = new Date(ymd[1], ymd[2] - 1, ymd[3]);
+    // No all_day_date: Canvas sends midnight in the student's Canvas zone (2026-12-14T05:00:00Z). +12 h lands mid-day,
+    // so its UTC date is that day for any zone within 12 h of UTC; the laptop's zone never moves it.
+    else if (allDay && due && !isNaN(due)) { const u = new Date(+due + 432e5); due = new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate()); }
     if (due && isNaN(due)) due = null; // unparseable date files under "No due date"
     if (due && allDay) due.setHours(23, 59, 59, 999); // all-day event: due at the end of its day
+    const end = !allDay && pl.end_at && !isNaN(new Date(pl.end_at)) ? new Date(pl.end_at) : null; // timed event: stays until it ends
     const override = p.planner_override;
     // Same rule as Canvas's planner: an explicit override wins, otherwise the submission decides.
     const done = override ? !!override.marked_complete
@@ -49,8 +53,10 @@
       color: /^#[0-9a-f]{3,8}$/i.test(color) ? color : null,
       due,
       allDay,
+      end,
       points: num(pl.points_possible),
-      url: p.html_url && sameOrigin(p.html_url) ? p.html_url : null,
+      // Planner notes link to /api/v1/planner_notes/42: JSON, not a page. No link beats a raw API dump.
+      url: p.html_url && sameOrigin(p.html_url) && p.plannable_type !== 'planner_note' && !/^(https?:\/\/[^/]+)?\/api\//.test(p.html_url) ? p.html_url : null,
       missing: !!sub.missing,
       late: !!sub.late,
       submitted: !!sub.submitted,
@@ -96,7 +102,7 @@
       if (it.type === 'announcement' || past(it, now)) continue;
       if (it.done && !keep?.has(it.id)) { if (showDone) put('done', 'Done', it); continue; }
       if (!it.due) { put('undated', 'No due date', it); continue; }
-      const t = it.due.getTime();
+      const t = +(it.end || it.due); // an event still running isn't overdue
       const d = dayDiff(it.due, now);
       if (t < now.getTime()) put('overdue', 'Overdue', it);
       else if (d <= 0) put('today', 'Today', it); // -1 only when now is that exact midnight
@@ -128,12 +134,13 @@
     && (/\b(exams?|mid-?terms?)\b/i.test(it.title) || /\b(final|(?<!-)test)\b(?!\s+[a-z])/i.test(it.title)) // "Self-test", "Pre-test" aren't
     && !/\b(practice|review|prep|solutions?|grades?|makeup|sign-?up|study|mock|feedback|surveys?|wrappers?|corrections?|accommodation\s+requests?|reflections?|(?:pre|self|post)-test)\b/i.test(it.title);
   // Countdown in words for the exam tag: "today", "tomorrow", "in 3 days"; '' once it's past.
-  const countdown = (due, now = new Date()) => { const d = due && !isNaN(due) ? dayDiff(due, now) : -1; return d < 0 || due < now ? '' : d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`; };
+  // end: a timed event still running reads "today" until it ends.
+  const countdown = (due, now = new Date(), end = null) => { const d = due && !isNaN(due) ? dayDiff(due, now) : -1; return d < 0 || (due < now && !(end > now)) ? '' : d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`; };
 
   // Soonest open exam within 7 days, for the headline: "Midterm 2 in 4 days". Name = title up to its first colon or comma.
   const nextExam = (items, now = new Date()) => {
-    const e = items.filter((i) => !i.done && isExam(i) && countdown(i.due, now) && dayDiff(i.due, now) < 7).sort(byDue)[0];
-    return e ? `${e.title.replace(/^[\s:,]+/, '').split(/[:,]/)[0].trim() || e.title} ${countdown(e.due, now)}` : '';
+    const e = items.filter((i) => !i.done && isExam(i) && countdown(i.due, now, i.end) && dayDiff(i.due, now) < 7).sort(byDue)[0];
+    return e ? `${e.title.replace(/^[\s:,]+/, '').split(/[:,]/)[0].trim() || e.title} ${countdown(e.due, now, e.end)}` : '';
   };
 
   // Heaviest day for the runway line, from days(): among days with 2+ open items, the most points (then most items).
@@ -265,7 +272,7 @@
       const c = JSON.parse(raw);
       if (uid == null || uid === '' || String(c.uid) !== String(uid) || !Array.isArray(c.items)) return null;
       // sessionStorage is writable by any script on the page: re-check what goes into href, style and API paths.
-      return { at: c.at, partial: !!c.partial, items: c.items.filter(isObj).map((i) => ({ ...i, due: i.due ? new Date(i.due) : null, points: num(i.points),
+      return { at: c.at, partial: !!c.partial, items: c.items.filter(isObj).map((i) => ({ ...i, due: i.due ? new Date(i.due) : null, end: i.end && !isNaN(new Date(i.end)) ? new Date(i.end) : null, points: num(i.points),
         title: String(i.title ?? ''), type: String(i.type ?? ''), overrideId: num(i.overrideId), plannableId: num(i.plannableId), // ids go into API paths
         url: typeof i.url === 'string' && sameOrigin(i.url) ? i.url : null, color: /^#[0-9a-f]{3,8}$/i.test(i.color) ? i.color : null })) };
     } catch { return null; }

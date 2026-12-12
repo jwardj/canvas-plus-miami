@@ -24,12 +24,12 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 | Every course in one list, overdue included | ✗ 7 items, past due kept 4 weeks [^1][^8] | ✓ [^2] | ✓ "Unfinished" list, no date window [^6] | ~ overdue opt-in, cards 7 days back [^7] | ✓ missing_submissions merged; a failed fetch shows a note [^14] |
 | "What's next" answerable at a glance | ✗ | ~ "Today" jump [^4] | ? | ~ date sort, 6-hour due-soon flag [^7] | ~ highlighter lands on overdue work [^3][^10] |
 | How soon or how late, in words | ? | ? | ? | ✓ "in 2 hours", "2 days ago" [^11] | ✓ "2 days late", "in 3 h" [^14] |
-| Two-week workload at a glance | ✗ | ✗ | ~ one week at a time, week paging [^6] | ✗ count-capped lists, no day view [^7] | ✓ runway |
+| Two-week workload at a glance | ✗ | ✗ | ~ one week at a time, week paging; three-day and semester views [^6][^18] | ✗ count-capped lists, no day view [^7] | ✓ runway |
 | Mark done syncs back to Canvas | ✓ | ✓ | ✓ planner overrides [^10] | ✗ cross-off stored locally [^7] | ✓ planner overrides |
 | Undo a mis-click in place | ? | ✓ [^5] | ✓ "Revert" on the card [^10] | ✓ cross-off toggles back [^7] | ✗ row hides after 350 ms [^3] |
 | Instant paint (cached) | ✗ | ✗ | ? | ? | ✓ cached list paints only for the user who saved it [^14] |
-| Fully usable by keyboard | ? | ? | ? | ? | ~ tab order passes; group-header and Since-link focus lost on refresh, 49 tab stops, no skip link [^9][^16] |
-| WCAG AA contrast, screen-reader labels | ? | ? | ? | ? | ~ text AA both themes; status not announced, runway lost in forced colors, dark today ring 2.87:1 [^9] |
+| Fully usable by keyboard | ? | ? | ? | ? | ~ tab order passes; focus thrown to the page every 60 s from group headers, Since, Add to calendar and Miami dates links; 49 tab stops, no skip link [^9][^16][^18] |
+| WCAG AA contrast, screen-reader labels | ? | ? | ? | ? | ~ text AA both themes; errors re-announced every minute, dark runway bars 2.5:1, runway lost in forced colors [^9][^18] |
 | Progress shown as you finish | ? | ? | ✓ per-course rings, streaks [^6][^13] | ? | ~ "1 of 8 done this week", but misses work finished earlier in the week [^16] |
 | Dark mode | ✗ | ✗ | ✓ [^10] | ✓ | ~ follows the OS, so a dark slab on white Canvas [^9] |
 | Filter by course | ✗ | ✗ | ✓ [^10] | ? | ✓ |
@@ -37,10 +37,10 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 | Feedback / new activity | ✓ "Recent Feedback", 4 weeks [^8] | ✓ "New Activity", Feedback/Replies/Graded pills [^4][^9] | ? | ? | ✓ "New feedback", "3 new replies" tags [^14] |
 | Zero setup (no token, no account) | ✓ | ✓ | ✓ | ~ BetterCampus planner needs an account; subtasks, calendar sync $119/yr [^13] | ✓ |
 | Campus events next to coursework | ✗ | ✗ | ✗ | ✗ | ✓ events.miamioh.edu + Miami Central, by day, quick filters [^12] |
-| What changed since your last visit | ~ emails per change [^12] | ~ "New Activity" pills [^4] | ? | ? | ✓ "Since Tue" line [^14] |
+| What changed since your last visit | ~ emails per change [^12] | ~ "New Activity" pills [^4] | ~ recent announcements, no due-date changes [^18] | ? | ~ "Since Tue" line; announcements never shown [^14][^18] |
 | Search everything due | ✗ [^12] | ✗ | ? | ? | ✓ header search, `/` [^14] |
 | Opt-in desktop reminder before due | ? | ? | ? | ? | ~ opens the item, tied to the Canvas user; turning off can leave the list and alarm behind [^15][^16] |
-| Exams and finals flagged | ? | ? | ? | ✗ no exam signal in options [^16] | ~ "Exam" tag, countdown, "Midterm 2 in 4 days." headline; a quiz named "Midterm Course Feedback" also counts [^17] |
+| Exams and finals flagged | ? | ? | ? | ✗ no exam signal in options [^16] | ~ "Exam" tag, countdown, "Midterm 2 in 4 days." headline; "Midterm break, no class" also counts; a timed exam vanishes when it starts [^17][^18] |
 
 [^1]: Sidebar To Do shows at most 7 items (https://community.canvaslms.com/t5/Canvas-Question-Forum/To-Do-Items/m-p/587703); PSU and Iowa reported To Do/List View missing assigned work (https://www.it.psu.edu/?p=239160, https://its.uiowa.edu/alert/10226, https://its.uiowa.edu/alert/10876).
 [^2]: Missing-items banner reads the opportunities feed with no date window (canvas-lms `ui/shared/planner/components/MissingAssignments/index.tsx`).
@@ -67,6 +67,8 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 [^16]: Iteration 20 review: ux-researcher read Better Canvas `js/content.js` (github.com/UseBetterCanvas/bettercanvas; options include hover_preview, todo_overdues, hide_completed, assignment_states, none for exams) and bettercampus.com pricing (Subtasks, Work Times, Calendar Sync are Pro, $119/yr); no exam signal in Docket `src/`. qa-expert ran `D.progress` with 5 items done Mon-Wed and 3 open Fri: "0 of 3" (`src/docket.js:129`). code-reviewer: `src/bg.js:15-18` writes the list after an await, so the turn-off cleanup at `bg.js:26-27` can run first, and `check()` (`bg.js:33-35`) returns without cleaning up. accessibility-tester: `keyOf()` in `src/ui.js` has no key for group summaries or Since links.
 
 [^17]: Shipped iterations 21-22 (`docs/LOG.md`, `src/docket.js:126-128` isExam). Iteration 24 qa-expert: titles with feedback, survey, wrapper, corrections, reflection or accommodation still pass isExam and reach the headline.
+
+[^18]: Iteration 28 review. ux-researcher deep-dive on Tasks for Canvas: Chrome Web Store listing v1.6.4 changelog (recent announcements, locked/ungraded toggles, per-course rings, custom + weekly recurring tasks, three-day and semester views; https://chromewebstore.google.com/detail/tasks-for-canvas-%E2%80%93-now-su/kabpbpgnfjbppnihigaoikbglplifgkp), BetterCampus To-Do help (https://help.bettercampus.com/to-do-list-uv9r1), AMO reviews including a 2026 "does not work" (https://addons.mozilla.org/en-US/firefox/addon/tasks-for-canvas/); tasksforcanvas.info redirects to bettercampus.com. Docket discards announcements (`src/docket.js:17`). accessibility-tester: re-render every 60 s (`src/ui.js:348`), `keyOf` misses summaries and links; `role=alert` re-inserted each tick; dark runway bars #7A4FA0 2.57:1, #A3366B 2.45:1. qa-expert: `past()` uses start, not `end_at` (`src/docket.js:14`); "Midterm break, no class" reaches the headline.
 
 ## Non-goals
 

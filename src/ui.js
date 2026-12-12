@@ -121,7 +121,7 @@
     function row(it, group, next, t) {
       const tags = [
         TYPE[it.type],
-        D.isExam(it) ? `<span><b class="tag">Exam</b>${it.done ? '' : ` ${esc(D.countdown(it.due, t))}`}</span>` : '',
+        D.isExam(it) ? `<span><b class="tag">Exam</b>${it.done ? '' : ` ${esc(D.countdown(it.due, t, it.end))}`}</span>` : '',
         it.missing && !it.done ? '<b class="tag bad">Missing</b>' : '',
         it.late ? '<b class="tag">Late</b>' : '',
         it.done && it.graded ? '<b class="tag">Graded</b>' : it.done && it.submitted ? '<b class="tag">Submitted</b>' : '',
@@ -252,7 +252,7 @@
         ${gs.length ? gs.map((g) => `<details class="group g-${g.key}" data-key="${g.key}" ${state.q.trim() || (state.open[g.key] ?? !['later', 'undated', 'done'].includes(g.key)) ? 'open' : ''}>
           <summary><span>${esc(g.label)}</span><span class="n">${g.items.length}</span></summary>
           <ul>${g.items.map((it) => row(it, g.key, next && it.id === next.id, t)).join('')}</ul>
-        </details>`).join('') : state.q.trim() ? `<p class="empty">Nothing matches "${esc(state.q.trim())}".</p>` : state.loading || state.error ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
+        </details>`).join('') : state.q.trim() ? `<p class="empty">Nothing matches "${esc(state.q.trim())}".</p>` : state.loading || state.error || state.mpartial ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
         ${remindHtml(t)}
         ${campusHtml(t)}
       </section>`;

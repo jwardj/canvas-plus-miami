@@ -4,6 +4,8 @@
   const courses = { 101: { code: 'ECE 287' }, 102: { code: 'ECE 304' }, 103: { code: 'ECE 306' }, 104: { code: 'ECE 345' }, 105: { code: 'ENG 313' } };
   const colors = { course_101: '#2F6FB3', course_102: '#2E8A6A', course_103: '#B5651D', course_104: '#7A4FA0', course_105: '#A3366B' };
   const at = (now, days, h, m = 0) => { const d = new Date(now); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.toISOString(); };
+  // ponytail: Eastern midnight as EST (05:00Z); fixtures are December, add EDT if they ever move.
+  const eastern = (now, days) => { const d = new Date(now); d.setDate(d.getDate() + days); return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 5)).toISOString(); };
   let n = 0;
   const item = (course, type, title, due, pts, sub = {}, extra = {}) => ({
     plannable_id: ++n, plannable_type: type, course_id: course, context_type: 'Course', context_name: courses[course]?.code,
@@ -29,8 +31,10 @@
       // Events and announcements never count as overdue: a past lecture drops out, an announcement never shows.
       item(103, 'calendar_event', 'Lecture: review session', at(now, -1, 9), null),
       item(102, 'announcement', 'Lab 11 room change', at(now, -1, 9), null),
-      item(105, 'calendar_event', 'Reading day, no classes', at(now, 1, 0), null, {}, { plannable: { title: 'Reading day, no classes', all_day: true } }),
-      item(null, 'planner_note', 'Email Prof. about final grade', at(now, 12, 12), null, {}, { context_type: undefined, context_name: undefined }),
+      // All-day, no all_day_date: Canvas sends midnight in the student's Canvas zone (Eastern), e.g. 2026-12-14T05:00:00Z.
+      item(105, 'calendar_event', 'Reading day, no classes', eastern(now, 3), null, {}, { plannable: { title: 'Reading day, no classes', all_day: true } }),
+      item(101, 'calendar_event', 'ECE 287 Final Exam', at(now, 0, 10), null, {}, { plannable: { title: 'ECE 287 Final Exam', start_at: at(now, 0, 10), end_at: at(now, 0, 12) } }),
+      item(null, 'planner_note', 'Email Prof. about final grade', at(now, 12, 12), null, {}, { context_type: undefined, context_name: undefined, html_url: '/api/v1/planner_notes/42' }),
       item(101, 'assignment', 'Optional: FPGA timing bonus challenge', null, 5),
       item(103, 'assignment', 'Problem set 12: DTFT', at(now, -3, 23, 59), 20, { submitted: true, graded: true, has_feedback: true }, { new_activity: true }),
       item(102, 'quiz', 'Quiz 8: BJT biasing', at(now, -6, 9), 15, { submitted: true }),
