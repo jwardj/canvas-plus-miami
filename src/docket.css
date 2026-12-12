@@ -115,6 +115,8 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .empty { margin: 4px 0 14px; color: var(--ink-2); }
 
 /* Campus band: Light Tan, full width, like the tan sections on miamioh.edu. */
+.remind { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 14px 0; font-size: 13.5px; color: var(--ink-2); }
+.remind input { accent-color: var(--ink); }
 .campus { margin: 8px -24px 0; padding: 22px 24px 20px; background: var(--band); border-top: 1px solid var(--rule); }
 .sec-head h3 { font: 400 23px/1.2 var(--serif); }
 .src { margin: 4px 0 14px; font-size: 13px; color: var(--ink-2); max-width: 46em; }

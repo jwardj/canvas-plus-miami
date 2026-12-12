@@ -171,6 +171,13 @@
     }
     return out;
   }
+  // The next notice the worker will show: earliest due - 24 h or due - 3 h strictly after now, as { at, r }; null if none.
+  // (A 24 h time in the future is always more than 6 h before due, so it matches reminders().)
+  function nextReminder(list, now) {
+    let best = null;
+    for (const r of list) for (const at of [r.due - 24 * 36e5, r.due - 3 * 36e5]) if (at > now && (!best || at < best.at)) best = { at, r };
+    return best;
+  }
   // Due text for a notice, on the same day as the list (dueDay): due Sun 00:00 reads "Sat 11:59 PM".
   const dueText = (ms) => { const d = dueDay(new Date(ms)); return `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`; };
 
@@ -239,7 +246,7 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { DAY, startOfDay, dueDay, dayDiff, normalize, merge, relative, groups, days, summary, nextUp, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, readCache, courseFilter, loadError, remindList, remindSave, reminders, dueText };
+  const api = { DAY, startOfDay, dueDay, dayDiff, normalize, merge, relative, groups, days, summary, nextUp, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, readCache, courseFilter, loadError, remindList, remindSave, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

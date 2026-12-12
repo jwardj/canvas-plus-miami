@@ -417,3 +417,12 @@ test('reminders: one 24 h notice, one 3 h notice, re-fire on a moved due date', 
   // Past due or more than 24 h out: nothing.
   assert.deepEqual(D.reminders([{ ...rec, due: t - H }, { ...rec, due: t + 24.5 * H }], t, {}), []);
 });
+
+test('nextReminder: earliest 24 h or 3 h notice strictly after now', () => {
+  const H = 36e5, t = +now, a = { id: 'a', title: 'A', due: t + 30 * H }, b = { id: 'b', title: 'B', due: t + 5 * H };
+  assert.deepEqual(D.nextReminder([a, b], t), { at: b.due - 3 * H, r: b }); // b's 3 h (in 2 h) beats a's 24 h (in 6 h)
+  assert.deepEqual(D.nextReminder([a], t), { at: a.due - 24 * H, r: a });
+  assert.deepEqual(D.nextReminder([a], a.due - 24 * H), { at: a.due - 3 * H, r: a }); // strictly after: the 24 h moment itself is past
+  assert.equal(D.nextReminder([{ ...b, due: t + 2 * H }], t), null); // inside 3 h: both notices already due
+  assert.equal(D.nextReminder([], t), null);
+});

@@ -3,8 +3,6 @@
 Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size. `## Now` is Josh's bar (Dec 11): 2 to 4 times better than Canvas (`docs/RESEARCH.md`). One milestone per run. A trust bug in shipped work (wrong date, missing item, wrong done state, data leaving origin, another user's data) jumps the queue.
 
 ## Now (in order)
-- [ ] Iter 16, reminders you can trust: click opens the item (absolutize relative html_url); list stored under the Canvas uid, cleared on 401 and on uid change; push all open work due in the next 8 days, not 25 h; notice date uses the list's dueDay wording; inside 6 h only the 3 h notice; opting out removes rlist/rsent and clears the alarm; copy says "unless you've submitted since you last opened Canvas" (M, review16 #1 #2 #3 #4, qa16 #1 #2 #4 #5 #6)
-- [ ] Reminders, visible: move the box out of the header to a quiet line above `.campus` ("Desktop reminders, 24 h and 3 h before unsubmitted work is due"); success/off/error written to status, catch shows "Couldn't turn reminders on (msg)"; "Next reminder: Sat 2:00 PM, Proposal memo"; stubbed-chrome test for check() and click (S/M, ui16 #1, a11y16 #1, ux16 #3, review16 #5)
 - [ ] Week progress: "6 of 11 done this week, 2 missing" by the headline, excluding 0-point items and events; ticked rows stay struck through until next load (S; research 6, ux12 #1, ux16 #2: Canvas's new dashboard now counts)
 - [ ] Filter honesty: with a course filter the headline says "2 due in ENG 313 (9 in all courses)" + "Show all" (S, ux16 #1)
 - [ ] Bet 5, big weeks: exams flagged with countdown (not "test cases"); runway names the heaviest day ("Tue: 3 things, 90 pts"); runway days link to their group (S/M, ux12 #4, ux7 #3, ux16 #5)
@@ -33,6 +31,8 @@ Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size
 - [ ] Toolbar popup/badge (M); keyboard j/k/x (S); per-item effort (M); custom Canvas domains (M); nicknames; snooze; store listing (S each); Gradescope (L)
 
 ## Shipped
+- [x] Iter 17: reminder switch moved out of the header to a line above campus, says "Next: Today 9:00 AM, Quiz 9" or why it failed
+- [x] Iter 16: reminders open the item, belong to one Canvas user, cover 8 days, clean opt-out
 - [x] Iter 15: opt-in "Remind me": desktop notice 24 h and 3 h before unsubmitted work is due (review16: click opens nothing on real Canvas, list not tied to user; fixing in iter 16)
 - [x] Iter 12-14: cached list only for the user who saved it; failed missing-work fetch shows a note; mounts only on the real dashboard, crash shows "Docket couldn't load"
 - [x] Iter 8-11: missing_submissions merged, "2 days late"; "Since Tue" line; feedback/reply tags; search with `/`

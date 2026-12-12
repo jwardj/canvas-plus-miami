@@ -183,6 +183,17 @@
       </section>`;
     }
 
+    // One quiet line above campus: the opt-in, and what's true (next notice, nothing coming, or why it failed).
+    function remindHtml(t) {
+      if (!remind) return '';
+      const n = state.remind && !state.rerr && D.nextReminder(D.remindList(state.items, +t, location.origin), +t);
+      const at = n && new Date(n.at);
+      const dd = at && Math.round((D.startOfDay(at) - D.startOfDay(t)) / D.DAY); // a notice time, not a due date: no dueDay shift
+      const day = dd === 0 ? 'Today' : dd === 1 ? 'Tomorrow' : at && at.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+      const msg = state.rerr || (!state.remind ? '' : n ? `Next: ${day} ${clock(at)}, ${n.r.title}` : D.remindList(state.items, +t, location.origin).length ? 'No more reminders scheduled' : 'Nothing due in the next 8 days');
+      return `<p class="remind"><label class="chk"><input type="checkbox" data-act="remind" ${state.remind ? 'checked' : ''}> Desktop reminders, 24 h and 3 h before unsubmitted work is due</label> <span class="rstat${state.rerr ? ' bad' : ''}" aria-live="polite">${esc(msg)}</span></p>`;
+    }
+
     function render() {
       const t = now();
       const courses = [...new Set(state.items.map((i) => i.course))].sort();
@@ -210,7 +221,6 @@
               <select data-act="course"><option value="">All courses</option>${courses.map((c) => `<option value="${esc(c)}" ${c === state.course ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
             </label>
             <label class="chk"><input type="checkbox" data-act="done" ${state.showDone ? 'checked' : ''}> Show done</label>
-            ${remind ? `<label class="chk" title="Desktop reminders 24 h and 3 h before work is due (if it wasn't submitted when you last opened Canvas)"><input type="checkbox" data-act="remind" ${state.remind ? 'checked' : ''}> Remind me<span class="sr">: desktop reminders 24 h and 3 h before work is due (if it wasn't submitted when you last opened Canvas)</span></label>` : ''}
             <button type="button" data-act="refresh" ${state.loading ? 'aria-disabled="true"' : ''}>Refresh</button>
             <span class="status" aria-live="polite">${esc(status)}</span>
           </div>
@@ -225,6 +235,7 @@
           <summary><span>${esc(g.label)}</span><span class="n">${g.items.length}</span></summary>
           <ul>${g.items.map((it) => row(it, g.key, next && it.id === next.id, t)).join('')}</ul>
         </details>`).join('') : state.q.trim() ? `<p class="empty">Nothing matches "${esc(state.q.trim())}".</p>` : state.loading || state.error ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
+        ${remindHtml(t)}
         ${campusHtml(t)}
       </section>`;
       restore(key);
@@ -252,9 +263,10 @@
       if (el.dataset.act === 'course') { state.course = el.value; localStorage.setItem('docket:course', el.value); return render(); }
       if (el.dataset.act === 'done') { state.showDone = el.checked; localStorage.setItem('docket:done', el.checked ? '1' : ''); return render(); }
       if (el.dataset.act === 'remind') {
-        state.remind = el.checked;
-        try { await remind.set(el.checked); pushRemind(); } catch { state.remind = !el.checked; render(); }
-        return;
+        const on = el.checked; // read once: a second click during the await must not change this one's outcome
+        state.remind = on; state.rerr = '';
+        try { await remind.set(on); pushRemind(); } catch (err) { state.remind = !on; state.rerr = `Couldn't turn reminders ${on ? 'on' : 'off'} (${err?.message ?? err}).`; }
+        return render();
       }
       const id = el.dataset.id, it = id && state.items.find((i) => i.id === id);
       if (!it || id in state.saving) return;

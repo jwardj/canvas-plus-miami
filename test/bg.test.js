@@ -86,3 +86,15 @@ test('bg: turning reminders off leaves no list, no sent notices, no alarm; a lat
   await w.push([{ id: 'a:4', title: 'L', course: 'C', url: null, due: t0 + 20 * H }], 'A');
   assert.deepEqual(Object.keys(w.data), ['remind']);
 });
+
+test('bg: clicking a notice opens only https *.instructure.com links', async () => {
+  const w = worker();
+  await w.store.set({ rlist: [
+    { id: 'a:5', url: 'https://x.instructure.com/courses/1/assignments/5' },
+    { id: 'a:6', url: 'https://evil.example.com/courses/1' },
+    { id: 'a:7', url: 'http://x.instructure.com/courses/1' },
+    { id: 'a:8', url: null },
+  ] });
+  for (const id of ['a:6', 'a:7', 'a:8', 'a:9', 'a:5']) await w.click(`${id}@1:3`);
+  assert.deepEqual(w.opened, ['https://x.instructure.com/courses/1/assignments/5']);
+});
