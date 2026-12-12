@@ -33,6 +33,10 @@
     s.items[id('Problem set 12')].graded = false;
     localStorage.setItem('docket:seen:dev', JSON.stringify(s));
   }
+  // ?cacheuid=dev|other saves a cached list (titles prefixed "Cached ") under that user id; the dev user is "dev". Pair with ?loadMs=3000.
+  if (q.get('cacheuid')) sessionStorage.setItem('docket:v1', JSON.stringify({ uid: q.get('cacheuid'), at: Date.now() + skew - 6e5, items: fixture(new Date(Date.now() + skew)).map((i) => ({ ...i, title: `Cached ${i.title}` })) }));
+  // ?course=ECE%20306 saves that course filter before mount (try one that isn't a course, e.g. XYZ%20999).
+  if (q.has('course')) localStorage.setItem('docket:course', q.get('course'));
   // ?q=lab types "lab" into the search box (for screenshots).
   Docket.mount(host, {
     user: async () => (q.get('seen') === 'off' ? null : 'dev'),

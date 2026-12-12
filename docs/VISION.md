@@ -21,24 +21,24 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 
 | Criterion | Canvas To Do | Canvas Planner | Tasks for Canvas | Better Canvas | Docket |
 |---|---|---|---|---|---|
-| Every course in one list, overdue included | ✗ 7 items, past due kept 4 weeks [^1][^8] | ✓ [^2] | ✓ "Unfinished" list, no date window [^6] | ~ overdue opt-in, cards 7 days back [^7] | ~ 3-week lookback [^3] |
+| Every course in one list, overdue included | ✗ 7 items, past due kept 4 weeks [^1][^8] | ✓ [^2] | ✓ "Unfinished" list, no date window [^6] | ~ overdue opt-in, cards 7 days back [^7] | ~ missing_submissions merged, but a failed fetch drops it silently [^14] |
 | "What's next" answerable at a glance | ✗ | ~ "Today" jump [^4] | ? | ~ date sort, 6-hour due-soon flag [^7] | ~ highlighter lands on overdue work [^3][^10] |
-| How soon or how late, in words | ? | ? | ? | ✓ "in 2 hours", "2 days ago" [^11] | ✗ absolute times only [^11] |
+| How soon or how late, in words | ? | ? | ? | ✓ "in 2 hours", "2 days ago" [^11] | ✓ "2 days late", "in 3 h" [^14] |
 | Two-week workload at a glance | ✗ | ✗ | ~ one week at a time, week paging [^6] | ✗ count-capped lists, no day view [^7] | ✓ runway |
 | Mark done syncs back to Canvas | ✓ | ✓ | ✓ planner overrides [^10] | ✗ cross-off stored locally [^7] | ✓ planner overrides |
 | Undo a mis-click in place | ? | ✓ [^5] | ✓ "Revert" on the card [^10] | ✓ cross-off toggles back [^7] | ✗ row hides after 350 ms [^3] |
-| Instant paint (cached) | ✗ | ✗ | ? | ? | ✓ |
+| Instant paint (cached) | ✗ | ✗ | ? | ? | ~ but cache not tied to user, shared PCs paint the last user's list [^14] |
 | Fully usable by keyboard | ? | ? | ? | ? | ~ tab order passes; group-header focus lost on refresh [^9] |
 | WCAG AA contrast, screen-reader labels | ? | ? | ? | ? | ~ text AA both themes; status not announced, runway lost in forced colors, dark today ring 2.87:1 [^9] |
-| Progress shown as you finish | ? | ? | ✓ per-course rings, streaks [^6] | ? | ✗ row just disappears |
+| Progress shown as you finish | ? | ? | ✓ per-course rings, streaks [^6][^13] | ? | ✗ row just disappears |
 | Dark mode | ✗ | ✗ | ✓ [^10] | ✓ | ~ follows the OS, so a dark slab on white Canvas [^9] |
 | Filter by course | ✗ | ✗ | ✓ [^10] | ? | ✓ |
 | Personal to-dos | ? | ✓ "Add To Do" [^4] | ✓ custom + weekly recurring [^6] | ✓ custom assignments [^7] | ~ shows Canvas To Do notes, can't add one [^9] |
-| Feedback / new activity | ✓ "Recent Feedback", 4 weeks [^8] | ✓ "New Activity", Feedback/Replies/Graded pills [^4][^9] | ? | ? | ✗ fields fetched but dropped [^9] |
-| Zero setup (no token, no account) | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Feedback / new activity | ✓ "Recent Feedback", 4 weeks [^8] | ✓ "New Activity", Feedback/Replies/Graded pills [^4][^9] | ? | ? | ✓ "New feedback", "3 new replies" tags [^14] |
+| Zero setup (no token, no account) | ✓ | ✓ | ✓ | ~ BetterCampus planner needs an account; subtasks, calendar sync $119/yr [^13] | ✓ |
 | Campus events next to coursework | ✗ | ✗ | ✗ | ✗ | ✓ events.miamioh.edu + Miami Central, by day, quick filters [^12] |
-| What changed since your last visit | ~ emails per change [^12] | ~ "New Activity" pills [^4] | ? | ? | ✗ (bet 2) |
-| Search everything due | ✗ [^12] | ✗ | ? | ? | ✗ (bet 3) |
+| What changed since your last visit | ~ emails per change [^12] | ~ "New Activity" pills [^4] | ? | ? | ✓ "Since Tue" line [^14] |
+| Search everything due | ✗ [^12] | ✗ | ? | ? | ✓ header search, `/` [^14] |
 
 [^1]: Sidebar To Do shows at most 7 items (https://community.canvaslms.com/t5/Canvas-Question-Forum/To-Do-Items/m-p/587703); PSU and Iowa reported To Do/List View missing assigned work (https://www.it.psu.edu/?p=239160, https://its.uiowa.edu/alert/10226, https://its.uiowa.edu/alert/10876).
 [^2]: Missing-items banner reads the opportunities feed with no date window (canvas-lms `ui/shared/planner/components/MissingAssignments/index.tsx`).
@@ -53,6 +53,10 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 [^10]: Iteration 6: ux-researcher read Tasks for Canvas source (github.com/UseBetterCanvas/canvas-task-extension, `src/pages/Content/modules/`): `markAssignment.ts` PUT/POST `planner/overrides`; `TaskCard.tsx:277` "Revert"; course filter and dark mode in the extension; `loadMissingAssignments.ts` merges `missing_submissions`. qa-expert: `nextUp` (`src/docket.js:96`) ignores `now`, so the dev fixture highlights a 2-day-overdue item.
 
 [^11]: Iteration 7: ux-researcher read Better Canvas `js/content.js` (github.com/UseBetterCanvas/bettercanvas): `formatTodoDate` appends "(in 2 hours)"/"(2 days ago)", the `relative_dues` option shows "in 3h"/"3h ago"; its To Do lists only assignments, discussions, quizzes and announcements (no calendar events). Docket's `when()` (`src/ui.js:10-15`) prints only a clock time or date. qa-expert: an item due exactly 00:00 lands in "Tomorrow" (`src/docket.js:66-70`).
+
+[^13]: Iteration 12 ux-researcher: Tasks for Canvas, about 1M users, 3.2/5 from 702 ratings; since the Sep 2026 update reviews say "completely broken now" and it points users to BetterCampus (https://chromewebstore.google.com/detail/tasks-for-canvas-%E2%80%93-now-su/kabafodfnabokkkddjbnkgbcbmipdlmb/reviews). BetterCampus (renamed Better Canvas) planner needs an account; subtasks and calendar sync are Pro at $119/yr (https://bettercampus.com/). Rings: github.com/jtcheng26/canvas-task-extension.
+
+[^14]: Shipped iterations 8 to 11 (`docs/LOG.md`); iteration 12 qa-expert (`src/docket.js:178` `.catch(() => [])` on missing_submissions) and code-reviewer (`src/ui.js:40-42` sessionStorage `docket:v1` has no user id).
 
 [^12]: Dec 11 research pass (`docs/RESEARCH.md`). Canvas's own search is per course; notification overload from Oregon State and App Store reviews; campus feeds tested live (Localist JSON with `access-control-allow-origin: *`, Miami Central `.ics` of about 2 MB per semester).
 

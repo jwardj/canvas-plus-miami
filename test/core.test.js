@@ -297,3 +297,24 @@ test('search matches title or course, any case, across every group', () => {
   assert.ok(D.search(items, 'ece 287').every((i) => i.course === 'ECE 287'));
   assert.deepEqual(t('<b>'), []);
 });
+
+test('readCache only returns the list to the user who saved it', () => {
+  const raw = JSON.stringify({ uid: 42, at: 5, items: [{ id: 'a', title: 'A', due: '2026-12-11T10:00:00Z' }, { id: 'b', title: 'B', due: null }] });
+  const c = D.readCache(raw, '42');
+  assert.equal(c.at, 5);
+  assert.deepEqual(c.items.map((i) => i.id), ['a', 'b']);
+  assert.ok(c.items[0].due instanceof Date); assert.equal(c.items[1].due, null);
+  assert.equal(D.readCache(raw, 7), null);
+  assert.equal(D.readCache(raw, null), null);
+  assert.equal(D.readCache(JSON.stringify({ at: 5, items: [] }), 42), null); // saved with no id
+  assert.equal(D.readCache('{not json', 42), null);
+  assert.equal(D.readCache('null', 42), null);
+});
+
+test('courseFilter: a stale or blank saved course means All courses', () => {
+  const cs = ['ECE 306', 'ENG 313'];
+  assert.equal(D.courseFilter('ENG 313', cs), 'ENG 313');
+  assert.equal(D.courseFilter('XYZ 999', cs), '');
+  assert.equal(D.courseFilter('  ', cs), '');
+  assert.equal(D.courseFilter('', cs), '');
+});

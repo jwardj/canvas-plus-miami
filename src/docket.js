@@ -183,6 +183,17 @@
     return merge(raw, missing, byId, colors);
   }
 
+  // Session cache {uid, at, items}: only the Canvas user who wrote it gets it back. No id, other id or bad JSON -> null.
+  function readCache(raw, uid) {
+    try {
+      const c = JSON.parse(raw);
+      if (uid == null || uid === '' || String(c.uid) !== String(uid) || !Array.isArray(c.items)) return null;
+      return { at: c.at, items: c.items.map((i) => ({ ...i, due: i.due ? new Date(i.due) : null })) };
+    } catch { return null; }
+  }
+  // Saved course filter that isn't a current course (or is blank) means All courses.
+  const courseFilter = (saved, courses) => (courses.includes(saved) ? saved : '');
+
   const userId = () => getJSON('/api/v1/users/self').then((r) => r.data?.id ?? null);
 
   // "ECE 306 A FS26" -> "ECE 306". Leaves anything it doesn't recognise alone.
@@ -199,7 +210,7 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { DAY, startOfDay, dueDay, dayDiff, normalize, merge, relative, groups, days, summary, nextUp, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId };
+  const api = { DAY, startOfDay, dueDay, dayDiff, normalize, merge, relative, groups, days, summary, nextUp, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, readCache, courseFilter };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

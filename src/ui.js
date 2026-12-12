@@ -37,10 +37,14 @@
     const colorOf = (it) => it.color || FALLBACK[Math.abs(String(it.courseId ?? it.course).split('').reduce((h, c) => h * 31 + c.charCodeAt(0), 7)) % FALLBACK.length];
 
     localStorage.removeItem('docket:v1'); // the item cache used to live here; it now ends with the tab
-    try { // stale-while-revalidate: paint last known list instantly, then refresh
-      const c = JSON.parse(sessionStorage.getItem(cacheKey) || 'null');
-      if (c) { state.items = c.items.map((i) => ({ ...i, due: i.due ? new Date(i.due) : null })); state.at = c.at; }
-    } catch { /* bad cache: ignore, we refetch anyway */ }
+    // Stale-while-revalidate, but only for the same Canvas user: the cache waits for user() and is dropped on any mismatch.
+    const raw = sessionStorage.getItem(cacheKey);
+    if (raw) (user ? user().catch(() => null) : Promise.resolve(null)).then((id) => {
+      if (state.at || sessionStorage.getItem(cacheKey) !== raw) return; // a load (or sign-out) already landed or replaced it
+      const c = D.readCache(raw, id);
+      if (!c) return sessionStorage.removeItem(cacheKey);
+      state.uid = id; state.items = c.items; state.at = c.at; render();
+    });
     try { const c = JSON.parse(sessionStorage.getItem('docket:campus') || 'null'); if (c) Object.assign(state, { cev: c.events, cat: c.at, cpartial: c.partial }); } catch { /* refetch */ }
 
     // Campus events: public Miami calendars, refreshed at most hourly (they change slowly).
@@ -63,7 +67,8 @@
         const started = Date.now();
         state.items = D.overlay(await load(now()), state.saved, started); state.saved = {};
         state.at = +now(); // same clock as render, so "Updated N min ago" and staleness agree
-        sessionStorage.setItem(cacheKey, JSON.stringify({ at: state.at, items: state.items }));
+        state.uid = user ? await user().catch(() => null) : null; // read every load: another login in this tab gets its own cache
+        sessionStorage.setItem(cacheKey, JSON.stringify({ uid: state.uid, at: state.at, items: state.items }));
         await seenBaseline().catch(() => {}); // storage full or blocked: just no "since" line
       } catch (e) {
         if (e.status === 401) { sessionStorage.removeItem(cacheKey); state.items = []; state.at = 0; } // signed out: drop the old login's list
@@ -78,7 +83,7 @@
     // The user id is read every load, so another login in this tab never diffs against someone else's snapshot.
     async function seenBaseline() {
       state.seen = null;
-      const id = user ? await user().catch(() => null) : null;
+      const id = state.uid;
       if (id == null || id === '') return; // no Canvas user id: no snapshot, no line
       state.seenKey = `docket:seen:${id}`;
       let s = null;
@@ -175,6 +180,8 @@
     function render() {
       const t = now();
       const courses = [...new Set(state.items.map((i) => i.course))].sort();
+      // A saved course that's gone (or blank) is All courses. Wait for a list before judging, so loading doesn't wipe it.
+      if (state.course && (state.at || !state.course.trim()) && D.courseFilter(state.course, courses) !== state.course) { state.course = ''; localStorage.removeItem('docket:course'); }
       const items = state.course ? state.items.filter((i) => i.course === state.course) : state.items;
       const s = D.summary(items, t);
       const next = D.nextUp(items, t);
@@ -194,7 +201,7 @@
               <input type="search" data-act="q" value="${esc(state.q)}" placeholder="Search title or course" autocomplete="off" spellcheck="false">
             </label>
             <label class="sel"><span class="sr">Course</span>
-              <select data-act="course"><option value="">All courses</option>${courses.map((c) => `<option ${c === state.course ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+              <select data-act="course"><option value="">All courses</option>${courses.map((c) => `<option value="${esc(c)}" ${c === state.course ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
             </label>
             <label class="chk"><input type="checkbox" data-act="done" ${state.showDone ? 'checked' : ''}> Show done</label>
             <button type="button" data-act="refresh" ${state.loading ? 'aria-disabled="true"' : ''}>Refresh</button>
@@ -246,7 +253,7 @@
         const cur = state.items.find((i) => i.id === id) || it; // refresh() may have swapped state.items mid-save
         cur.overrideId = overrideId; cur.done = want;
         delete state.saving[id]; state.saved[id] = { done: want, overrideId, at: Date.now() }; // so a load already in flight can't undo it
-        sessionStorage.setItem(cacheKey, JSON.stringify({ at: state.at, items: state.items }));
+        sessionStorage.setItem(cacheKey, JSON.stringify({ uid: state.uid, at: state.at, items: state.items }));
         setTimeout(render, 350); // let the strike-through land before the row moves
       } catch (err) {
         delete state.saving[id];
