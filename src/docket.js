@@ -18,6 +18,10 @@
   // Links and paging must stay on this Canvas origin (blocks javascript: and off-site URLs).
   const sameOrigin = (u) => { try { return new URL(u, location.origin).origin === location.origin; } catch { return false; } };
 
+  // Canvas numbers can arrive as strings ("10"); anything non-numeric is null.
+  const num = (v) => (v == null || v === '' || !Number.isFinite(+v) ? null : +v);
+  const isObj = (x) => x && typeof x === 'object';
+
   // Canvas planner item -> the flat shape the UI renders.
   function normalize(p, courses = {}, colors = {}) {
     const pl = p.plannable || {};
@@ -40,12 +44,12 @@
       type: p.plannable_type,
       plannableId: p.plannable_id,
       title: pl.title || pl.name || 'Untitled',
-      course: courses[p.course_id]?.code || shortCode(p.context_name) || 'Personal',
+      course: courses[p.course_id]?.code || shortCode(p.context_name) || (p.course_id == null ? 'Personal' : 'Unknown course'),
       courseId: p.course_id ?? null,
       color: /^#[0-9a-f]{3,8}$/i.test(color) ? color : null,
       due,
       allDay,
-      points: pl.points_possible ?? null,
+      points: num(pl.points_possible),
       url: p.html_url && sameOrigin(p.html_url) ? p.html_url : null,
       missing: !!sub.missing,
       late: !!sub.late,
@@ -64,6 +68,7 @@
   // Planner wins: an assignment it already lists (directly, or a quiz/discussion via plannable.assignment_id) is skipped.
   function merge(raw, missing = [], courses = {}, colors = {}) {
     const seen = new Set();
+    raw = raw.filter(isObj); missing = missing.filter(isObj); // a null or junk entry is skipped, never fatal
     for (const p of raw) { const id = p.plannable_type === 'assignment' ? p.plannable_id : p.plannable?.assignment_id; if (id != null) seen.add(String(id)); }
     const extra = missing.filter((a) => a?.id != null && !seen.has(String(a.id)) && seen.add(String(a.id))).map((a) => normalize({
       plannable_type: 'assignment', plannable_id: a.id, course_id: a.course_id, context_name: a.course?.course_code || a.course?.name, html_url: a.html_url, planner_override: a.planner_override || null,
@@ -118,8 +123,8 @@
     const live = items.filter((i) => work(i) && i.due);
     const overdue = live.filter((i) => i.due < now);
     const week = live.filter((i) => i.due >= now && dayDiff(i.due, now) < 7); // calendar days 0-6, same as groups
-    const pts = week.reduce((s, i) => s + (i.points || 0), 0);
-    return { overdue: overdue.length, week: week.length, points: pts };
+    const pts = week.reduce((s, i) => s + (num(i.points) || 0), 0);
+    return { overdue: overdue.length, week: week.length, points: Math.round(pts * 100) / 100 };
   }
 
   // Week progress: graded-for-points Canvas work due in calendar days 0-6 (same window as summary, done or not);
@@ -143,6 +148,10 @@
 
   // A tab coming back after 30+ min refetches; sooner, it just repaints against the clock. at=0 means never loaded.
   const stale = (at, t, ms = 30 * 6e4) => +t - at > ms;
+
+  // Headline sentence after the overdue count. where = ' in ECE 306' (already escaped) or ''. Points are numbers from summary.
+  const headline = (s, where = '') => (!s.week ? `Nothing due${where} in the next 7 days.`
+    : `${s.week} due${where} in the next 7 days${s.points ? `, worth ${s.points} point${s.points === 1 ? '' : 's'}` : ''}.`);
 
   // "Since you last looked": a snapshot keeps only ids, due timestamps, graded and new-feedback flags (no titles). Events and
   // announcements aren't tracked. Diff: new = not in the snapshot and open; graded = graded now, not then;
@@ -228,7 +237,9 @@
     try {
       const c = JSON.parse(raw);
       if (uid == null || uid === '' || String(c.uid) !== String(uid) || !Array.isArray(c.items)) return null;
-      return { at: c.at, partial: !!c.partial, items: c.items.map((i) => ({ ...i, due: i.due ? new Date(i.due) : null })) };
+      // sessionStorage is writable by any script on the page: re-check what goes into href and style.
+      return { at: c.at, partial: !!c.partial, items: c.items.filter(isObj).map((i) => ({ ...i, due: i.due ? new Date(i.due) : null, points: num(i.points),
+        url: typeof i.url === 'string' && sameOrigin(i.url) ? i.url : null, color: /^#[0-9a-f]{3,8}$/i.test(i.color) ? i.color : null })) };
     } catch { return null; }
   }
   // Saved course filter that isn't a current course (or is blank) means All courses.
@@ -255,7 +266,7 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { DAY, startOfDay, dueDay, dayDiff, normalize, merge, relative, groups, days, summary, progress, nextUp, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, readCache, courseFilter, loadError, remindList, remindSave, reminders, nextReminder, dueText };
+  const api = { DAY, startOfDay, dueDay, dayDiff, normalize, merge, relative, groups, days, summary, headline, progress, nextUp, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, readCache, courseFilter, loadError, remindList, remindSave, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -214,11 +214,43 @@ test('merge adds missing submissions outside the planner window, once each', () 
   assert.equal(D.merge([quiz], [{ id: 77, name: 'Q' }]).length, 1);
   assert.equal(D.merge([], [{ id: 8, name: 'X', planner_override: { id: 3, marked_complete: true } }])[0].done, true);
   assert.equal(D.merge([], [{ id: 8, name: 'X' }, { id: 8, name: 'X' }]).length, 1);
-  // a course outside the active map reads its code from a.course (include[]=course), else Personal
+  // a course outside the active map reads its code from a.course (include[]=course), else Unknown course
   assert.equal(D.merge([], [{ id: 9, name: 'X', course_id: 555, course: { course_code: 'ECE 999 A FS25' } }])[0].course, 'ECE 999');
   assert.equal(D.merge([], [{ id: 9, name: 'X', course_id: 555, course: { name: 'Old <b>' } }])[0].course, 'Old <b>');
   assert.equal(D.merge([], [{ id: 9, name: 'X', course_id: 102, course: { course_code: 'ZZZ 100' } }], F.courses)[0].course, F.courses[102].code);
-  assert.equal(D.merge([], [{ id: 9, name: 'X', course_id: 555 }])[0].course, 'Personal');
+  assert.equal(D.merge([], [{ id: 9, name: 'X', course_id: 555 }])[0].course, 'Unknown course');
+  assert.equal(D.merge([{ plannable_type: 'planner_note', plannable_id: 1, plannable: { title: 'N' } }])[0].course, 'Personal');
+});
+
+test('merge skips null or non-object entries and keeps the rest', () => {
+  const p = { plannable_type: 'assignment', plannable_id: 1, course_id: 102, plannable: { title: 'A' } };
+  const its = D.merge([null, p, 'x', 3], [null, { id: 2, name: 'M' }, 7], F.courses);
+  assert.deepEqual(its.map((i) => i.title), ['A', 'M']);
+});
+
+test('points: strings coerced, junk null, totals rounded, headline grammar', () => {
+  const pt = (v) => D.normalize({ plannable_type: 'assignment', plannable_id: 1, plannable: { points_possible: v } }).points;
+  assert.equal(pt('10'), 10); assert.equal(pt(10), 10); assert.equal(pt('abc'), null); assert.equal(pt(''), null); assert.equal(pt(null), null); assert.equal(pt({}), null);
+  const due = new Date(+now + 36e5), it = (points) => ({ type: 'assignment', title: 'T', done: false, due, points });
+  assert.equal(D.summary([it(0.1), it(0.2)], now).points, 0.3);
+  assert.equal(D.summary([it('5'), it('<b>')], now).points, 5);
+  assert.equal(D.headline({ week: 1, points: 1 }), '1 due in the next 7 days, worth 1 point.');
+  assert.equal(D.headline({ week: 2, points: 0.3 }, ' in ECE 306'), '2 due in ECE 306 in the next 7 days, worth 0.3 points.');
+  assert.equal(D.headline({ week: 2, points: 0 }), '2 due in the next 7 days.');
+  assert.equal(D.headline({ week: 0, points: 0 }), 'Nothing due in the next 7 days.');
+});
+
+test('readCache drops unsafe urls and non-hex colors from a tampered cache', () => {
+  globalThis.location = { origin: 'https://canvas.test' };
+  const items = [
+    { id: 'a', title: 'A', url: 'javascript:alert(1)', color: 'red;background:url(x)', points: '10' },
+    { id: 'b', title: 'B', url: '/courses/1/assignments/2', color: '#abc' },
+    { id: 'c', title: 'C', url: 'https://evil.example/x' },
+    null,
+  ];
+  const c = D.readCache(JSON.stringify({ uid: 1, at: 0, items }), 1).items;
+  assert.deepEqual(c.map((i) => [i.url, i.color]), [[null, null], ['/courses/1/assignments/2', '#abc'], [null, null]]);
+  assert.equal(c[0].points, 10);
 });
 
 test('loadCanvas flags partial when missing_submissions fails, and only then', async () => {

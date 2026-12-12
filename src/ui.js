@@ -191,7 +191,7 @@
       const at = n && new Date(n.at);
       const dd = at && Math.round((D.startOfDay(at) - D.startOfDay(t)) / D.DAY); // a notice time, not a due date: no dueDay shift
       const day = dd === 0 ? 'Today' : dd === 1 ? 'Tomorrow' : at && at.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-      const msg = state.rerr || (!state.remind ? '' : n ? `Next: ${day} ${clock(at)}, ${n.r.title}` : D.remindList(state.items, +t, location.origin).length ? 'No more reminders scheduled' : 'Nothing due in the next 8 days');
+      const msg = state.rerr || (!state.remind || !state.at ? '' : n ? `Next: ${day} ${clock(at)}, ${n.r.title}` : D.remindList(state.items, +t, location.origin).length ? 'No more reminders scheduled' : 'Nothing due in the next 8 days');
       return `<p class="remind"><label class="chk"><input type="checkbox" data-act="remind" ${state.remind ? 'checked' : ''}> Desktop reminders, 24 h and 3 h before unsubmitted work is due</label> <span class="rstat${state.rerr ? ' bad' : ''}" aria-live="polite">${esc(msg)}</span></p>`;
     }
 
@@ -207,7 +207,7 @@
       const where = state.course ? ` in ${esc(state.course)}` : '', all = D.summary(state.items, t).week;
       const sentence = [
         s.overdue ? `<span class="bad">${s.overdue} overdue.</span>` : '',
-        s.week ? `${s.week} due${where} in the next 7 days, worth ${s.points} points.` : `Nothing due${where} in the next 7 days.`,
+        state.loading && !state.at ? 'Loading your Canvas work…' : D.headline(s, where), // no list yet: not an empty week
       ].join(' ') + (state.course ? ` <span class="all">${all !== s.week ? `(${all} in all courses) ` : ''}<button type="button" data-act="all">Show all</button></span>` : '');
       const p = D.progress(items, t);
       const prog = p.total ? `<p class="prog">${p.done} of ${p.total} done this week${p.missing ? `. <span class="bad">${p.missing} missing overall</span>` : ''}</p>` : '';
@@ -234,7 +234,7 @@
         ${state.mpartial ? '<p class="note">Some overdue work couldn\'t load. Refresh to try again.</p>' : ''}
         ${sinceHtml(t)}
         ${next?.url ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(next.url)}">Open ${esc(next.title)}</a></span>` : ''}
-        ${runway(items, t)}`}
+        ${state.at ? runway(items, t) : ''}`}
         ${gs.length ? gs.map((g) => `<details class="group g-${g.key}" data-key="${g.key}" ${state.q.trim() || (state.open[g.key] ?? !['later', 'undated', 'done'].includes(g.key)) ? 'open' : ''}>
           <summary><span>${esc(g.label)}</span><span class="n">${g.items.length}</span></summary>
           <ul>${g.items.map((it) => row(it, g.key, next && it.id === next.id, t)).join('')}</ul>

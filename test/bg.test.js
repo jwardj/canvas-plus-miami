@@ -98,3 +98,23 @@ test('bg: clicking a notice opens only https *.instructure.com links', async () 
   for (const id of ['a:6', 'a:7', 'a:8', 'a:9', 'a:5']) await w.click(`${id}@1:3`);
   assert.deepEqual(w.opened, ['https://x.instructure.com/courses/1/assignments/5']);
 });
+
+test('bg: reminders turned off while a push is mid-write leave no list, no sent notices, no alarm', async () => {
+  const w = worker(), t0 = Date.now(), set = w.store.set;
+  await set({ remind: true });
+  w.store.set = async (o) => { await set(o); if ('rlist' in o) await set({ remind: false }); }; // flips off right after the push writes
+  await withNow(t0, () => w.push([{ id: 'a:10', title: 'L', course: 'C', url: null, due: t0 + 20 * H }], 'A'));
+  await w.tick();
+  assert.deepEqual(Object.keys(w.data), ['remind']);
+  assert.deepEqual(w.alarms, {});
+});
+
+test('bg: an alarm with reminders off forgets the list, sent notices and the alarm', async () => {
+  const w = worker();
+  Object.assign(w.data, { rlist: [], ruid: 'A', rsent: { k: 1 } });
+  w.alarms['docket:remind'] = { periodInMinutes: 15 };
+  await w.alarm();
+  assert.deepEqual(Object.keys(w.data), []);
+  assert.deepEqual(w.alarms, {});
+  assert.deepEqual(w.shown, []);
+});

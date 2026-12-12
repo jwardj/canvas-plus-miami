@@ -28,9 +28,9 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 | Mark done syncs back to Canvas | ✓ | ✓ | ✓ planner overrides [^10] | ✗ cross-off stored locally [^7] | ✓ planner overrides |
 | Undo a mis-click in place | ? | ✓ [^5] | ✓ "Revert" on the card [^10] | ✓ cross-off toggles back [^7] | ✗ row hides after 350 ms [^3] |
 | Instant paint (cached) | ✗ | ✗ | ? | ? | ✓ cached list paints only for the user who saved it [^14] |
-| Fully usable by keyboard | ? | ? | ? | ? | ~ tab order passes; group-header focus lost on refresh [^9] |
+| Fully usable by keyboard | ? | ? | ? | ? | ~ tab order passes; group-header and Since-link focus lost on refresh, 49 tab stops, no skip link [^9][^16] |
 | WCAG AA contrast, screen-reader labels | ? | ? | ? | ? | ~ text AA both themes; status not announced, runway lost in forced colors, dark today ring 2.87:1 [^9] |
-| Progress shown as you finish | ? | ? | ✓ per-course rings, streaks [^6][^13] | ? | ✗ row just disappears |
+| Progress shown as you finish | ? | ? | ✓ per-course rings, streaks [^6][^13] | ? | ~ "1 of 8 done this week", but misses work finished earlier in the week [^16] |
 | Dark mode | ✗ | ✗ | ✓ [^10] | ✓ | ~ follows the OS, so a dark slab on white Canvas [^9] |
 | Filter by course | ✗ | ✗ | ✓ [^10] | ? | ✓ |
 | Personal to-dos | ? | ✓ "Add To Do" [^4] | ✓ custom + weekly recurring [^6] | ✓ custom assignments [^7] | ~ shows Canvas To Do notes, can't add one [^9] |
@@ -39,7 +39,8 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 | Campus events next to coursework | ✗ | ✗ | ✗ | ✗ | ✓ events.miamioh.edu + Miami Central, by day, quick filters [^12] |
 | What changed since your last visit | ~ emails per change [^12] | ~ "New Activity" pills [^4] | ? | ? | ✓ "Since Tue" line [^14] |
 | Search everything due | ✗ [^12] | ✗ | ? | ? | ✓ header search, `/` [^14] |
-| Opt-in desktop reminder before due | ? | ? | ? | ? | ~ fires, but click opens nothing and list not tied to user [^15] |
+| Opt-in desktop reminder before due | ? | ? | ? | ? | ~ opens the item, tied to the Canvas user; turning off can leave the list and alarm behind [^15][^16] |
+| Exams and finals flagged | ? | ? | ? | ✗ no exam signal in options [^16] | ✗ quizzes look like homework [^16] |
 
 [^1]: Sidebar To Do shows at most 7 items (https://community.canvaslms.com/t5/Canvas-Question-Forum/To-Do-Items/m-p/587703); PSU and Iowa reported To Do/List View missing assigned work (https://www.it.psu.edu/?p=239160, https://its.uiowa.edu/alert/10226, https://its.uiowa.edu/alert/10876).
 [^2]: Missing-items banner reads the opportunities feed with no date window (canvas-lms `ui/shared/planner/components/MissingAssignments/index.tsx`).
@@ -62,6 +63,8 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 [^12]: Dec 11 research pass (`docs/RESEARCH.md`). Canvas's own search is per course; notification overload from Oregon State and App Store reviews; campus feeds tested live (Localist JSON with `access-control-allow-origin: *`, Miami Central `.ics` of about 2 MB per semester).
 
 [^15]: Iteration 16 review of iter 15: code-reviewer #1 and qa-expert #1 (relative `html_url` makes `new URL()` throw in `src/bg.js:44`, no tab opens); code-reviewer #2 and qa-expert #6 (reminder list in device-wide `chrome.storage.local`, not cleared on 401). Shipped iterations 12 and 13 per `docs/LOG.md`.
+
+[^16]: Iteration 20 review: ux-researcher read Better Canvas `js/content.js` (github.com/UseBetterCanvas/bettercanvas; options include hover_preview, todo_overdues, hide_completed, assignment_states, none for exams) and bettercampus.com pricing (Subtasks, Work Times, Calendar Sync are Pro, $119/yr); no exam signal in Docket `src/`. qa-expert ran `D.progress` with 5 items done Mon-Wed and 3 open Fri: "0 of 3" (`src/docket.js:129`). code-reviewer: `src/bg.js:15-18` writes the list after an await, so the turn-off cleanup at `bg.js:26-27` can run first, and `check()` (`bg.js:33-35`) returns without cleaning up. accessibility-tester: `keyOf()` in `src/ui.js` has no key for group summaries or Since links.
 
 ## Non-goals
 
