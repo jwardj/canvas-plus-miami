@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Docket for Canvas",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Everything due across your Canvas courses in one list, plus what's happening on Miami's campus this week.",
   "background": { "service_worker": "src/bg.js" },
   "host_permissions": ["https://events.miamioh.edu/*", "https://miamicentral.miamioh.edu/*", "https://*.campusgroups.com/*"],

@@ -238,7 +238,7 @@ test('since you last looked: new, moved, graded; gone and unchanged ignored; sna
   const before = [it('a:1', 1000), it('a:2', 2000), it('a:3', 3000, { done: true }), it('a:4', 4000), it('a:9', 9000), it('a:5', null)];
   const snap = D.snapshot(before.concat({ id: 'calendar_event:1', type: 'calendar_event', title: 'E', due: new Date(1) }), new Date(500));
   assert.deepEqual(Object.keys(snap).sort(), ['at', 'items']);
-  assert.deepEqual(snap.items['a:2'], { due: 2000, graded: false });
+  assert.deepEqual(snap.items['a:2'], { due: 2000, graded: false, fb: false });
   assert.equal(snap.items['calendar_event:1'], undefined);
   assert.ok(!JSON.stringify(snap).includes('T a'));
   const now = [
@@ -255,10 +255,35 @@ test('since you last looked: new, moved, graded; gone and unchanged ignored; sna
   assert.deepEqual(ch.new.map((i) => i.id), ['a:6']);
   assert.deepEqual(ch.moved.map((i) => i.id), ['a:2']);
   assert.deepEqual(ch.graded.map((i) => i.id), ['a:3']);
-  assert.deepEqual(D.since(before, snap), { new: [], moved: [], graded: [] });
+  assert.deepEqual(D.since(before, snap), { new: [], moved: [], graded: [], feedback: [] });
+  // New feedback since the snapshot, done or not; a new item carries it inline (listed once, under new).
+  const fb = D.since([it('a:1', 1000, { newFeedback: true }), it('a:3', 3000, { done: true, newFeedback: true }), it('a:6', 6000, { newFeedback: true })], snap);
+  assert.deepEqual(fb.feedback.map((i) => i.id), ['a:1', 'a:3']);
+  assert.deepEqual(fb.new.map((i) => i.id), ['a:6']);
+  // Just graded with feedback: listed once, under graded.
+  const graded = [it('a:3', 3000, { done: true, graded: true, newFeedback: true })];
+  const g = D.since(graded, snap);
+  assert.deepEqual([g.graded.map((i) => i.id), g.feedback], [['a:3'], []]);
+  // Dismiss (new snapshot) clears it even while Canvas still flags new_activity.
+  assert.deepEqual(D.since(graded, D.snapshot(graded, 9)), { new: [], moved: [], graded: [], feedback: [] });
+});
+
+test('normalize reads new feedback and unread replies; missing or odd shapes are false/0', () => {
+  const n = (p) => D.normalize({ plannable_type: 'assignment', plannable_id: 1, ...p });
+  assert.equal(n({ new_activity: true, submissions: { has_feedback: true } }).newFeedback, true);
+  assert.equal(n({ new_activity: false, submissions: { has_feedback: true } }).newFeedback, false);
+  assert.equal(n({ new_activity: true, submissions: { has_feedback: false } }).newFeedback, false);
+  assert.equal(n({ new_activity: true, submissions: false }).newFeedback, false);
+  assert.equal(n({ new_activity: 'yes', submissions: { has_feedback: 1 } }).newFeedback, false);
+  assert.equal(n({}).newFeedback, false);
+  const u = (unread_count) => D.normalize({ plannable_type: 'discussion_topic', plannable: { title: 'D', unread_count } }).unread;
+  assert.equal(u(3), 3);
+  for (const bad of [undefined, null, 0, -2, '3', 1.5, NaN, Infinity, {}]) assert.equal(u(bad), 0);
+  const f = items.filter((i) => i.newFeedback || i.unread).map((i) => [i.title, i.done, i.newFeedback, i.unread]);
+  assert.deepEqual(f, [['Final exam reflection post', false, false, 3], ['Problem set 12: DTFT', true, true, 0]]);
 });
 
 test('snapshot stores an unparseable due as null', () => {
   const snap = D.snapshot([{ id: 'a:1', type: 'assignment', title: 'X', due: new Date('nope'), graded: false }], new Date(1));
-  assert.deepEqual(snap.items['a:1'], { due: null, graded: false });
+  assert.deepEqual(snap.items['a:1'], { due: null, graded: false, fb: false });
 });

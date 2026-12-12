@@ -51,6 +51,9 @@
       late: !!sub.late,
       submitted: !!sub.submitted,
       graded: !!sub.graded,
+      // Canvas sets new_activity until the student views the item, so this clears itself.
+      newFeedback: sub.has_feedback === true && p.new_activity === true,
+      unread: Number.isInteger(pl.unread_count) && pl.unread_count > 0 ? pl.unread_count : 0,
       done,
       overrideId: override?.id ?? null,
     };
@@ -128,15 +131,17 @@
   // A tab coming back after 30+ min refetches; sooner, it just repaints against the clock. at=0 means never loaded.
   const stale = (at, t, ms = 30 * 6e4) => +t - at > ms;
 
-  // "Since you last looked": a snapshot keeps only ids, due timestamps and graded flags (no titles). Events and
+  // "Since you last looked": a snapshot keeps only ids, due timestamps, graded and new-feedback flags (no titles). Events and
   // announcements aren't tracked. Diff: new = not in the snapshot and open; graded = graded now, not then;
   // moved = open and due changed with both set. Items gone since the snapshot are ignored.
+  // feedback = Canvas's new-feedback flag set now but not in the snapshot, done or not; new and just-graded items carry it inline instead.
   const tracked = (it) => it.type !== 'calendar_event' && it.type !== 'announcement';
-  const snapshot = (items, at) => ({ at: +at, items: Object.fromEntries(items.filter(tracked).map((i) => [i.id, { due: Number.isFinite(+i.due) && i.due ? +i.due : null, graded: !!i.graded }])) });
+  const snapshot = (items, at) => ({ at: +at, items: Object.fromEntries(items.filter(tracked).map((i) => [i.id, { due: Number.isFinite(+i.due) && i.due ? +i.due : null, graded: !!i.graded, fb: !!i.newFeedback }])) });
   function since(items, snap) {
-    const out = { new: [], moved: [], graded: [] };
+    const out = { new: [], moved: [], graded: [], feedback: [] };
     for (const it of items.filter(tracked).sort(byDue)) {
       const was = snap.items[it.id];
+      if (it.newFeedback && was && !was.fb && !(it.graded && !was.graded)) out.feedback.push(it); // new and just-graded items say it inline
       if (!was) { if (!it.done) out.new.push(it); }
       else if (it.graded && !was.graded) out.graded.push(it);
       else if (!it.done && it.due && was.due != null && +it.due !== was.due) out.moved.push(it);

@@ -3,7 +3,6 @@
 Owned by product-manager. Keep it under 50 lines. Ordered by value; S/M/L = size. `## Now` is Josh's bar (Dec 11): big improvements, 2 to 4 times better than Canvas (see `docs/RESEARCH.md`). Work it top-down, one milestone per run. A trust bug in shipped work (wrong date, missing item, wrong done state, data leaving origin, another user's data) still jumps the queue.
 
 ## Now (big bets, in order)
-- [ ] Bet 2b, feedback and replies: "New feedback", "Graded 18/20", "3 replies" tags from planner `new_activity`, submissions `has_feedback`, `unread_count`; counted in the digest (S)
 - [ ] Bet 3, find anything due: search box in the panel (not the band), `/` focuses it, filters title and course across every group including Later and No due date; Esc clears (S; research 5)
 - [ ] Bet 4, reminders: off by default; turning it on asks Chrome for this Canvas host only (`chrome.permissions.request`), then a service-worker alarm every 30 min reads planner items and notifies once per item at 24 h and 3 h if not submitted; clicking opens the item (M; research 7)
 - [ ] Bet 5, big weeks: exams flagged (title or event matches exam, midterm, final, test; not "test cases") with a countdown; the runway names the heaviest day in the next 7 ("Tue: 3 things, 90 pts") (S/M)
@@ -11,6 +10,7 @@ Owned by product-manager. Keep it under 50 lines. Ordered by value; S/M/L = size
 - [ ] Week progress: "6 of 11 done this week" next to the headline; ticked rows stay struck through until the next load (S; research 6, ux6 #3)
 
 ## Next
+- [ ] Since line fits one line at 1280px: tighten gap to Dismiss or shorten "with feedback" (S, ui10)
 - [ ] Missing work from a course not in the active list says "Personal": use the course name (fetch the course by id, or `include[]=course` on missing_submissions) (S, qa8 #1)
 - [ ] Signed out means gone: cache key per Canvas user id (none = no cached paint); 401 on save takes the refresh() 401 path; re-check url origin + hex color when reading cache (S, review5 #1-#3, review6 #4, review7 #1 #2)
 - [ ] Tick doesn't wreck the page: "Updated N min ago" in its own text node; skip body innerHTML when unchanged (drops select guard and `:active`); refresh when visible and stale; one live region from mount(); summary `data-act` keeps header focus; drop role=alert; clear save error on next save (S, review7 #3 merges review6 #1-#3 #5, a11y7 #1)
@@ -32,13 +32,14 @@ Owned by product-manager. Keep it under 50 lines. Ordered by value; S/M/L = size
 - [ ] Runway a11y: forced-colors bars + today outline; dark today ring `--bad` (2.87:1), 1px bar edge (fallback bars 2.73-3.07:1); `.stack` aria-hidden (S, a11y7 #3)
 - [ ] Summary "2 overdue, 1 missing", drop "worth N points" (S, after bet 1)
 - [ ] Undo in place: ticked row stays struck through until next load; later per-day "2 done" replaces Show done (S then M, ux6 #3, ux5 #2)
-- [ ] Feedback/Replies tags from `new_activity`, `has_feedback`, `unread_count` (S). "Add a to-do in Canvas" links the Planner (S, ux5 #1 #4)
+- [ ] "Add a to-do in Canvas" links the Planner (S, ux5 #1 #4)
 - [ ] Mount only when `#dashboard` exists (S). Long titles 2-line clamp (S). Tidy: one `when()` branch, one cache `save()`, `.gitattributes` LF (S). Toolbar badge: counts only (M). Harden normalize: `sub_assignment`, wiki `todo_date` (M). Keyboard j/k, x, Enter (S)
 
 ## Later
 - [ ] Toolbar popup (M); per-item effort (M); custom Canvas domains (M); course nicknames; hide/snooze; `.ics` export; icons + store listing (S each); Gradescope (L, research first)
 
 ## Shipped
+- [x] Iter 10: feedback and replies: "New feedback" and "3 new replies" tags on rows (done rows too); Since line adds "1 new feedback (...)", or "with feedback" inline on new/graded items; snapshot stores the flag so Dismiss clears it
 - [x] Iter 9: since you last looked: "Since Tue: 2 new (...), 1 moved (Lab 11 report is now Tue, Dec 15 11:59 PM), 1 graded (...)" under the headline, titles linked; per-user snapshot of ids, due and graded only; Dismiss makes now the new baseline
 - [x] Iter 8: nothing drops off: missing_submissions (all time) merged and deduped by assignment id; Overdue says "2 days late", work due within 6 h says "in 3 h", absolute date in title and screen-reader text
 - [x] Dec 11, main session: miamioh.edu look (Georgia headlines, square corners, Light Tan bands, offset-outline red button); "On campus this week" band from events.miamioh.edu + Miami Central (day tabs, quick filters, staff and invite-only dropped); days 2-6 merged into "Coming up"

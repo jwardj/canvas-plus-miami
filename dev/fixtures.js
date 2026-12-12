@@ -17,7 +17,7 @@
       item(104, 'assignment', 'Homework 11: Joint distributions', at(now, -2, 23, 59), 30, { missing: true }),
       item(101, 'assignment', 'Lab 10 prelab: UART receiver', at(now, -1, 8), 10),
       item(105, 'assignment', 'Proposal memo, final draft', at(now, 0, 17), 50),
-      item(103, 'discussion_topic', 'Final exam reflection post', at(now, 0, 23, 59), 5),
+      item(103, 'discussion_topic', 'Final exam reflection post', at(now, 0, 23, 59), 5, {}, { plannable: { id: 4, title: 'Final exam reflection post', due_at: at(now, 0, 23, 59), points_possible: 5, unread_count: 3 } }),
       item(102, 'quiz', 'Quiz 9: MOSFET small-signal model', at(now, 1, 9), 15),
       item(101, 'assignment', 'Final demo video and bitstream upload', at(now, 2, 23, 59), 40),
       item(104, 'assignment', 'Homework 12: Central limit theorem', at(now, 3, 23, 59), 30),
@@ -32,7 +32,7 @@
       item(105, 'calendar_event', 'Reading day, no classes', at(now, 1, 0), null, {}, { plannable: { title: 'Reading day, no classes', all_day: true } }),
       item(null, 'planner_note', 'Email Prof. about final grade', at(now, 12, 12), null, {}, { context_type: undefined, context_name: undefined }),
       item(101, 'assignment', 'Optional: FPGA timing bonus challenge', null, 5),
-      item(103, 'assignment', 'Problem set 12: DTFT', at(now, -3, 23, 59), 20, { submitted: true, graded: true }),
+      item(103, 'assignment', 'Problem set 12: DTFT', at(now, -3, 23, 59), 20, { submitted: true, graded: true, has_feedback: true }, { new_activity: true }),
       item(102, 'quiz', 'Quiz 8: BJT biasing', at(now, -6, 9), 15, { submitted: true }),
       item(105, 'assignment', 'Reading response 9', at(now, -1, 23, 59), 10, { submitted: true, late: true }),
     ];

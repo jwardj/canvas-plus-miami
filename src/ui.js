@@ -87,15 +87,15 @@
     }
     function seenReset() { state.seen = D.snapshot(state.items, now()); localStorage.setItem(state.seenKey, JSON.stringify(state.seen)); }
 
-    // "Since Tue: 2 new (A, B), 1 moved (Lab 11 report is now Tue, Dec 15 11:59 PM), 1 graded (C)". Every title links to its item.
+    // "Since Tue: 2 new (A, B), 1 moved (Lab 11 report is now Tue, Dec 15 11:59 PM), 1 graded (C with feedback), 1 new feedback (D)". Every title links to its item.
     // Uses every item, not the course filter, so Dismiss never clears changes the student couldn't see.
     function sinceHtml(t) {
       if (!state.seen) return '';
       const ch = D.since(state.items, state.seen);
-      if (!ch.new.length && !ch.moved.length && !ch.graded.length) return '';
+      if (!ch.new.length && !ch.moved.length && !ch.graded.length && !ch.feedback.length) return '';
       const a = (it) => { const x = esc(it.title.split(':')[0] || it.title); return it.url ? `<a href="${esc(it.url)}">${x}</a>` : x; }; // "Lab 11 report: ..." -> "Lab 11 report"
-      const part = (l, word) => `${l.length} ${word} (${l.map((it) => a(it) + (word === 'moved' ? esc(` is now ${date(it.due)} ${time(it.due)}`) : '')).join(', ')})`;
-      const parts = [[ch.new, 'new'], [ch.moved, 'moved'], [ch.graded, 'graded']].filter(([l]) => l.length).map(([l, w]) => part(l, w)).join(', ');
+      const part = (l, word) => `${l.length} ${word} (${l.map((it) => a(it) + (word === 'moved' ? esc(` is now ${date(it.due)} ${time(it.due)}`) : (word === 'graded' || word === 'new') && it.newFeedback ? ' with feedback' : '')).join(', ')})`;
+      const parts = [[ch.new, 'new'], [ch.moved, 'moved'], [ch.graded, 'graded'], [ch.feedback, 'new feedback']].filter(([l]) => l.length).map(([l, w]) => part(l, w)).join(', ');
       const at = new Date(state.seen.at);
       const label = +D.startOfDay(at) === +D.startOfDay(t) ? clock(at)
         : at.toLocaleDateString(undefined, t - at < 6 * D.DAY ? { weekday: 'short' } : { month: 'short', day: 'numeric' });
@@ -108,6 +108,8 @@
         it.missing && !it.done ? '<b class="tag bad">Missing</b>' : '',
         it.late ? '<b class="tag">Late</b>' : '',
         it.done && it.graded ? '<b class="tag">Graded</b>' : it.done && it.submitted ? '<b class="tag">Submitted</b>' : '',
+        it.newFeedback ? '<b class="tag">New feedback</b>' : '',
+        it.unread ? `<b class="tag">${it.unread} new repl${it.unread === 1 ? 'y' : 'ies'}</b>` : '',
       ].filter(Boolean).join(' ');
       const saving = it.id in state.saving, done = saving ? state.saving[it.id] : it.done; // a pending save wins over a refresh
       return `<li class="row${done ? ' done' : ''}${next ? ' next' : ''}" style="--c:${esc(colorOf(it))}">
