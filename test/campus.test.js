@@ -155,3 +155,24 @@ test('fromCache: tampered session cache is ignored or cleaned', () => {
   assert.doesNotThrow(() => C.list(out, now, 7));
   assert.equal(C.https('javascript:alert(1)'), null);
 });
+
+test('icsDate: floating times are Oxford (Eastern) time in any laptop zone, across DST; UTC and all-day unchanged', () => {
+  assert.equal(C.icsDate('20261211T180000').date.toISOString(), '2026-12-11T23:00:00.000Z', 'EST');
+  assert.equal(C.icsDate('20260715T180000').date.toISOString(), '2026-07-15T22:00:00.000Z', 'EDT');
+  assert.equal(C.icsDate('20261211T230000Z').date.toISOString(), '2026-12-11T23:00:00.000Z');
+  assert.equal(+C.icsDate('20261214').date, +new Date(2026, 11, 14), 'all-day stays a local-midnight date');
+});
+
+test('fromLocalist: all-day instances keep their Oxford calendar day in any laptop zone; timed ones keep their offset', () => {
+  const json = { events: [{ event: { title: 'Reading day', status: 'live', localist_url: 'https://events.miamioh.edu/e/1', event_instances: [
+    { event_instance: { id: 1, start: '2026-12-12T00:00:00-05:00', end: '2026-12-12T23:59:00-05:00', all_day: true } },
+    { event_instance: { id: 2, start: '2026-12-12T19:00:00-05:00', end: null, all_day: false } }] } }] };
+  const [day, timed] = C.fromLocalist(json);
+  assert.equal(timed.start, '2026-12-12T19:00:00-05:00');
+  const e = C.list([day], now, 7)[0];
+  assert.equal(e.start.getDate(), 12);
+  assert.equal(new Date(day.end).getDate(), 12);
+  assert.match(C.toIcs(e, now), /DTSTART;VALUE=DATE:20261212\r\nDTEND;VALUE=DATE:20261213\r\n/);
+  const [bare] = C.fromLocalist({ events: [{ event: { title: 'Reading day', status: 'live', event_instances: [{ event_instance: { id: 3, start: '2026-12-12', all_day: true } }] } }] });
+  assert.equal(new Date(bare.start).getDate(), 12, 'a date-only start is a local date, not UTC midnight');
+});

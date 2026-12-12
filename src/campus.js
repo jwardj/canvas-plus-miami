@@ -33,8 +33,14 @@
       const tags = [...(e.filters?.event_types || []).map((t) => t.name), ...(e.tags || []), ...(e.keywords || [])].map(String);
       for (const { event_instance: i } of e.event_instances || []) {
         if (!i) continue;
+        // All-day dates are Oxford calendar days ("2026-12-12T00:00:00-05:00"): keep the wall date, drop the offset,
+        // so a laptop in another zone still lists and exports Dec 12.
+        const day = (v) => {
+          const m = i.all_day && /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2}))?/.exec(v || '');
+          return m ? new Date(m[1], m[2] - 1, m[3], m[4] || 0, m[5] || 0, m[6] || 0).toISOString() : v;
+        };
         out.push({
-          id: `mu:${i.id}`, title: String(e.title || '').trim(), start: i.start, end: i.end || null, allDay: !!i.all_day,
+          id: `mu:${i.id}`, title: String(e.title || '').trim(), start: day(i.start), end: day(i.end) || null, allDay: !!i.all_day,
           place: [e.location_name, e.room_number].filter(Boolean).join(', '), org: '', type, tags, url: https(e.localist_url), src: 'mu',
         });
       }
@@ -42,13 +48,18 @@
     return out;
   }
 
-  // iCalendar date: 20261211T230000Z (UTC), 20261211T180000 (floating = local, i.e. Oxford), 20261211 (all day).
+  // Oxford wall time -> instant, on any laptop zone. The New York offset at a guess, then again at the result (DST).
+  const NY = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
+  const nyOff = (u) => { const p = Object.fromEntries(NY.formatToParts(u).map((x) => [x.type, +x.value])); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - u; };
+  const eastern = (wall) => new Date(wall - nyOff(wall - nyOff(wall)));
+
+  // iCalendar date: 20261211T230000Z (UTC), 20261211T180000 (floating = Oxford, Eastern), 20261211 (all day, local date).
   function icsDate(v) {
     const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(v || '');
     if (!m) return null;
     const [, y, mo, d, h, mi, s, z] = m;
     if (h === undefined) return { date: new Date(y, mo - 1, d), allDay: true };
-    return { date: z ? new Date(Date.UTC(y, mo - 1, d, h, mi, s)) : new Date(y, mo - 1, d, h, mi, s), allDay: false };
+    return { date: z ? new Date(Date.UTC(y, mo - 1, d, h, mi, s)) : eastern(Date.UTC(y, mo - 1, d, h, mi, s)), allDay: false };
   }
   const unescape = (v) => String(v ?? '').replace(/\\([,;\\nN])/g, (_, c) => (c === 'n' || c === 'N' ? ' ' : c)).trim();
 
