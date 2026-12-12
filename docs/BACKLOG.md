@@ -3,8 +3,7 @@
 Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size. `## Now` is Josh's bar (Dec 11): 2 to 4 times better than Canvas (`docs/RESEARCH.md`). One milestone per run. A trust bug in shipped work (wrong date, missing item, wrong done state, data leaving origin, another user's data) jumps the queue.
 
 ## Now (in order)
-- [ ] Iter 20, trust sweep: reminders off leaves no list/alarm (bg `check()` cleans up; push race); saved list re-validated (url same-origin, hex color) and points coerced to numbers (rounded, "1 point", no "worth 0"); one null planner entry no longer blanks the list; first load says "Loading your Canvas work…", never "Nothing due" (M, review20 #1 #2, qa20 #1 #3 #6, review12 #3)
-- [ ] Bet 5, big weeks: "Exam" tag + countdown for quiz/event titled final/midterm/exam/test (not discussions, not "test cases"); runway names the heaviest day ("Mon 21: 2 things, 90 pts"); runway days jump to their group (S/M, ux20 #1 #5, ux12 #4, ux16 #5)
+- [ ] Bet 5, big weeks, part 2: runway days jump to their group; exam countdown in the headline when one is within 7 days ("Midterm 2 in 4 days"); hyphen edge cases ("Mid-term 2" missed, "Self-test" excluded by word list) (S, ux20 #5, qa21 #3)
 - [ ] Bet 6, campus part 2: save events (local); "Add to calendar" .ics; Miami "Dates & deadlines" as events; research the API filter first (M; research 8)
 
 ## Next

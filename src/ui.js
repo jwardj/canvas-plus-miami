@@ -117,6 +117,7 @@
     function row(it, group, next, t) {
       const tags = [
         TYPE[it.type],
+        D.isExam(it) ? `<span><b class="tag">Exam</b>${it.done ? '' : ` ${esc(D.countdown(it.due, t))}`}</span>` : '',
         it.missing && !it.done ? '<b class="tag bad">Missing</b>' : '',
         it.late ? '<b class="tag">Late</b>' : '',
         it.done && it.graded ? '<b class="tag">Graded</b>' : it.done && it.submitted ? '<b class="tag">Submitted</b>' : '',
@@ -137,7 +138,7 @@
     }
 
     function runway(items, t) {
-      const ds = D.days(items, t, 14);
+      const ds = D.days(items, t, 14), h = D.heaviest(ds);
       const max = Math.max(1, ...ds.map((d) => d.items.reduce((s, i) => s + Math.max(5, i.points || 0), 0)));
       return `<ol class="runway" aria-label="Open work over the next 14 days">${ds.map((d, i) => {
         const wk = d.date.getDay() % 6 === 0 ? ' wknd' : '';
@@ -147,7 +148,7 @@
           <span class="stack">${bars}</span>
           <span class="dl"><span>${d.date.toLocaleDateString(undefined, { weekday: 'short' })}</span>${d.date.getDate()}</span>
         </li>`;
-      }).join('')}</ol>`;
+      }).join('')}</ol>${h ? `<p class="heavy">Heaviest: ${esc(`${h.date.toLocaleDateString(undefined, { weekday: 'short' })} ${h.date.getDate()}, ${h.count} things${h.points ? `, ${h.points} pts` : ''}`)}</p>` : ''}`;
     }
 
     const clock = (d) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });

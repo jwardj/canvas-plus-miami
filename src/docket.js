@@ -119,6 +119,26 @@
     return out;
   }
 
+  // Exams: only quizzes and calendar events (a discussion or assignment named "Final ..." is coursework about the exam).
+  // exam(s) and midterm(s) always count; final and test only when no word follows them, so "Unit 3 test", "Test 2" and
+  // "ECE 287 Final, Benton 102" count but "test cases", "testbench" and "Final project report" don't.
+  // Practice, review sessions, solutions and grade posts aren't the exam: "Exam review session", "Midterm grades posted".
+  const isExam = (it) => (it.type === 'quiz' || it.type === 'calendar_event')
+    && (/\b(exams?|midterms?)\b/i.test(it.title) || /\b(final|test)\b(?!\s+[a-z])/i.test(it.title))
+    && !/\b(practice|review|prep|solutions?|grades?|makeup|sign-?up|study|mock|pre-test|self-test)\b/i.test(it.title);
+  // Countdown in words for the exam tag: "today", "tomorrow", "in 3 days"; '' once it's past.
+  const countdown = (due, now = new Date()) => { const d = due && !isNaN(due) ? dayDiff(due, now) : -1; return d < 0 || due < now ? '' : d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`; };
+
+  // Heaviest day for the runway line, from days(): among days with 2+ open items, the most points (then most items).
+  // null unless one day stands out: fewer than 2 items everywhere, a tie for the top, or a single item outweighing it means no line.
+  function heaviest(ds) {
+    const w = ds.filter((d) => d.items.length >= 2)
+      .map((d) => ({ date: d.date, count: d.items.length, points: Math.round(d.items.reduce((s, i) => s + (num(i.points) || 0), 0) * 100) / 100 }))
+      .sort((a, b) => b.points - a.points || b.count - a.count);
+    const top = Math.max(0, ...ds.map((d) => d.items.reduce((s, i) => s + (num(i.points) || 0), 0)));
+    return !w.length || w[0].points < top || (w[1] && w[1].points === w[0].points && w[1].count === w[0].count) ? null : w[0];
+  }
+
   function summary(items, now = new Date()) {
     const live = items.filter((i) => work(i) && i.due);
     const overdue = live.filter((i) => i.due < now);
@@ -266,7 +286,7 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { DAY, startOfDay, dueDay, dayDiff, normalize, merge, relative, groups, days, summary, headline, progress, nextUp, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, readCache, courseFilter, loadError, remindList, remindSave, reminders, nextReminder, dueText };
+  const api = { DAY, startOfDay, dueDay, dayDiff, normalize, merge, relative, groups, days, isExam, countdown, heaviest, summary, headline, progress, nextUp, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, readCache, courseFilter, loadError, remindList, remindSave, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

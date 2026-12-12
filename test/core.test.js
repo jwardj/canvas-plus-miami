@@ -26,7 +26,7 @@ test('groups come out in order and skip done unless asked', () => {
 });
 
 test('summary counts the next 7 days and overdue', () => {
-  assert.deepEqual(D.summary(items, now), { overdue: 2, week: 8, points: 210 });
+  assert.deepEqual(D.summary(items, now), { overdue: 2, week: 9, points: 310 });
 });
 
 test('runway buckets open work by day', () => {
@@ -460,9 +460,9 @@ test('nextReminder: earliest 24 h or 3 h notice strictly after now', () => {
 });
 
 test('progress counts pointed Canvas work due this week, done or not, and missing at any date', () => {
-  // Fixture window (Fri-Thu): memo, reflection, Quiz 9, demo, HW 12, Lab 11, PS 13 open; Quiz 10 done today. Peer review (no points),
+  // Fixture window (Fri-Thu): memo, reflection, Quiz 9, demo, HW 12, Lab 11, Midterm 2, PS 13 open; Quiz 10 done today. Peer review (no points),
   // events and the announcement are out; Final project report (day 9) is out; HW 11 is missing (overdue).
-  assert.deepEqual(D.progress(items, now), { done: 1, total: 8, missing: 1 });
+  assert.deepEqual(D.progress(items, now), { done: 1, total: 9, missing: 1 });
   const it = (o) => ({ id: 'x', type: 'assignment', points: 10, due: new Date(2026, 11, 13, 12), done: false, missing: false, ...o });
   assert.deepEqual(D.progress([it({ points: 0 }), it({ type: 'calendar_event' }), it({ type: 'announcement' }), it({ due: new Date(2026, 11, 18, 9) }), it({ due: null })], now), { done: 0, total: 0, missing: 0 });
   assert.deepEqual(D.progress([it({ done: true, due: new Date(2026, 11, 11, 8) }), it({ missing: true, due: new Date(2026, 9, 1) }), it({ missing: true, done: true })], now), { done: 2, total: 2, missing: 1 });
@@ -473,4 +473,36 @@ test('kept ids stay in their date group while done', () => {
   const kept = { ...q, done: true };
   assert.equal(D.groups([kept], now).length, 0);
   assert.equal(D.groups([kept], now, { keep: new Set([q.id]) })[0].key, 'tomorrow');
+});
+
+test('isExam: whole-word final/midterm/exam/test on quizzes and events only', () => {
+  const q = (title, type = 'quiz') => D.isExam({ title, type });
+  for (const t of ['Final exam', 'ECE 287 midterm', 'Midterm 2: Amplifiers', 'Unit 3 Test', 'Test 2', 'ECE 287 Final, Benton 102', 'FINAL', 'Exams week'])
+    assert.equal(q(t), true, t);
+  assert.equal(q('Final exam, Benton 102', 'calendar_event'), true);
+  for (const t of ['Exam review session', 'Midterm grades posted', 'Exam 2 solutions', 'Practice exam 2', 'Final exam prep quiz', 'Pre-test', 'test cases', 'Testbench walkthrough', 'Final project report', 'Quiz 9: MOSFET small-signal model', 'Finals-adjacent', 'Contest', 'examples'])
+    assert.equal(q(t), false, t);
+  for (const type of ['discussion_topic', 'assignment', 'planner_note', 'announcement']) assert.equal(q('Final exam reflection post', type), false, type);
+  assert.equal(find('Final exam, Benton').type === 'calendar_event' && D.isExam(find('Final exam, Benton')), true);
+  assert.equal(D.isExam(find('Final exam reflection post')), false); // a discussion
+});
+
+test('countdown: today, tomorrow, in N days, blank once past', () => {
+  assert.equal(D.countdown(new Date(2026, 11, 11, 18), now), 'today');
+  assert.equal(D.countdown(new Date(2026, 11, 12, 8), now), 'tomorrow');
+  assert.equal(D.countdown(new Date(2026, 11, 14, 9), now), 'in 3 days');
+  assert.equal(D.countdown(new Date(2026, 11, 11, 9), now), '');
+  assert.equal(D.countdown(null, now), '');
+  assert.equal(D.countdown(new Date(NaN), now), '');
+});
+
+test('heaviest: most points among days with 2+ items, null when nothing stands out', () => {
+  const day = (d, ...pts) => ({ date: new Date(2026, 11, d), items: pts.map((points) => ({ points })) });
+  assert.deepEqual(D.heaviest([day(11, 60), day(12, 10, 20), day(14, 50, 40)]), { date: new Date(2026, 11, 14), count: 2, points: 90 });
+  assert.equal(D.heaviest([day(11, 100), day(14, 1, 1)]), null); // a lone 100-pt day outweighs it
+  assert.equal(D.heaviest([day(11, 100), day(12, 50)]), null); // no day has 2 items
+  assert.equal(D.heaviest([day(12, 10, 20), day(14, 20, 10)]), null); // tie
+  assert.equal(D.heaviest([day(12, null, null, null), day(14, null, null)]).count, 3); // no points: most items wins
+  // Fixture: day 4 (Tue 15 at the test's now) has Lab 11 (50) and Midterm 2 (100).
+  assert.deepEqual(D.heaviest(D.days(items, now)), { date: new Date(2026, 11, 15), count: 2, points: 150 });
 });

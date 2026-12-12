@@ -36,6 +36,8 @@
       item(102, 'quiz', 'Quiz 8: BJT biasing', at(now, -6, 9), 15, { submitted: true }),
       item(105, 'assignment', 'Reading response 9', at(now, -1, 23, 59), 10, { submitted: true, late: true }),
       item(102, 'quiz', 'Quiz 10: Frequency response', at(now, 0, 0, 30), 10, { submitted: true }), // done this week
+      // An exam inside the runway: 4 days out, same day as Lab 11, so it's the heaviest day.
+      item(102, 'quiz', 'Midterm 2: Amplifiers and frequency response', at(now, 4, 18), 100),
     ];
   }
   // GET /api/v1/users/self/missing_submissions: Assignment objects. One is older than the planner's 21-day window,

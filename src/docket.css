@@ -82,6 +82,7 @@ header :focus-visible { outline-color: #fff; }
 .dl { display: flex; justify-content: center; gap: 3px; font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .today .dl { color: var(--ink); font-weight: 700; }
 .today .dl span { color: var(--bad); }
+.heavy { margin: -6px 0 14px; font-size: 13px; color: var(--ink-2); }
 
 /* List */
 .group { border-top: 1px solid var(--rule); }
