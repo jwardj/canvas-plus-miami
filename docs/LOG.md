@@ -446,3 +446,19 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - Builder and reviewers ran as general-purpose agents that read their `.claude/agents/*.md` file first. The in-browser click-through ran before the fix round, not after; the fixes were checked by tests and screenshots.
   - Manifest 0.2.26 → 0.2.27. `## Now` is empty and N=35 is a multiple of 5, so iteration 35 runs the full panel.
 - Next candidates: one-next-thing follow-ups; Plan my week follow-ups.
+
+## Iteration 35: your courses (2026-12-12 13:19)
+- Why: full review panel (N=35 is a multiple of 5, `## Now` was empty). The product-manager took ux-researcher's "Your courses" panel (ux35 #1, from the Better Canvas deep-dive: course cards with grade and upcoming work are its signature, and its users are leaving over the Nov 2026 account/AI update) over ui-designer's "Calm pass" (ui35 #1), because it also does the Calm pass's biggest cuts. Three trust bugs rode along as must-ship checks: plans wiped by a second tab (qa35 #1), very late quizzes changing id and showing as "new" (qa35 #2), and "1 overdue." with no Overdue group (review35 #5).
+- Shipped:
+  - The right column opens with "Your courses": one block per course with its colour, your grade against your target ("55.0% (F), a B is a long way off"), the next exam with day, time and room, and a "2 left, 60 pts, 1 missing" button that filters the list to that course. Instructors fold inside each block. Courses with exams come first, riskiest first. "Aim for" moved here; "Your instructors" and the left "Study first" fold are gone.
+  - The open exam window joins the "Then" line, so the list starts ~50px higher. On narrow screens a one-line-per-course strip sits above the list; the full panel follows the list.
+  - Plans made in another tab are kept; an overdue quiz 21-28 days late keeps its id and plan and isn't reported as new; overdue work planned for today stays under Overdue and says "Do today".
+- Checks: tests 93→99/99, also with TZ=America/Los_Angeles; slop score 1.5→2.5 before the fix round (five bordered filter buttons, a two-line grade sentence), fixed in the fix round: quiet text filter buttons, one-line grade, no repeated "Instructors" label. ui-designer 3/3 pass; qa-expert 4/4 pass with 3 regressions (instructors lost for announcement-only courses, dead "0 left" button, instructors unreachable under 960px), all fixed in the fix round. XSS check on a course named `<img onerror>`: rendered as text everywhere. a11y: filter buttons use `aria-pressed`; pressed state uses `--bad` in dark for contrast.
+- Screens: docs/screens/iter-35-light.png
+- Decided without Josh:
+  - Your courses over a pure Calm pass; the rest of the Calm pass (font sizes, underlines, highlighter, header) is now the top `## Now` item, so iteration 36 builds it without a panel.
+  - Planner window widened from 21 to 28 days (same cutoff as the old-or-closed fold) instead of re-keying ids with a migration. `D.since` now ignores folded work, which needed an explicit `now` in one old test.
+  - Personal events (no course) get no block; courses with instructors but nothing due get an instructors-only block with no filter button.
+  - Reviewers, PM and builder ran as general-purpose agents that read their `.claude/agents/*.md` file first (the role text wasn't pasted into each prompt). The builder's fix round was checked by tests and screenshots, not a second in-browser click-through.
+  - Normalized CRLF line endings the PM introduced in docs/VISION.md. Manifest 0.2.27 → 0.2.28. The "Ask TA" mailto data-rule question is still Josh's call (review35 #1).
+- Next candidates: Calm pass rest; Your courses follow-ups.

@@ -106,7 +106,8 @@
 
   // Ordered, non-empty groups for the list. Days 2-6 get their own weekday group.
   // keep: ids ticked done since the last load; they stay in their date group (struck through) until the next load.
-  // plans: work planned for today leads in its own group, moved out of its date group.
+  // plans: work planned for today leads in its own group, moved out of its date group. Overdue work stays in Overdue (its row says "Do today"),
+  // so the headline's overdue count always matches the group.
   function groups(items, now = new Date(), { showDone = false, keep = null, plans = {} } = {}) {
     const map = new Map(), today = ymd(now);
     const put = (key, label, it) => { if (!map.has(key)) map.set(key, { key, label, items: [] }); map.get(key).items.push(it); };
@@ -116,10 +117,10 @@
       if (it.done && !keep?.has(it.id)) { if (showDone) put('done', 'Done', it); continue; }
       if (old({ ...it, done: false }, now)) { put('old', '', it); continue; } // a ticked folded row stays in the fold
       if (!it.due) { put('undated', 'No due date', it); continue; }
-      if (Object.hasOwn(plans, it.id) && plans[it.id] === today && !isEv(it)) { put('planned', 'Planned for today', it); continue; }
       const t = +(it.end || it.due); // an event still running isn't overdue
       const d = dayDiff(it.due, now, isEv(it));
       if (t < now.getTime()) put('overdue', 'Overdue', it);
+      else if (Object.hasOwn(plans, it.id) && plans[it.id] === today && !isEv(it)) put('planned', 'Planned for today', it);
       else if (d <= 0) put('today', 'Today', it); // -1 only when now is that exact midnight
       else if (d === 1) put('tomorrow', 'Tomorrow', it);
       else if (d < 7) put('week', 'Coming up', it); // days 2-6 in one group: the runway already shows each day
@@ -155,6 +156,9 @@
   const prunePlans = (plans, items, now = new Date()) => { const by = new Map(items.map((i) => [i.id, i])), today = ymd(now);
     return Object.fromEntries(Object.entries(isObj(plans) ? plans : {}).filter(([id, d]) => typeof d === 'string'
       && (by.has(id) ? plannable(by.get(id), now) && planDays(by.get(id), now).includes(d) : /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= today))); };
+  // One plan change applied to what's stored now (raw JSON), not to this tab's copy: another tab may have planned since. day '' deletes.
+  const planSet = (raw, id, day) => { let p = {}; try { p = JSON.parse(raw || '{}'); } catch { /* unreadable: start empty */ }
+    p = isObj(p) && !Array.isArray(p) ? { ...p } : {}; if (day) p[id] = day; else delete p[id]; return p; };
   // "Plan the rest": open work due in the next 7 days (overdue included) with no plan, soonest first.
   const unplanned = (items, plans, now = new Date()) => items.filter((i) => plannable(i, now) && dayDiff(i.due, now) < 7 && !Object.hasOwn(plans, i.id)).sort(byDue);
   // Planned work per day for the runway, n days from today: [{items, points}].
@@ -209,12 +213,15 @@
   function standing(score, grade, aim, short = false) {
     aim = target(aim);
     if (score == null) return "Can't tell from Canvas";
-    const gap = score - LINES[aim], now = `Now ${gap < 0 ? pctDown(score) : pct(score)}%${grade ? ` (${grade})` : ''}`;
+    const gap = score - LINES[aim], now = `Now ${scoreText(score, grade, aim)}`;
     const lower = Object.keys(LINES)[Object.keys(LINES).indexOf(aim) + 1], an = aim === 'A' ? 'an' : 'a';
     const rest = gap < -20 ? (short ? `${an} ${aim} is a long way off` : `${aim === 'A' ? 'An' : 'A'} ${aim} is a long way off from here; the ${lower} line is ${pct(LINES[lower] - score)} away`)
       : gap >= 0 && gap < 0.05 ? `right on the ${aim} line` : gap > 0 ? `${pct(gap)} above ${an} ${aim}` : `${pctUp(-gap)} short of ${an} ${aim}`;
     return short ? rest : gap < -20 ? `${now}. ${rest}` : `${now}, ${rest}`;
   }
+  // "78.6% (C+)", never rounded up to the line; gradeLine adds the short standing: "78.6% (C+), 1.4 short of a B" ('' with no score).
+  const scoreText = (score, grade, aim) => `${score < LINES[target(aim)] ? pctDown(score) : pct(score)}%${grade ? ` (${grade})` : ''}`;
+  const gradeLine = (score, grade, aim) => (score == null ? '' : `${scoreText(score, grade, aim)}, ${standing(score, grade, aim, true)}`);
   // Open exams in the next 14 days, one per course: the soonest, except a quiz replaces a calendar event for the same exam
   // (same day or same name). Courses under the target
   // line come first, then those above it, each closest to the line first; no score goes last. Personal events have no course: one row each.
@@ -226,6 +233,18 @@
     }
     const risk = (e) => (e.score == null ? Infinity : (e.score < line ? 0 : 1e3) + Math.abs(e.score - line));
     return [...per.values()].sort((a, b) => risk(a) - risk(b) || byDue(a, b));
+  }
+
+  // Your courses: one entry per course in the list (Personal has no course). Courses with an exam in the next 14 days come first,
+  // in Study first's order, then the rest by code. left = open work not folded away (points and missing among those).
+  function perCourse(items, now = new Date(), aim = 'B') {
+    const ex = studyFirst(items, now, aim), by = new Map();
+    for (const it of items) if (it.courseId != null && it.type !== 'announcement') { if (!by.has(it.courseId)) by.set(it.courseId, { id: it.courseId, code: it.course, items: [] }); by.get(it.courseId).items.push(it); }
+    const rank = (c) => { const i = ex.findIndex((e) => e.courseId === c.id); return i < 0 ? ex.length : i; };
+    return [...by.values()].map((c) => { const s = c.items.find((i) => i.score != null), left = c.items.filter((i) => work(i) && !old(i, now));
+      return { id: c.id, code: c.code, first: c.items[0], score: s?.score ?? null, grade: s?.grade ?? null, exam: ex.find((e) => e.courseId === c.id) || null,
+        left: left.length, points: Math.round(left.reduce((n, i) => n + (num(i.points) || 0), 0) * 100) / 100, missing: left.filter((i) => i.missing).length }; })
+      .sort((a, b) => rank(a) - rank(b) || a.code.localeCompare(b.code));
   }
 
   // Heaviest day for the runway line, from days(): among days with 2+ open items, the most points (then most items).
@@ -303,12 +322,13 @@
   // feedback = Canvas's new-feedback flag set now but not in the snapshot, done or not; new and just-graded items carry it inline instead.
   const tracked = (it) => it.type !== 'calendar_event' && it.type !== 'announcement';
   const snapshot = (items, at) => ({ at: +at, items: Object.fromEntries(items.filter(tracked).map((i) => [i.id, { due: Number.isFinite(+i.due) && i.due ? +i.due : null, graded: !!i.graded, fb: !!i.newFeedback }])) });
-  function since(items, snap) {
+  // Work in the old-or-closed fold is never new: a quiz crossing 28 days late comes back as assignment:<id>.
+  function since(items, snap, now = new Date()) {
     const out = { new: [], moved: [], graded: [], feedback: [] };
     for (const it of items.filter(tracked).sort(byDue)) {
       const was = snap.items[it.id];
       if (it.newFeedback && was && !was.fb && !(it.graded && !was.graded)) out.feedback.push(it); // new and just-graded items say it inline
-      if (!was) { if (!it.done) out.new.push(it); }
+      if (!was) { if (!it.done && !old(it, now)) out.new.push(it); }
       else if (it.graded && !was.graded) out.graded.push(it);
       else if (!it.done && it.due && was.due != null && +it.due !== was.due) out.moved.push(it);
     }
@@ -362,7 +382,7 @@
   }
 
   async function loadCanvas(now = new Date()) {
-    const start = new Date(now - 21 * DAY).toISOString();
+    const start = new Date(now - 28 * DAY).toISOString(); // same cutoff as the old fold: very late work keeps its planner id (quiz:45, not assignment:N)
     const end = new Date(+now + 60 * DAY).toISOString();
     let partial = false; // missing_submissions failed: the list is honest but incomplete
     const [raw, missing, courses, colors] = await Promise.all([
@@ -477,7 +497,7 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { ymd, ymdDate, plannable, planDays, prunePlans, unplanned, planLoad, overloaded, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, nextUp, examNow, queue, examsOpen, dayAt, why, examName, standing, studyFirst, target, courseMap, old, closed, stamp, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, loadError, remindList, remindSave, reminders, nextReminder, dueText };
+  const api = { ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, planLoad, overloaded, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, nextUp, examNow, queue, examsOpen, dayAt, why, examName, standing, scoreText, gradeLine, studyFirst, target, courseMap, old, closed, stamp, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, loadError, remindList, remindSave, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

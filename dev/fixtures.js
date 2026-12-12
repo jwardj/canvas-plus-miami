@@ -52,7 +52,7 @@
       item(null, 'calendar_event', 'PHY 191 Final Exam', at(now, 9, 13), null, {}, { context_type: 'User', context_name: 'Alex Rivera', html_url: '/calendar?event_id=28' }),
     ];
   }
-  // GET /api/v1/users/self/missing_submissions: Assignment objects. One is older than the planner's 21-day window,
+  // GET /api/v1/users/self/missing_submissions: Assignment objects. One is older than the planner's 28-day window,
   // one (id 1) is Homework 11, already in the planner, so it must show once.
   const missing = (now = new Date()) => [
     { id: 1, name: 'Homework 11: Joint distributions', due_at: at(now, -2, 23, 59), points_possible: 30, course_id: 104, html_url: '/courses/104/assignments/1', submission_types: ['online_upload'] },

@@ -315,13 +315,13 @@ test('since you last looked: new, moved, graded; gone and unchanged ignored; sna
     { id: 'announcement:8', type: 'announcement', title: 'A', due: new Date(8000) }, // never tracked
     // a:4 and a:9 are gone: ignored
   ];
-  const ch = D.since(now, snap);
+  const ch = D.since(now, snap, new Date(500)); // timestamps near 0: "now" must be too, or all of it is 4+ weeks late
   assert.deepEqual(ch.new.map((i) => i.id), ['a:6']);
   assert.deepEqual(ch.moved.map((i) => i.id), ['a:2']);
   assert.deepEqual(ch.graded.map((i) => i.id), ['a:3']);
   assert.deepEqual(D.since(before, snap), { new: [], moved: [], graded: [], feedback: [] });
   // New feedback since the snapshot, done or not; a new item carries it inline (listed once, under new).
-  const fb = D.since([it('a:1', 1000, { newFeedback: true }), it('a:3', 3000, { done: true, newFeedback: true }), it('a:6', 6000, { newFeedback: true })], snap);
+  const fb = D.since([it('a:1', 1000, { newFeedback: true }), it('a:3', 3000, { done: true, newFeedback: true }), it('a:6', 6000, { newFeedback: true })], snap, new Date(500));
   assert.deepEqual(fb.feedback.map((i) => i.id), ['a:1', 'a:3']);
   assert.deepEqual(fb.new.map((i) => i.id), ['a:6']);
   // Just graded with feedback: listed once, under graded.

@@ -26,7 +26,7 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 | How soon or how late, in words | ? | ? | ? | ✓ "in 2 hours", "2 days ago" [^11] | ? | ✓ "2 days late", "in 3 h" [^14] |
 | Two-week workload at a glance | ✗ | ✗ | ~ one week at a time, week paging; three-day and semester views [^6][^18] | ✗ count-capped lists, no day view [^7] | ? | ✓ runway |
 | Mark done syncs back to Canvas | ✓ | ✓ | ✓ planner overrides [^10] | ✗ cross-off stored locally [^7] | ? | ✓ planner overrides |
-| Undo a mis-click in place | ? | ✓ [^5] | ✓ "Revert" on the card [^10] | ✓ cross-off toggles back [^7] | ? | ✗ row hides after 350 ms [^3] |
+| Undo a mis-click in place | ? | ✓ [^5] | ✓ "Revert" on the card [^10] | ✓ cross-off toggles back [^7] | ? | ✓ ticked row stays struck through until the next load; tick again to undo [^23] |
 | Instant paint (cached) | ✗ | ✗ | ? | ? | ? | ✓ cached list paints only for the user who saved it [^14] |
 | Fully usable by keyboard | ? | ? | ? | ? | ? | ~ tab order passes; focus lost on re-render, campus column jumps to top, "Show all" drops focus; 49 tab stops, no skip link [^9][^18][^21] |
 | WCAG AA contrast, screen-reader labels | ? | ? | ? | ? | ? | ~ text AA both themes; errors re-announced every minute, dark runway bars 2.5:1, runway lost in forced colors [^9][^18] |
@@ -35,7 +35,7 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 | Filter by course | ✗ | ✗ | ✓ [^10] | ? | ✓ Coursework widget [^19] | ✓ |
 | Personal to-dos | ? | ✓ "Add To Do" [^4] | ✓ custom + weekly recurring [^6] | ✓ custom assignments [^7] | ? | ~ shows Canvas To Do notes, can't add one [^9] |
 | Feedback / new activity | ✓ "Recent Feedback", 4 weeks [^8] | ✓ "New Activity", Feedback/Replies/Graded pills [^4][^9] | ? | ? | ~ Announcements widget, Read/Unread filter [^19] | ✓ "New feedback", "3 new replies" tags [^14] |
-| Zero setup (no token, no account) | ✓ | ✓ | ✓ | ~ BetterCampus planner needs an account; subtasks, calendar sync $119/yr [^13] | ✓ built in, opt-in for student-only roles [^19] | ✓ |
+| Zero setup (no token, no account) | ✓ | ✓ | ✓ | ✗ Nov 2026 update requires an account, adds AI, all-websites access and ads [^13][^23] | ✓ built in, opt-in for student-only roles [^19] | ✓ |
 | Campus events next to coursework | ✗ | ✗ | ✗ | ✗ | ? | ✓ events.miamioh.edu + Miami Central, by day, quick filters [^12] |
 | What changed since your last visit | ~ emails per change [^12] | ~ "New Activity" pills [^4] | ~ recent announcements, no due-date changes [^18] | ? | ? | ~ "Since Tue" line; announcements never shown [^14][^18] |
 | Search everything due | ✗ [^12] | ✗ | ? | ? | ? | ✓ header search, `/` [^14] |
@@ -90,3 +90,5 @@ Grade or GPA calculators, themes, social features, and AI summaries. Others do t
 - Student data never leaves the Canvas page: no servers, no analytics, nothing about the student sent anywhere.
 - The only other network reads are Miami's two public event calendars (events.miamioh.edu and Miami Central). The service worker fetches them with no cookies and no referrer.
 - The only thing Docket writes to Canvas is the planner "mark done" override.
+
+[^23]: Iteration 35 ux-researcher: `src/ui.js:423` keeps a ticked row in place, struck through, until the next load. BetterCampus (formerly Better Canvas) Nov 2026 update added AI, an account requirement, all-websites access and ads; 24 of the 25 newest Firefox reviews (Oct 30 to Dec 11, 2026) are 1 star, seven pointing to Canvas Refined (https://addons.mozilla.org/api/v5/ratings/rating/?addon=better-canvas&page_size=25). Canvas Refined: free open-source fork, v7.2.1 (2026-11-15), 556 daily users, 4.92 from 13, what-if grades, fuzzy search, deadline alerts (https://addons.mozilla.org/api/v5/addons/addon/canvas-refined/).

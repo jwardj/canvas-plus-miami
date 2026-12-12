@@ -68,29 +68,42 @@ header :focus-visible { outline-color: #fff; }
 .also { margin: 0 0 2px; font-size: 14px; color: var(--ink-2); }
 .also a { color: var(--ink); text-underline-offset: 2px; }
 .also + :not(.also) { margin-top: 10px; }
-/* Since you last looked and Study first: each folds to one quiet line (native details). */
-:is(.since, .study) summary { display: block; padding: 1px 0; font-size: 14px; font-weight: 400; color: var(--ink-2); }
-:is(.since, .study) summary::before { display: inline-block; vertical-align: 0.15em; margin: 0 8px 0 1px; }
+/* Since you last looked: folds to one quiet line (native details). */
+.since summary { display: block; padding: 1px 0; font-size: 14px; font-weight: 400; color: var(--ink-2); }
+.since summary::before { display: inline-block; vertical-align: 0.15em; margin: 0 8px 0 1px; }
 .since { display: flex; align-items: baseline; gap: 12px; margin: 0; font-size: 14px; color: var(--ink-2); }
 .since details { flex: 1; min-width: 0; }
 .since p { margin: 2px 0 8px 14px; }
 .since a { color: var(--ink); text-underline-offset: 2px; }
 .since button { flex: none; font-size: 13px; padding: 0; border: 0; color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
 .since button:hover { color: var(--ink); }
-/* Study first: a plain list under the since line, closest to the target letter first. */
-.study { margin: 0 0 4px; font-size: 14px; }
-.study h3 { display: inline; margin-right: 6px; font: inherit; color: var(--ink); }
-.study details[open] > summary { margin-bottom: 4px; }
-.aim { display: inline-flex; align-items: baseline; gap: 6px; font-size: 13px; color: var(--ink-2); }
+/* Your courses: heads the right column, one block per course behind its Canvas colour rule. */
+.aim { display: inline-flex; align-items: baseline; gap: 6px; margin-top: 4px; font-size: 13px; color: var(--ink-2); }
 .aim select { padding: 2px 6px; color: var(--ink); background: var(--bg); }
-.study ol { list-style: none; margin: 6px 0 0; padding: 0; }
-.study li { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 6px 0; border-top: 1px solid var(--rule); }
-.study li:last-child { border-bottom: 1px solid var(--rule); }
-.sx { flex: 1 1 14em; min-width: 0; font-weight: 700; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
-.sx a { color: var(--ink); text-underline-offset: 2px; }
-.sc { font-weight: 400; color: var(--ink-2); white-space: nowrap; }
-.ss { flex: 1 1 18em; min-width: 0; font-variant-numeric: tabular-nums; }
-.study .src { margin: 6px 0 0; font-size: 12.5px; }
+.courses > ul { margin: 10px 0 0; }
+.crs { padding: 8px 0 8px 10px; border-left: 3px solid var(--c); font-size: 13.5px; }
+.crs + .crs { margin-top: 6px; }
+.crs p { margin: 0 0 2px; font-variant-numeric: tabular-nums; }
+.crs b { margin-right: 6px; }
+.cx { color: var(--ink-2); }
+.cx a { color: var(--ink); text-underline-offset: 2px; }
+.cf { padding: 0; border: 0; background: none; font-size: 13px; color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
+.cf:hover { color: var(--ink); }
+.cf[aria-pressed="true"] { color: var(--red); font-weight: 700; }
+.crs summary { padding: 4px 0 0; color: var(--ink); font-weight: 400; }
+.crs summary .n { color: var(--ink-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crs details ul { margin: 0 0 0 14px; }
+.crs details li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 3px 0; }
+.courses .src { margin: 8px 0 0; font-size: 12.5px; }
+.role { font-size: 12.5px; color: var(--ink-2); }
+.acts { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; }
+/* Narrow: one line per course above the list too; the full panel follows the list in the side column. */
+.cstrip { margin: 6px 0 10px; font-size: 13.5px; }
+.cstrip li { border-left: 3px solid var(--c); }
+.cstrip li + li { margin-top: 2px; }
+.cstrip .cf { display: block; width: 100%; padding: 2px 8px; text-align: left; font-size: inherit; text-decoration: none; }
+.cstrip b { margin-right: 6px; color: var(--ink); }
+.cstrip .cf[aria-pressed="true"] b { color: var(--red); }
 .error { margin: 14px 0 0; padding: 8px 12px; border-left: 3px solid var(--bad); font-size: 14px; }
 .prog { margin: -10px 0 12px; font-size: 14px; color: var(--ink-2); }
 .prog button { padding: 0; border: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
@@ -170,14 +183,6 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .side .wknd .stack { background: transparent; box-shadow: inset 0 0 0 1px var(--rule); }
 .side .dl { flex-direction: column; align-items: center; gap: 0; line-height: 1.25; }
 .side .heavy { margin-bottom: 0; }
-/* Your instructors: one summary line per course, people inside as plain text links of equal weight. */
-.people h3 { margin-bottom: 4px; font: 400 19px/1.2 var(--serif); }
-.people summary { padding: 4px 0; color: var(--ink); }
-.people summary .n { color: var(--ink-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.people ul { margin: 0 0 6px 14px; font-size: 13.5px; }
-.people li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 3px 0; }
-.role { font-size: 12.5px; color: var(--ink-2); }
-.acts { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; }
 /* Ask on a row: there for the keyboard, shown on hover or focus so rows stay quiet. The default role is first, in ink. */
 .asks { display: inline-flex; gap: 10px; opacity: 0; }
 .row:hover .asks, .row:focus-within .asks { opacity: 1; }
@@ -225,12 +230,16 @@ button.ics[aria-pressed="true"] { color: var(--ink); }
 .more { margin-top: 8px; background: var(--bg); font-size: 13px; }
 @media (prefers-color-scheme: dark) { :host(:not([data-theme="light"])) .etitle { color: var(--ink); } }
 :host([data-theme="dark"]) .etitle { color: var(--ink); }
+/* Pressed course filter: Miami Red is too dark on the dark band, so the light red. */
+@media (prefers-color-scheme: dark) { :host(:not([data-theme="light"])) :is(.cf[aria-pressed="true"], .cf[aria-pressed="true"] b) { color: var(--bad); } }
+:host([data-theme="dark"]) :is(.cf[aria-pressed="true"], .cf[aria-pressed="true"] b) { color: var(--bad); }
 
 /* A wide Docket (a computer, Canvas's full content width): campus becomes a right-hand column that stays in view while
    the list scrolls. Its own scroll keeps every control reachable; focus scrolls it into view. */
 @container (min-width: 960px) {
   .docket { max-width: none; }
   .cols { display: grid; grid-template-columns: minmax(0, 1fr) 38%; column-gap: 24px; align-items: start; }
+  .cstrip { display: none; }
   .side { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; margin: 0 -24px 0 0; border-top: 0; border-left: 1px solid var(--rule); }
   .ev { grid-template-columns: 64px 1fr; grid-template-areas: "p p" "t m"; }
   .ph { margin-bottom: 8px; }
