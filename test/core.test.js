@@ -22,11 +22,11 @@ test('groups come out in order and skip done unless asked', () => {
   assert.deepEqual(keys, ['overdue', 'today', 'tomorrow', 'week', 'later', 'undated']);
   assert.equal(D.groups(items, now, { showDone: true }).at(-1).key, 'done');
   const overdue = D.groups(items, now)[0].items.map((i) => i.title);
-  assert.deepEqual(overdue, ['Homework 11: Joint distributions', 'Lab 10 prelab: UART receiver']);
+  assert.deepEqual(overdue, ['Homework 11: Joint distributions', 'Lab 10 prelab: UART receiver', 'Lab 12 prelab: DFT in MATLAB']);
 });
 
 test('summary counts the next 7 days and overdue', () => {
-  assert.deepEqual(D.summary(items, now), { overdue: 2, week: 9, points: 310 });
+  assert.deepEqual(D.summary(items, now), { overdue: 3, week: 9, points: 310 });
 });
 
 test('runway buckets open work by day', () => {
@@ -355,7 +355,7 @@ test('snapshot stores an unparseable due as null', () => {
 test('search matches title or course, any case, across every group', () => {
   const t = (q) => D.search(items, q).map((i) => i.title);
   assert.equal(D.search(items, '  ').length, items.length);
-  assert.deepEqual(t('LAB 1'), ['Lab 10 prelab: UART receiver', 'Lab 11 report: Common-source amplifier', 'Lab 11 room change']); // groups() drops the announcement
+  assert.deepEqual(t('LAB 1'), ['Lab 10 prelab: UART receiver', 'Lab 11 report: Common-source amplifier', 'Lab 11 room change', 'Lab 12 prelab: DFT in MATLAB', 'Lab 11 writeup: Sampling']); // groups() drops the announcement
   assert.ok(t('ece 287').includes('Optional: FPGA timing bonus challenge')); // undated, matched by course
   assert.ok(t('ece 287').includes('Final project report')); // later
   assert.ok(D.search(items, 'ece 287').every((i) => i.course === 'ECE 287'));
@@ -470,13 +470,58 @@ test('nextReminder: earliest 24 h or 3 h notice strictly after now', () => {
   assert.equal(D.nextReminder([], t), null);
 });
 
-test('progress counts pointed Canvas work due this week, done or not, and missing at any date', () => {
-  // Fixture window (Fri-Thu): memo, reflection, Quiz 9, demo, HW 12, Lab 11, Midterm 2, PS 13 open; Quiz 10 done today. Peer review (no points),
-  // events and the announcement are out; Final project report (day 9) is out; HW 11 and closed Lab 9 prelab are missing.
-  assert.deepEqual(D.progress(items, now), { done: 1, total: 9, missing: 2 });
-  const it = (o) => ({ id: 'x', type: 'assignment', points: 10, due: new Date(2026, 11, 13, 12), done: false, missing: false, ...o });
-  assert.deepEqual(D.progress([it({ points: 0 }), it({ type: 'calendar_event' }), it({ type: 'announcement' }), it({ due: new Date(2026, 11, 18, 9) }), it({ due: null })], now), { done: 0, total: 0, missing: 0 });
-  assert.deepEqual(D.progress([it({ done: true, due: new Date(2026, 11, 11, 8) }), it({ missing: true, due: new Date(2026, 9, 1) }), it({ missing: true, done: true })], now), { done: 2, total: 2, missing: 1 });
+test('progress: one set, open work due now through day 6 plus done work due in the last 7 days', () => {
+  // Open (Fri-Thu, as summary's week): memo, reflection, Quiz 9, demo, HW 12, Lab 11, Midterm 2, PS 13, peer review. Done: PS 12 (Tue),
+  // Quiz 8 (Sat, day -6), Reading response 9, Quiz 10, Lab 11 writeup. Overdue open work (HW 11, Lab 10/12 prelabs), events, the
+  // announcement, Final project report (day 9) and the old/closed fold are out. HW 11 and closed Lab 9 prelab are missing.
+  const pr = (l, t = now) => { const p = D.progress(l, t); return { done: p.done, total: p.total, missing: p.missing }; };
+  assert.deepEqual(pr(items), { done: 5, total: 14, missing: 2 });
+  const it = (o) => ({ id: 'x', type: 'assignment', title: 'T', points: 10, due: new Date(2026, 11, 13, 12), done: false, missing: false, ...o });
+  assert.deepEqual(pr([it({ type: 'calendar_event' }), it({ type: 'announcement' }), it({ due: new Date(2026, 11, 18, 9) }), it({ due: null })]), { done: 0, total: 0, missing: 0 });
+  assert.deepEqual(pr([it({ done: true, due: new Date(2026, 11, 11, 8) }), it({ missing: true, due: new Date(2026, 9, 1) }), it({ missing: true, done: true })]), { done: 2, total: 2, missing: 1 });
+  // qa37 #2: at 3 PM one open item due 9 AM the same day is overdue, never "0 of 1 done".
+  const three = new Date(2026, 11, 11, 15), nine = [it({ due: new Date(2026, 11, 11, 9) })];
+  assert.equal(D.summary(nine, three).overdue, 1);
+  assert.equal(D.progress(nine, three).total, 0);
+  // Work finished Mon-Wed still counts on Fri; done 7+ days ago doesn't.
+  assert.deepEqual(pr([it({ done: true, due: new Date(2026, 11, 7, 9) }), it({ done: true, due: new Date(2026, 11, 9, 23, 59) }), it({ done: true, due: new Date(2026, 11, 4, 9) })]), { done: 2, total: 2, missing: 0 });
+  // The bar's open count is the headline's week number, all day long, with and without the lab's done and overdue work.
+  for (let h = 0; h < 48; h += 1.5) { const t = new Date(+now + h * 36e5); const p = D.progress(items, t); assert.equal(p.total - p.done, D.summary(items, t).week, `at +${h} h`); }
+  assert.deepEqual(D.progress(items, now).items.map((i) => i.due), D.progress(items, now).items.map((i) => i.due).sort((a, b) => a - b)); // by due, for the bar
+});
+
+test('qa37 #1: courses sharing a short code stay separate, by course id', () => {
+  const its = D.merge(F(now), F.missing(now), D.courseMap(F.rawCourses), F.colors);
+  const opts = D.courseOpts(its), lab = opts.find((o) => o.key === '106');
+  assert.deepEqual(opts.filter((o) => o.label.startsWith('ECE 306')).map((o) => [o.key, o.label]), [['103', 'ECE 306 A'], ['106', 'ECE 306 L']]);
+  assert.ok(opts.some((o) => o.label === 'ECE 287')); // no collision: no section
+  assert.ok(opts.some((o) => o.key === '~Personal' && o.label === 'Personal'));
+  assert.equal(new Set(opts.map((o) => o.key)).size, opts.length);
+  const only = its.filter((i) => D.courseKey(i) === lab.key);
+  assert.deepEqual(only.map((i) => i.title).sort(), ['Lab 11 writeup: Sampling', 'Lab 12 prelab: DFT in MATLAB']);
+  const keys = opts.map((o) => o.key);
+  assert.equal(D.courseFilter('ECE 306', keys), ''); // an old stored short code degrades to All courses
+  assert.equal(D.courseFilter('106', keys), '106');
+  const pc = D.perCourse(its, now, 'B').filter((c) => c.code === 'ECE 306');
+  assert.deepEqual(pc.map((c) => [c.id, c.left]), [[103, 2], [106, 1]]);
+  assert.deepEqual(pc.map((c) => [c.week.done, c.week.total, c.late]), [[1, 3, 0], [1, 1, 1]]); // the lab's overdue prelab isn't in its week, so no "Week cleared" while it's late
+  // qa37 fix: the section label is searchable; an old-fold item counts against "Week cleared".
+  const shown = (i) => opts.find((o) => o.key === D.courseKey(i)).label;
+  assert.deepEqual(D.search(its, '306 L', shown).map((i) => i.title).sort(), ['Lab 11 writeup: Sampling', 'Lab 12 prelab: DFT in MATLAB']);
+  assert.equal(D.search(its, '287 A', shown).length, 0); // no collision: the section isn't shown, so not searched
+  const oldie = { id: 'assignment:1', type: 'assignment', title: 'Old lab', courseId: 9, course: 'X 100', due: new Date(+now - 41 * D.DAY), done: false };
+  const fin = { ...oldie, id: 'assignment:2', title: 'Done lab', due: new Date(+now - D.DAY), done: true };
+  const x = D.perCourse([oldie, fin], now, 'B')[0];
+  assert.deepEqual([x.week.done, x.week.total, x.late, x.old, x.left], [1, 1, 0, 1, 0]);
+  assert.equal(D.section('ECE 306 L FS26'), 'L');
+  assert.equal(D.section('ECE 306 FS26'), null);
+  assert.equal(D.section(undefined), null);
+});
+
+test('qa37 #3: merge drops planner entries without plannable_type or plannable_id', () => {
+  assert.deepEqual(D.merge([{ foo: 1 }]), []);
+  assert.deepEqual(D.merge([{ plannable_type: 'assignment' }, { plannable_id: 4 }, { plannable_type: '', plannable_id: 5 }]), []);
+  assert.equal(D.merge([{ plannable_type: 'assignment', plannable_id: 0, plannable: { title: 'Zero' } }]).length, 1);
 });
 
 test('kept ids stay in their date group while done', () => {
@@ -730,9 +775,10 @@ test('isExam ignores breaks, "no exam" notices, sign-ups and room assignments', 
 
 test('courseMap: Canvas current score and letter from the student enrollment, null when hidden, junk skipped', () => {
   const m = D.courseMap(F.rawCourses);
-  assert.deepEqual(m[101], { code: 'ECE 287', score: 78.6, grade: 'C+' });
-  assert.deepEqual(m[103], { code: 'ECE 306', score: null, grade: null }); // hides totals: no score fields
-  assert.equal(Object.keys(m).length, 5);
+  assert.deepEqual(m[101], { code: 'ECE 287', section: 'A', score: 78.6, grade: 'C+' });
+  assert.deepEqual(m[103], { code: 'ECE 306', section: 'A', score: null, grade: null }); // hides totals: no score fields
+  assert.equal(m[106].section, 'L');
+  assert.equal(Object.keys(m).length, 6);
   assert.deepEqual(D.courseMap([{ id: 9, course_code: 'X 100', enrollments: [{ type: 'teacher', computed_current_score: 99 }] }])[9].score, null);
   const two = D.courseMap([{ id: 8, course_code: 'X 200', enrollments: [{ type: 'StudentEnrollment' }, { type: 'student', computed_current_score: 88, computed_current_grade: 'B+' }] }])[8];
   assert.deepEqual([two.score, two.grade], [88, 'B+']);

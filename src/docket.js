@@ -57,6 +57,7 @@
       // A personal calendar event's context_name is the student's own name: it says Personal instead (groups keep their name).
       course: p.course_id == null && p.context_type !== 'Group' ? 'Personal' : courses[p.course_id]?.code || shortCode(p.context_name) || 'Unknown course',
       courseId: p.course_id ?? null,
+      section: courses[p.course_id]?.section ?? null, // "A" of "ECE 306 A FS26": shown only when two courses share a code
       color: /^#[0-9a-f]{3,8}$/i.test(color) ? color : null,
       due,
       allDay,
@@ -83,10 +84,11 @@
 
   // Planner items plus GET /users/self/missing_submissions (Assignment objects, all time), one row per assignment.
   // a.course (include[]=course) names a course that isn't in the active map.
+  // A planner entry with no plannable_type or plannable_id is dropped: it would be an "Untitled" row with a shared id.
   // Planner wins: an assignment it already lists (directly, or a quiz/discussion via plannable.assignment_id) is skipped.
   function merge(raw, missing = [], courses = {}, colors = {}) {
     const seen = new Set();
-    raw = raw.filter(isObj); missing = missing.filter(isObj); // a null or junk entry is skipped, never fatal
+    raw = raw.filter((p) => isObj(p) && p.plannable_type && p.plannable_id != null); missing = missing.filter(isObj); // a null or junk entry is skipped, never fatal
     for (const p of raw) { const id = p.plannable_type === 'assignment' ? p.plannable_id : p.plannable?.assignment_id; if (id != null) seen.add(String(id)); }
     const extra = missing.filter((a) => a?.id != null && !seen.has(String(a.id)) && seen.add(String(a.id))).map((a) => normalize({
       plannable_type: 'assignment', plannable_id: a.id, course_id: a.course_id, context_name: a.course?.course_code || a.course?.name, html_url: a.html_url, planner_override: a.planner_override || null,
@@ -236,14 +238,14 @@
   }
 
   // Your courses: one entry per course in the list (Personal has no course). Courses with an exam in the next 14 days come first,
-  // in Study first's order, then the rest by code. left = open work not folded away (points and missing among those).
+  // in Study first's order, then the rest by code. left = open work not folded away (points, missing and late among those); week = progress().
   function perCourse(items, now = new Date(), aim = 'B') {
     const ex = studyFirst(items, now, aim), by = new Map();
     for (const it of items) if (it.courseId != null && it.type !== 'announcement') { if (!by.has(it.courseId)) by.set(it.courseId, { id: it.courseId, code: it.course, items: [] }); by.get(it.courseId).items.push(it); }
     const rank = (c) => { const i = ex.findIndex((e) => e.courseId === c.id); return i < 0 ? ex.length : i; };
     return [...by.values()].map((c) => { const s = c.items.find((i) => i.score != null), left = c.items.filter((i) => work(i) && !old(i, now));
       return { id: c.id, code: c.code, first: c.items[0], score: s?.score ?? null, grade: s?.grade ?? null, exam: ex.find((e) => e.courseId === c.id) || null,
-        left: left.length, points: Math.round(left.reduce((n, i) => n + (num(i.points) || 0), 0) * 100) / 100, missing: left.filter((i) => i.missing).length }; })
+        week: progress(c.items, now), late: left.filter((i) => i.due && i.due < now).length, old: c.items.filter((i) => old(i, now)).length, left: left.length, points: Math.round(left.reduce((n, i) => n + (num(i.points) || 0), 0) * 100) / 100, missing: left.filter((i) => i.missing).length }; })
       .sort((a, b) => rank(a) - rank(b) || a.code.localeCompare(b.code));
   }
 
@@ -265,12 +267,12 @@
     return { overdue: overdue.length, week: week.length, points: Math.round(pts * 100) / 100 };
   }
 
-  // Week progress: graded-for-points Canvas work due in calendar days 0-6 (same window as summary, done or not);
-  // missing = open items Canvas flags missing, any date.
+  // This week's set, one rule: open work due from now through day 6 (exactly summary's week, so the open count is the headline's number)
+  // plus done work due in the last 7 days or later this week. Overdue open work and the old/closed fold are never in it.
+  // items: the set by due, for the bar; missing = open items Canvas flags missing, any date.
   function progress(items, now = new Date()) {
-    const work = items.filter((i) => i.type !== 'calendar_event' && i.type !== 'announcement');
-    const week = work.filter((i) => i.points > 0 && i.due && dayDiff(i.due, now) >= 0 && dayDiff(i.due, now) < 7);
-    return { done: week.filter((i) => i.done).length, total: week.length, missing: work.filter((i) => !i.done && i.missing).length };
+    const set = items.filter((i) => i.due && (work(i) ? i.due >= now && dayDiff(i.due, now) < 7 : i.done && tracked(i) && dayDiff(i.due, now) > -7 && dayDiff(i.due, now) < 7)).sort(byDue);
+    return { done: set.filter((i) => i.done).length, total: set.length, missing: items.filter((i) => work(i) && i.missing).length, items: set };
   }
 
   const nextUp = (items, now = new Date()) => items.filter((i) => work(i) && i.due && i.due >= now && !old(i, now)).sort(byDue)[0] || null;
@@ -306,8 +308,8 @@
   // Where focus goes when row `id` leaves the list: the rows after it, then the ones before, nearest first.
   const neighbors = (ids, id) => { const i = ids.indexOf(id); return i < 0 ? [] : [...ids.slice(i + 1), ...ids.slice(0, i).reverse()]; };
 
-  // Search box: case-insensitive substring of title or course code. Blank query keeps everything.
-  const search = (items, q) => { q = String(q ?? '').trim().toLowerCase(); return q ? items.filter((i) => `${i.title}\n${i.course}`.toLowerCase().includes(q)) : items; };
+  // Search box: case-insensitive substring of title or the course as shown (label: "ECE 306 L" on a code collision). Blank query keeps everything.
+  const search = (items, q, label = (i) => i.course) => { q = String(q ?? '').trim().toLowerCase(); return q ? items.filter((i) => `${i.title}\n${label(i)}`.toLowerCase().includes(q)) : items; };
 
   // A tab coming back after 30+ min refetches; sooner, it just repaints against the clock. at=0 means never loaded.
   const stale = (at, t, ms = 30 * 6e4) => +t - at > ms;
@@ -403,7 +405,7 @@
   const courseMap = (courses) => Object.fromEntries((Array.isArray(courses) ? courses : []).filter((c) => isObj(c) && c.id != null).map((c) => {
     const ens = (Array.isArray(c.enrollments) ? c.enrollments : []).filter((e) => isObj(e) && /^student/i.test(e.type || ''));
     const en = ens.find((e) => scoreOf(e.computed_current_score) != null) || ens[0] || {}; // cross-listed: the section with a score
-    return [c.id, { code: shortCode(c.course_code || c.name), score: scoreOf(en.computed_current_score), grade: gradeOf(en.computed_current_grade) }];
+    return [c.id, { code: shortCode(c.course_code || c.name), section: section(c.course_code), score: scoreOf(en.computed_current_score), grade: gradeOf(en.computed_current_grade) }];
   }));
 
   // A cache's "at": a real time, not in the future (a forged or skewed one would never look stale).
@@ -412,7 +414,7 @@
   // sessionStorage is writable by any script on the page: re-check what goes into href, style and API paths.
   const fixDate = (v) => (v && !isNaN(new Date(v)) ? new Date(v) : null);
   const fixItem = (i) => ({ ...i, due: i.due ? new Date(i.due) : null, end: fixDate(i.end), lockAt: fixDate(i.lockAt), submittedAt: fixDate(i.submittedAt), location: i.location == null ? null : String(i.location), points: num(i.points), score: scoreOf(i.score), grade: gradeOf(i.grade),
-    title: String(i.title ?? ''), type: String(i.type ?? ''), course: String(i.course ?? ''), unread: Number.isInteger(i.unread) && i.unread > 0 ? i.unread : 0, overrideId: num(i.overrideId), plannableId: num(i.plannableId), // ids go into API paths
+    title: String(i.title ?? ''), section: i.section == null ? null : String(i.section), type: String(i.type ?? ''), course: String(i.course ?? ''), unread: Number.isInteger(i.unread) && i.unread > 0 ? i.unread : 0, overrideId: num(i.overrideId), plannableId: num(i.plannableId), // ids go into API paths
     url: typeof i.url === 'string' && sameOrigin(i.url) ? i.url : null, color: /^#[0-9a-f]{3,8}$/i.test(i.color) ? i.color : null });
   // fix: revives one cached entry (work items by default; fixCourse for the instructor list).
   function readCache(raw, uid, t = Date.now(), fix = fixItem) {
@@ -422,7 +424,16 @@
       return { at: c.at, partial: !!c.partial, items: c.items.filter(isObj).map(fix) };
     } catch { return null; }
   }
-  // Saved course filter that isn't a current course (or is blank) means All courses.
+  // The course filter goes by id, never the short code: "ECE 306 A" and "ECE 306 L" are two courses. No id (Personal): by name.
+  const courseKey = (i) => (i.courseId != null ? String(i.courseId) : `~${i.course}`);
+  // Course picker: one option per course, by label. Two courses sharing a code get their section ("ECE 306 A", "ECE 306 L").
+  function courseOpts(items) {
+    const by = new Map(), n = {};
+    for (const i of items) if (!by.has(courseKey(i))) by.set(courseKey(i), i);
+    for (const i of by.values()) n[i.course] = (n[i.course] || 0) + 1;
+    return [...by].map(([key, i]) => ({ key, label: n[i.course] > 1 && i.section ? `${i.course} ${i.section}` : i.course })).sort((a, b) => a.label.localeCompare(b.label));
+  }
+  // Saved course filter that isn't a current course key (blank, or an old short-code string) means All courses.
   const courseFilter = (saved, courses) => (courses.includes(saved) ? saved : '');
 
   // What refresh() says when a Canvas load fails. "Last saved list" only when one is actually on screen.
@@ -485,6 +496,8 @@
 
   // "ECE 306 A FS26" -> "ECE 306". Leaves anything it doesn't recognise alone.
   const shortCode = (s) => (s = String(s ?? ''), (s.match(/^[A-Z]{2,4}\s?\d{3}[A-Z]?/) || [s])[0]);
+  // "ECE 306 L FS26" -> "L": the section after the short code (1-3 letters or digits), else null.
+  const section = (s) => (String(s ?? '').match(/^[A-Z]{2,4}\s?\d{3}[A-Z]?\s+([A-Z0-9]{1,3})\b/) || [])[1] || null;
 
   const csrf = () => decodeURIComponent((document.cookie.match(/(?:^|;\s*)_csrf_token=([^;]+)/) || [])[1] || '');
 
@@ -497,7 +510,7 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, planLoad, overloaded, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, nextUp, examNow, queue, examsOpen, dayAt, why, examName, standing, scoreText, gradeLine, studyFirst, target, courseMap, old, closed, stamp, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, loadError, remindList, remindSave, reminders, nextReminder, dueText };
+  const api = { ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, planLoad, overloaded, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, nextUp, examNow, queue, examsOpen, dayAt, why, examName, standing, scoreText, gradeLine, studyFirst, target, courseMap, old, closed, stamp, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

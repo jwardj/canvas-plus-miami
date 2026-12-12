@@ -30,9 +30,9 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 | Instant paint (cached) | ✗ | ✗ | ? | ? | ? | ✓ cached list paints only for the user who saved it [^14] |
 | Fully usable by keyboard | ? | ? | ? | ? | ? | ~ tab order passes; focus lost on re-render, campus column jumps to top, "Show all" drops focus; 49 tab stops, no skip link [^9][^18][^21] |
 | WCAG AA contrast, screen-reader labels | ? | ? | ? | ? | ? | ~ text AA both themes; errors re-announced every minute, dark runway bars 2.5:1, runway lost in forced colors [^9][^18] |
-| Progress shown as you finish | ? | ? | ✓ per-course rings, streaks [^6][^13] | ? | ? | ~ "1 of 8 done this week", but misses work finished earlier in the week [^16] |
+| Progress shown as you finish | ? | ? | ✓ per-course rings, streaks [^6][^13] | ? | ? | ~ "1 of 9 done this week" as grey text mid-sentence, misses work finished earlier in the week, and can read "0 of 1" while the headline says nothing is due [^16][^24] |
 | Dark mode | ✗ | ✗ | ✓ [^10] | ✓ | ? | ~ follows the OS, so a dark slab on white Canvas [^9] |
-| Filter by course | ✗ | ✗ | ✓ [^10] | ? | ✓ Coursework widget [^19] | ✓ |
+| Filter by course | ✗ | ✗ | ✓ [^10] | ? | ✓ Coursework widget [^19] | ~ two sections with the same short code (lecture and lab) merge into one filter [^24] |
 | Personal to-dos | ? | ✓ "Add To Do" [^4] | ✓ custom + weekly recurring [^6] | ✓ custom assignments [^7] | ? | ~ shows Canvas To Do notes, can't add one [^9] |
 | Feedback / new activity | ✓ "Recent Feedback", 4 weeks [^8] | ✓ "New Activity", Feedback/Replies/Graded pills [^4][^9] | ? | ? | ~ Announcements widget, Read/Unread filter [^19] | ✓ "New feedback", "3 new replies" tags [^14] |
 | Zero setup (no token, no account) | ✓ | ✓ | ✓ | ✗ Nov 2026 update requires an account, adds AI, all-websites access and ads [^13][^23] | ✓ built in, opt-in for student-only roles [^19] | ✓ |
@@ -92,3 +92,5 @@ Grade or GPA calculators, themes, social features, and AI summaries. Others do t
 - The only thing Docket writes to Canvas is the planner "mark done" override.
 
 [^23]: Iteration 35 ux-researcher: `src/ui.js:423` keeps a ticked row in place, struck through, until the next load. BetterCampus (formerly Better Canvas) Nov 2026 update added AI, an account requirement, all-websites access and ads; 24 of the 25 newest Firefox reviews (Oct 30 to Dec 11, 2026) are 1 star, seven pointing to Canvas Refined (https://addons.mozilla.org/api/v5/ratings/rating/?addon=better-canvas&page_size=25). Canvas Refined: free open-source fork, v7.2.1 (2026-11-15), 556 daily users, 4.92 from 13, what-if grades, fuzzy search, deadline alerts (https://addons.mozilla.org/api/v5/addons/addon/canvas-refined/).
+
+[^24]: Iteration 37 review. qa-expert: `courseMap` gives "ECE 306 A FS26" and "ECE 306 L FS26" the same code, and `src/ui.js:316` filters by that string, so both show together; `progress` (`src/docket.js:272`) counts an open item due 9 AM at 3 PM the same day, giving "0 of 1 done this week" beside "Nothing due in the next 7 days". ux-researcher: Docket's only progress signal is the grey 13px clause at `src/ui.js:334`; Tasks for Canvas reviewers on Firefox (https://addons.mozilla.org/api/v5/ratings/rating/?addon=tasks-for-canvas&page_size=25, 2022-2025) credit its filling course rings for seeing how much work is left.

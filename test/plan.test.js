@@ -100,9 +100,9 @@ test('very late quizzes keep their planner id: the planner reaches back 28 days,
 test('your courses: exam courses first in Study first order, then by code; what is left in each', () => {
   const its = D.merge(F(now), F.missing(now), D.courseMap(F.rawCourses), F.colors);
   const cs = D.perCourse(its, now, 'B');
-  assert.deepEqual(cs.map((c) => c.code), ['ECE 287', 'ECE 345', 'ECE 304', 'ECE 306', 'ENG 313']); // 287's final runs 10-12: 1.4 under the B line
+  assert.deepEqual(cs.map((c) => c.code), ['ECE 287', 'ECE 345', 'ECE 304', 'ECE 306', 'ECE 306', 'ENG 313']); // lecture and lab: two blocks // 287's final runs 10-12: 1.4 under the B line
   const later = new Date(2026, 11, 11, 13);
-  assert.deepEqual(D.perCourse(its, later, 'B').map((c) => c.code), ['ECE 345', 'ECE 304', 'ECE 306', 'ECE 287', 'ENG 313']); // it ended: back with the rest
+  assert.deepEqual(D.perCourse(its, later, 'B').map((c) => c.code), ['ECE 345', 'ECE 304', 'ECE 306', 'ECE 287', 'ECE 306', 'ENG 313']); // the lecture has the take-home exam, the lab doesn't // it ended: back with the rest
   const ece345 = cs[1];
   assert.deepEqual([ece345.score, ece345.grade, ece345.left, ece345.points, ece345.missing, ece345.exam.title], [55, 'F', 2, 60, 1, 'Final exam, Benton 102']);
   assert.equal(cs[3].score, null); // ECE 306 hides totals

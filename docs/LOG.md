@@ -473,3 +473,18 @@ Newest at the bottom. One entry per run, written by the orchestrator.
 - Screens: docs/screens/iter-36-light.png
 - Decided without Josh: committed the dead run's work as-is after tests and screenshots passed, per the Recover step; "check inside a mock Canvas frame" from the item was not done. Manifest 0.2.28 → 0.2.29.
 - Next candidates: Your courses follow-ups; Plan my week fixes.
+
+## Iteration 37: progress you can see (2026-12-12 17:34)
+- Why: full review panel (`## Now` was empty). The product-manager took ux-researcher's top pick (ux37 #1 and #5, a deep-dive on Tasks for Canvas, whose reviewers keep praising its filling course rings; progress is the one scorecard row where it still beat Docket). Three wrong-data bugs rode along as must-ship checks: two sections with the same short code merged into one filter (qa37 #1, review37 #3), "1 overdue. Nothing due" above "0 of 1 done this week" (qa37 #2), and planner entries with no type/id becoming phantom "Untitled" rows sharing one id (qa37 #3).
+- Shipped:
+  - A thin bar under the headline, one square segment per thing due this week in its course colour, solid once done; it fills the moment you tick a box. Each course block gets a matching mini bar and one line: "2 of 5 done this week. 3 left, 165 pts", saying "incl. 1 late" when some of it is overdue; "Week cleared" when a course's week is all done and nothing is late.
+  - Lecture and lab with the same code (ECE 306 A / ECE 306 L) are separate everywhere: picker, blocks, rows, headline, search; the filter goes by course id.
+  - Show done and Refresh moved to the bottom line ("Updated just now. Refresh"); "Plan the rest", "Dismiss", "Show all N" are quiet bold text that underlines on hover; Coming up's cap comes back after Refresh or a course change.
+- Checks: tests 99→101/101, also with TZ=America/Los_Angeles. ui-designer: checks 1, 3, 4, 6b pass; slop 2→3 for the doubled course counts and bar placement, both fixed in the fix round with the Calm pass link leftovers. qa-expert: 6/6 pass; three small issues (section not searchable, very old late work counted as "Week cleared", plus the two below) — the first two fixed in the fix round. a11y: week bar is role="img" "N of M done this week"; course mini bars aria-hidden with the text line beside them.
+- Screens: docs/screens/iter-37-light.png
+- Decided without Josh:
+  - The week set counts ungraded work (peer reviews, events with a due time) so its open count always equals the headline's "N due"; the PM's "graded item" wording was dropped for that.
+  - The main bar has no visible number (the course lines carry them); local streaks moved to Later as a possible gimmick under DESIGN.md.
+  - An old stored course filter (a code string) falls back to All courses once. Fixture adds ECE 306 L with a lab prelab due 6 AM today (a fixed time, so screenshots before 6 AM show it under Today).
+  - Not fixed, logged for next time: instructor-only blocks and reminder notices still say "ECE 306" without the section; when Canvas sends no section both picker options read "ECE 306" (filter still correct); ticking an overdue item grows the week total. The panel reports were passed to the PM lightly condensed, not word for word. Manifest 0.2.29 → 0.2.30.
+- Next candidates: Finals week mode; Calm pass leftovers.

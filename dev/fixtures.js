@@ -1,8 +1,8 @@
 // Synthetic Canvas planner items shaped like GET /api/v1/planner/items, dated relative to "now"
 // so the dev page always looks current. No real student data lives in this repo.
 (function (root) {
-  const courses = { 101: { code: 'ECE 287' }, 102: { code: 'ECE 304' }, 103: { code: 'ECE 306' }, 104: { code: 'ECE 345' }, 105: { code: 'ENG 313' } };
-  const colors = { course_101: '#2F6FB3', course_102: '#2E8A6A', course_103: '#B5651D', course_104: '#7A4FA0', course_105: '#A3366B' };
+  const courses = { 101: { code: 'ECE 287' }, 102: { code: 'ECE 304' }, 103: { code: 'ECE 306' }, 104: { code: 'ECE 345' }, 105: { code: 'ENG 313' }, 106: { code: 'ECE 306', section: 'L' } };
+  const colors = { course_101: '#2F6FB3', course_102: '#2E8A6A', course_103: '#B5651D', course_104: '#7A4FA0', course_105: '#A3366B', course_106: '#4F6B7A' };
   const at = (now, days, h, m = 0) => { const d = new Date(now); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.toISOString(); };
   // ponytail: Eastern midnight as EST (05:00Z); fixtures are December, add EDT if they ever move.
   const eastern = (now, days) => { const d = new Date(now); d.setDate(d.getDate() + days); return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 5)).toISOString(); };
@@ -50,6 +50,10 @@
       // Personal calendar events: no course, and Canvas puts the student's own name in context_name. Two finals, two Study first rows.
       item(null, 'calendar_event', 'CHM 141 Final Exam', at(now, 8, 8), null, {}, { context_type: 'User', context_name: 'Alex Rivera', html_url: '/calendar?event_id=27' }),
       item(null, 'calendar_event', 'PHY 191 Final Exam', at(now, 9, 13), null, {}, { context_type: 'User', context_name: 'Alex Rivera', html_url: '/calendar?event_id=28' }),
+      // qa37: the ECE 306 lab shares the lecture's short code ("ECE 306 L FS26" vs "ECE 306 A FS26"): its own course everywhere.
+      // Its prelab was due at 6 AM today, still open: one more overdue, never in the week bar. Lab 11 was done this week.
+      item(106, 'assignment', 'Lab 12 prelab: DFT in MATLAB', at(now, 0, 6), 10),
+      item(106, 'assignment', 'Lab 11 writeup: Sampling', at(now, -2, 17), 20, { submitted: true, submitted_at: at(now, -2, 16, 5) }),
     ];
   }
   // GET /api/v1/users/self/missing_submissions: Assignment objects. One is older than the planner's 28-day window,
@@ -123,7 +127,7 @@
   // ECE 304 well above it, ECE 306 hides totals (no score fields), ECE 345 is far below. The null and junk entries must be skipped.
   const en = (score, grade) => [{ type: 'student', enrollment_state: 'active', ...(score === undefined ? {} : { computed_current_score: score, computed_current_grade: grade }) }];
   const scores = { 101: en(78.6, 'C+'), 102: en(91.2, 'A-'), 103: en(), 104: en(55, 'F'), 105: en(86.4, 'B') };
-  const rawCourses = [...Object.entries(courses).map(([id, c]) => ({ id: +id, course_code: `${c.code} A FS26`, name: c.code, enrollments: scores[id] })), null, 'junk'];
+  const rawCourses = [...Object.entries(courses).map(([id, c]) => ({ id: +id, course_code: `${c.code} ${c.section || 'A'} FS26`, name: c.code, enrollments: scores[id] })), null, 'junk'];
   const api = Object.assign(fixture, { courses, rawCourses, colors, campus, missing, users, syllabi });
   if (typeof module !== 'undefined') module.exports = api; else root.DocketFixture = api;
 })(typeof window !== 'undefined' ? window : globalThis);
