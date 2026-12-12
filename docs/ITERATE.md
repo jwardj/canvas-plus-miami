@@ -1,8 +1,8 @@
 # Iteration protocol (one unattended run)
 
-Each run ships **one** verified improvement, or nothing. Never leave the repo broken. Nobody is around to answer questions: decide, and write the decision in the LOG.
+Each run ships **one sweeping, visible improvement**: a whole feature a student would notice within 5 seconds of opening the dashboard, verified, or nothing. Never leave the repo broken. Nobody is around to answer questions: decide, and write the decision in the LOG.
 
-**Lean runs (Josh, Dec 11: big improvements, and usage is limited).** While `docs/BACKLOG.md` has an unchecked item under `## Now`, and N is not a multiple of 4, skip steps 3 and 4: the goal is the top unchecked `## Now` item, or its next milestone if it's bigger than M. Write 2 to 4 acceptance checks yourself from the item text, then go to step 5. Every 4th run does the full review panel so bugs still get found. Goals may be size M; split anything bigger into milestones in the backlog and ship the first.
+**Sweeping runs (Josh, Dec 12: "I need more sweeping improvements iteration over iteration").** The goal is the top unchecked `## Now` item, the whole thing, not a sliver: size L is fine in one run. Split an item only if it truly can't fit, and then every part must be visible on its own. Fixes and polish never get a run of their own: pick 1 to 3 `## Next` items that touch the same files and fold them into the build as extra acceptance checks. Write 3 to 6 acceptance checks yourself from the item text, skip steps 3 and 4, and go to step 5. Run the full panel (steps 3 and 4) only when N is a multiple of 5 or `## Now` is empty; then the product-manager writes a new sweeping feature into `## Now` and that is the goal, not a fix. The only thing that jumps the queue is shipped work showing wrong data: a wrong date, a missing item, a wrong done state, data leaving its origin, or another user's data.
 
 ## Running a role
 
@@ -36,7 +36,7 @@ Odd N leans toward UX and design findings. Even N leans toward robustness (QA an
 Give it all five reports verbatim. It must:
 - Update `docs/BACKLOG.md`: merge duplicates, reprioritize, keep it under 40 lines, and move shipped items down.
 - Update the `docs/VISION.md` scorecard, but only with sourced evidence.
-- Pick **one** goal for this run, sized S or M. Prefer the top `## Now` item unless a trust bug in shipped work beats it. Bugs that break trust (a wrong due date, a missing item, a wrong done state) beat features. If the same goal shows up as failed twice in the LOG, drop it to the bottom of the backlog instead.
+- Pick **one** goal for this run, sized M or L, that a student would notice within 5 seconds. Prefer the top `## Now` item unless shipped work shows wrong data (a wrong due date, a missing item, a wrong done state). Other fixes ride along with a feature as 1 to 3 extra checks. If the same goal shows up as failed twice in the LOG, drop it to the bottom of the backlog instead.
 - Return the goal, 2 to 4 observable acceptance checks, and the files it expects to touch.
 
 ## 5. Build (frontend-developer)
@@ -45,12 +45,13 @@ Give it the goal and the acceptance checks. Its rules: the smallest diff that wo
 ## 6. Verify (you)
 - `node --test` must pass.
 - Take screenshots `docs/screens/iter-NN-light.png`, `-dark.png` and `-narrow.png` (`theme=light 500`) and read them yourself.
+- Visible-difference test: look at `before-light.png` and `iter-NN-light.png` together. If a student couldn't tell at a glance what's new, the run isn't done: keep building in this run, or stash it and log it as too small.
 - Send **ui-designer** and **qa-expert** the after screenshots plus `git diff`, and ask: pass or fail on each acceptance check, and did this add slop?
 - You get one fix round through frontend-developer. If it still fails, run `git stash push -u -m "iter N failed: <goal>"`, log it, release the lock, and stop.
 - Delete the `before-*.png` files.
 
 ## 7. Ship
-- Bump the patch version in `manifest.json` to `0.1.N`.
+- Add 1 to the last number of the version in `manifest.json` (e.g. 0.2.20 → 0.2.21).
 - Append to `docs/LOG.md` using the template below.
 - Run `git add -A`, then `git commit` with the message `iter N: <goal>` and a body listing the acceptance checks and the reviewer verdicts.
 - Delete `.iterate.lock`.
@@ -67,6 +68,6 @@ Give it the goal and the acceptance checks. Its rules: the smallest diff that wo
 
 ## Hard rules
 - Never sign in to anything, never type a password or token, never push to a remote, never install global tools, never change settings outside this folder.
-- Network: Canvas data never leaves the Canvas origin. The only other reads allowed are Miami's public event calendars (`src/campus.js`). Fixtures stay synthetic; never commit real event or student data.
+- Network: Canvas data never leaves the Canvas origin. The only other reads allowed are Miami's public event calendars (`src/campus.js`) and event photos from Localist's image server (`localist-images.azureedge.net`, as `<img referrerpolicy="no-referrer">`). Fixtures stay synthetic; never commit real event or student data.
 - Leave `docs/ITERATE.md` alone. Edit a role file in `.claude/agents/` only if that role clearly misbehaved, and log why.
-- Keep the code small. If `src/` grows past about 1200 lines, the next goal is a simplification pass.
+- Keep the code small. If `src/` grows past about 2000 lines, the next goal is a simplification pass.
