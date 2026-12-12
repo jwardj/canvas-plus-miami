@@ -394,3 +394,20 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - New dev param `?done=1|0`. The headless screenshot profile keeps localStorage, so iteration screens are taken with `done=0`.
   - Manifest 0.2.23 → 0.2.24. The backlog had iteration 30's email item still unchecked in Now, so I moved it to Shipped.
 - Next candidates: What to study first; real submitted times (or drop them).
+
+## Iteration 32: what to study first (2026-12-12 08:39)
+- Why: the top `## Now` item (ux20 #2, ux30 #2). N=32 is not a multiple of 5, so there was no review panel; I wrote the checks from the item text. Ride-alongs: exam false positives (qa28 #4) and `null` entries in `/courses` (qa30 #4).
+- Shipped:
+  - A "Study first" list under the Since line: each course with an exam in the next 14 days, closest call first, with Canvas's current score and how far it is from the letter you aim for ("Now 78.6% (C+), 1.4 short of a B"). "Can't tell from Canvas" when the course hides totals. Far below the line, it names the next letter down instead of a gap nobody can close.
+  - "Aim for" A, B or C reorders and rewords the list at once and is remembered.
+  - Exam rows in the list carry the same short standing. "Midterm break", "No exam", "No-exam week", sign-ups, room assignments and seating charts no longer count as exams.
+- Checks: tests 83/83, also with TZ=America/Los_Angeles; slop score 2→2.5→2 after fixes (ui-designer 4/5, then layout fixed); qa-expert 4/5, then 3 data bugs fixed. "Aim for" checked in the built-in browser on a localhost server: reorders, saves `docket:target`, survives reload. Native `<select>` with a visible label; exam names are links.
+- Screens: docs/screens/iter-32-light.png
+- Decided without Josh:
+  - Not a grade calculator. Canvas doesn't say what the final is worth, so Docket never claims what the final needs; it shows Canvas's `computed_current_score` against plain 90/80/70 lines, with a one-line note that the course may draw them differently. The item text's "74% for a B" isn't possible without recomputing, which VISION rules out.
+  - Default target B. Score comes from `include[]=total_scores` folded into the existing courses request (no new request). Cross-listed courses use the student enrollment that has a score (qa32 #1).
+  - Dropped-lowest, ungraded work and extra credit can't be detected; Canvas's score already includes them, so only a missing score says "Can't tell". Rows with no score show nothing (alone on a row it read like an error).
+  - Fix round done by me, not frontend-developer, because each fix was a line or two: hidden "Ask" taken out of the flow at every width with a mouse, not only under 640px (it made exam rows tall); Study first meta wraps flush; booleans/negative scores and non-string cached grades become null (qa32 #2 #3).
+  - Live browser check needed a local server. The preview tool wanted a launch config outside the project, so I ran `python -m http.server` on 127.0.0.1 in the background instead and stopped it afterwards.
+  - Manifest 0.2.24 → 0.2.25. `## Now` is empty, so iteration 33 runs the full panel.
+- Next candidates: Real submitted times; date trust (qa30).

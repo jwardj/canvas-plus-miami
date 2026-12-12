@@ -69,6 +69,20 @@ header :focus-visible { outline-color: #fff; }
 .since p { flex: 1; min-width: 0; margin: 0; }
 .since a { color: var(--ink); text-underline-offset: 2px; }
 .since button { flex: none; font-size: 13px; padding: 3px 10px; }
+/* Study first: a plain list under the since line, closest to the target letter first. */
+.study { margin: 0 0 22px; font-size: 14px; }
+.study-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; }
+.study h3 { font: 400 19px/1.2 var(--serif); }
+.aim { display: flex; align-items: baseline; gap: 6px; font-size: 13px; color: var(--ink-2); }
+.aim select { padding: 2px 6px; color: var(--ink); background: var(--bg); }
+.study ol { list-style: none; margin: 6px 0 0; padding: 0; }
+.study li { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 6px 0; border-top: 1px solid var(--rule); }
+.study li:last-child { border-bottom: 1px solid var(--rule); }
+.sx { flex: 1 1 14em; min-width: 0; font-weight: 700; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+.sx a { color: var(--ink); text-underline-offset: 2px; }
+.sc { font-weight: 400; color: var(--ink-2); white-space: nowrap; }
+.ss { flex: 1 1 18em; min-width: 0; font-variant-numeric: tabular-nums; }
+.study .src { margin: 6px 0 0; font-size: 12.5px; }
 .error { margin: 14px 0 0; padding: 8px 12px; border-left: 3px solid var(--bad); font-size: 14px; }
 .prog { margin: -10px 0 16px; font-size: 14px; color: var(--ink-2); }
 .note { margin: 8px 0; font-size: 14px; color: var(--ink-2); }
@@ -143,8 +157,8 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .asks { display: inline-flex; gap: 10px; opacity: 0; }
 .row:hover .asks, .row:focus-within .asks { opacity: 1; }
 @media (hover: none) and (pointer: coarse) { .asks { opacity: 1; } }
-/* Narrow, with a mouse: hidden Ask would wrap to a blank line, so take it out of the flow until hover or focus. */
-@media (max-width: 640px) and (hover: hover) { .asks { display: none; } .row:hover .asks, .row:focus-within .asks { display: inline-flex; } }
+/* With a mouse: hidden Ask would wrap to a blank line, so take it out of the flow until hover or focus. */
+@media (hover: hover) { .asks { display: none; } .row:hover .asks, .row:focus-within .asks { display: inline-flex; } }
 .ask:first-child { color: var(--ink); }
 .sec-head h3 { font: 400 23px/1.2 var(--serif); }
 .src { margin: 4px 0 14px; font-size: 13px; color: var(--ink-2); max-width: 46em; }

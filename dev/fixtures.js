@@ -116,6 +116,11 @@
     102: '<h2>ECE 304 Electronics</h2><p>Instructor: Dr. Rahul Mehta, EGB 251. Email: <a href="mailto:mehtar@miamioh.edu">mehtar@miamioh.edu</a></p><p>Department office: eceoffice@miamioh.edu</p>',
     104: '<p>Instructor: Dr. Elena Petrova. Message me through Canvas Inbox.</p><p>Registration questions: eceoffice@miamioh.edu</p>',
   };
-  const api = Object.assign(fixture, { courses, colors, campus, missing, users, syllabi });
+  // GET /api/v1/courses?enrollment_state=active&include[]=total_scores: one per Study first state. ECE 287 sits near the B line,
+  // ECE 304 well above it, ECE 306 hides totals (no score fields), ECE 345 is far below. The null and junk entries must be skipped.
+  const en = (score, grade) => [{ type: 'student', enrollment_state: 'active', ...(score === undefined ? {} : { computed_current_score: score, computed_current_grade: grade }) }];
+  const scores = { 101: en(78.6, 'C+'), 102: en(91.2, 'A-'), 103: en(), 104: en(55, 'F'), 105: en(86.4, 'B') };
+  const rawCourses = [...Object.entries(courses).map(([id, c]) => ({ id: +id, course_code: `${c.code} A FS26`, name: c.code, enrollments: scores[id] })), null, 'junk'];
+  const api = Object.assign(fixture, { courses, rawCourses, colors, campus, missing, users, syllabi });
   if (typeof module !== 'undefined') module.exports = api; else root.DocketFixture = api;
 })(typeof window !== 'undefined' ? window : globalThis);

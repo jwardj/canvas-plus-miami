@@ -720,3 +720,53 @@ test('finals week: submitted time, late, and graded-but-missing stays open', () 
   const [r] = D.readCache(JSON.stringify({ uid: 1, at: 0, items: [rr] }), 1).items;
   assert.equal(+r.submittedAt, +rr.submittedAt);
 });
+
+test('isExam ignores breaks, "no exam" notices, sign-ups and room assignments', () => {
+  const q = (title, type = 'calendar_event') => D.isExam({ title, type });
+  for (const t of ['Midterm break', 'No exam', 'No class: exam week', 'No classes, finals week', 'Exam sign-up', 'Final exam signup', 'Exam sign up sheet', 'Midterm sign-ups', 'Exam room assignments', 'Final exam room assignment'])
+    assert.equal(q(t), false, t);
+  for (const t of ['Final exam', 'Midterm 2: Amplifiers', 'Exam 1 (with accommodations)']) assert.equal(q(t), true, t);
+});
+
+test('courseMap: Canvas current score and letter from the student enrollment, null when hidden, junk skipped', () => {
+  const m = D.courseMap(F.rawCourses);
+  assert.deepEqual(m[101], { code: 'ECE 287', score: 78.6, grade: 'C+' });
+  assert.deepEqual(m[103], { code: 'ECE 306', score: null, grade: null }); // hides totals: no score fields
+  assert.equal(Object.keys(m).length, 5);
+  assert.deepEqual(D.courseMap([{ id: 9, course_code: 'X 100', enrollments: [{ type: 'teacher', computed_current_score: 99 }] }])[9].score, null);
+  const two = D.courseMap([{ id: 8, course_code: 'X 200', enrollments: [{ type: 'StudentEnrollment' }, { type: 'student', computed_current_score: 88, computed_current_grade: 'B+' }] }])[8];
+  assert.deepEqual([two.score, two.grade], [88, 'B+']);
+  for (const bad of [true, -5, {}]) assert.equal(D.courseMap([{ id: 7, enrollments: [{ type: 'student', computed_current_score: bad }] }])[7].score, null);
+  assert.equal(D.isExam({ type: 'calendar_event', title: 'Midterm exam seating chart' }), false);
+  assert.equal(D.isExam({ type: 'calendar_event', title: 'No-exam week' }), false);
+  assert.deepEqual(D.courseMap(null), {});
+  const its = F(now).map((p) => D.normalize(p, m, F.colors));
+  assert.equal(its.find((i) => i.title.startsWith('Midterm 2')).score, 91.2);
+});
+
+test('standing: gap to the target line in Canvas numbers, kind when far, "Can\'t tell" without a score', () => {
+  assert.equal(D.standing(78.6, 'C+', 'B'), 'Now 78.6% (C+), 1.4 short of a B');
+  assert.equal(D.standing(91.2, 'A-', 'B'), 'Now 91.2% (A-), 11.2 above a B');
+  assert.equal(D.standing(91.2, null, 'A', true), '1.2 above an A');
+  assert.equal(D.standing(60, null, 'A'), 'Now 60.0%. An A is a long way off from here; the B line is 20.0 away');
+  assert.equal(D.standing(78.6, 'C+', 'B', true), '1.4 short of a B');
+  assert.equal(D.standing(80, 'B-', 'B'), 'Now 80.0% (B-), right on the B line');
+  assert.equal(D.standing(55, null, 'B'), 'Now 55.0%. A B is a long way off from here; the C line is 15.0 away');
+  assert.equal(D.standing(55, 'F', 'B', true), 'a B is a long way off');
+  assert.equal(D.standing(null, null, 'B'), "Can't tell from Canvas");
+  assert.equal(D.standing(85, null, 'Z', true), '5.0 above a B'); // bad target falls back to B
+  assert.equal(D.target('C'), 'C'); assert.equal(D.target(null), 'B');
+});
+
+test('studyFirst: open exams in 14 days, one per course, closest to the target first, no score last', () => {
+  const m = D.courseMap(F.rawCourses), its = F(now).map((p) => D.normalize(p, m, F.colors));
+  const order = (aim) => D.studyFirst(its, now, aim).map((e) => e.course);
+  assert.deepEqual(order('B'), ['ECE 287', 'ECE 304', 'ECE 345', 'ECE 306']); // gaps 1.4, 11.2, 25; hidden last
+  assert.deepEqual(order('A'), ['ECE 304', 'ECE 287', 'ECE 345', 'ECE 306']);
+  assert.deepEqual(order('C'), ['ECE 287', 'ECE 345', 'ECE 304', 'ECE 306']); // 8.6, 15, 21.2
+  const ex = (title, due, extra = {}) => ({ id: title, title, type: 'quiz', due, course: 'X', courseId: 1, score: 80, ...extra });
+  assert.equal(D.studyFirst([ex('Final exam', new Date(2026, 11, 26, 9))], now).length, 0); // 15 days out
+  assert.equal(D.studyFirst([ex('Final exam', new Date(2026, 11, 14, 9), { done: true })], now).length, 0);
+  assert.equal(D.studyFirst([ex('Final exam', new Date(2026, 11, 10, 9))], now).length, 0); // past
+  assert.deepEqual(D.studyFirst([ex('Final exam', new Date(2026, 11, 16, 9)), ex('Midterm 3', new Date(2026, 11, 14, 9))], now).map((e) => e.title), ['Midterm 3']);
+});

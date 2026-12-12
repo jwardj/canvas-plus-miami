@@ -36,7 +36,7 @@
     shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><div class="app"></div><span class="sr" role="status" aria-live="polite"></span>`;
     const app = shadow.querySelector('.app'), say = (m) => { shadow.querySelector('[role="status"]').textContent = m; };
     const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', showDone: localStorage.getItem('docket:done') === '1', at: 0, error: '', loading: true, saving: {}, saved: {},
-      cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', remind: false, keep: new Set(), badPh: new Set(), people: [], pat: 0, popen: {}, copied: '' };
+      cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', remind: false, keep: new Set(), badPh: new Set(), people: [], pat: 0, popen: {}, copied: '', target: D.target(localStorage.getItem('docket:target')) };
     const colorOf = (it) => it.color || FALLBACK[Math.abs(String(it.courseId ?? it.course).split('').reduce((h, c) => h * 31 + c.charCodeAt(0), 7)) % FALLBACK.length];
 
     localStorage.removeItem('docket:v1'); // the item cache used to live here; it now ends with the tab
@@ -139,6 +139,7 @@
         TYPE[it.type],
         D.isExam(it) ? `<span><b class="tag">Exam</b>${it.done ? '' : ` ${esc(D.countdown(it.due, t, it.end, it.type === 'calendar_event'))}`}</span>` : '',
         D.isExam(it) && D.examWhere(it) ? `<span>${esc(D.examWhere(it))}</span>` : '',
+        D.isExam(it) && !it.done && it.score != null && D.countdown(it.due, t, it.end, it.type === 'calendar_event') ? `<span>${esc(D.standing(it.score, it.grade, state.target, true))}</span>` : '',
         it.missing && !it.done ? '<b class="tag bad">Missing</b>' : '',
         D.closed(it, t) && !it.done ? '<b class="tag">Closed</b>' : '',
         it.done && it.graded ? '<b class="tag">Graded</b>' : '',
@@ -161,6 +162,20 @@
         ${whenSpan(it, group, t)}
         <span class="pts">${it.points ? `${+it.points} pts` : ''}</span>
       </li>`;
+    }
+
+    // Study first: one line per course with an open exam in the next 14 days, closest to the "Aim for" line first.
+    function studyHtml(items, t) {
+      const ex = D.studyFirst(items, t, state.target);
+      if (!ex.length) return '';
+      const day = (e) => { const ev = e.type === 'calendar_event', c = D.countdown(e.due, t, e.end, ev); return c === 'today' || c === 'tomorrow' ? c : D.dayDiff(e.due, t, ev) < 7 ? wday(e.due, ev) : date(e.due, ev); }; // a week+ out needs the date
+      const name = (e) => (e.url ? `<a href="${esc(e.url)}">${esc(D.examName(e))}</a>` : esc(D.examName(e)));
+      return `<section class="study" aria-labelledby="dk-study">
+        <div class="study-head"><h3 id="dk-study">Study first</h3>
+          <label class="aim">Aim for <select data-act="target">${['A', 'B', 'C'].map((l) => `<option value="${l}" ${l === state.target ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+        <ol>${ex.map((e) => `<li><span class="sx">${name(e)} <span class="sc">${esc(`${e.course}, ${day(e)}`)}</span></span> <span class="ss">${esc(D.standing(e.score, e.grade, state.target))}</span></li>`).join('')}</ol>
+        <p class="src">Current scores from Canvas, against plain 90/80/70 lines. Your course may draw them differently.</p>
+      </section>`;
     }
 
     function runway(items, t) {
@@ -293,6 +308,7 @@
         ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>${prog}
         ${state.mpartial ? '<p class="note">Some overdue work couldn\'t load. Refresh to try again.</p>' : ''}
         ${sinceHtml(t)}
+        ${state.at ? studyHtml(items, t) : ''}
         ${go?.url ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(go.url)}">Open ${esc(go.title)}</a></span>` : ''}
         ${state.at ? runway(items, t) : ''}`}
         ${gs.length ? gs.map((g) => `<details class="group g-${g.key}" data-key="${g.key}" ${state.q.trim() || (state.open[g.key] ?? !['later', 'undated', 'done'].includes(g.key)) ? 'open' : ''}>
@@ -334,6 +350,7 @@
     shadow.addEventListener('change', async (e) => {
       const el = e.target;
       if (el.dataset.act === 'course') { state.course = el.value; localStorage.setItem('docket:course', el.value); return render(); }
+      if (el.dataset.act === 'target') { state.target = D.target(el.value); localStorage.setItem('docket:target', state.target); return render(); }
       if (el.dataset.act === 'done') { state.showDone = el.checked; localStorage.setItem('docket:done', el.checked ? '1' : ''); return render(); }
       if (el.dataset.act === 'remind') {
         const on = el.checked; // read once: a second click during the await must not change this one's outcome

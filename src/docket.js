@@ -75,6 +75,8 @@
       unread: Number.isInteger(pl.unread_count) && pl.unread_count > 0 ? pl.unread_count : 0,
       done,
       overrideId: override?.id ?? null,
+      score: courses[p.course_id]?.score ?? null, // the course's current score in Canvas, for Study first
+      grade: courses[p.course_id]?.grade ?? null,
     };
   }
 
@@ -144,7 +146,7 @@
   // "Midterm grades posted", "Midterm Course Feedback", "Exam Wrapper", "Exam 2 Corrections", "Exam Accommodation Request".
   const isExam = (it) => (it.type === 'quiz' || it.type === 'calendar_event')
     && (/\b(exams?|mid-?terms?)\b/i.test(it.title) || /\b(final|(?<!-)test)\b(?!\s+[a-z])/i.test(it.title)) // "Self-test", "Pre-test" aren't
-    && !/\b(practice|review|prep|solutions?|grades?|makeup|sign-?up|study|mock|feedback|surveys?|wrappers?|corrections?|accommodation\s+requests?|reflections?|(?:pre|self|post)-test)\b/i.test(it.title);
+    && !/\b(practice|review|prep|solutions?|grades?|makeup|sign[-\s]?ups?|study|mock|feedback|surveys?|wrappers?|corrections?|accommodation\s+requests?|reflections?|(?:pre|self|post)-test|break|room\s+assignments?|seating(?:\s+charts?)?|no[-\s]+(?:exams?|class(?:es)?|finals?|mid-?terms?|tests?))\b/i.test(it.title); // "Midterm break", "No exam", "No class: exam week"
   // Countdown in words for the exam tag: "today", "tomorrow", "in 3 days"; '' once it's past.
   // end: a timed event still running reads "today" until it ends, even one that started days ago. ev: see dueDay.
   const countdown = (due, now = new Date(), end = null, ev = false) => {
@@ -153,11 +155,38 @@
     return d < 0 || due < now ? '' : d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`;
   };
 
+  const examName = (e) => e.title.replace(/^[\s:,]+/, '').split(/[:,]/)[0].trim() || e.title;
   // Soonest open exam within 7 days, for the headline: "Midterm 2 in 4 days". Name = title up to its first colon or comma.
   const nextExam = (items, now = new Date()) => {
     const e = examNow(items, now) || items.filter((i) => !i.done && isExam(i) && countdown(i.due, now, i.end, isEv(i)) && dayDiff(i.due, now, isEv(i)) < 7).sort(byDue)[0];
-    return e ? `${e.title.replace(/^[\s:,]+/, '').split(/[:,]/)[0].trim() || e.title} ${countdown(e.due, now, e.end, isEv(e))}` : '';
+    return e ? `${examName(e)} ${countdown(e.due, now, e.end, isEv(e))}` : '';
   };
+
+  // ---- Study first: where each upcoming exam's course stands against a target letter, from Canvas's own current score ----
+  // Never a grade calculator: Canvas doesn't say what the final is worth, so Docket never says what it needs.
+  // ponytail: plain 90/80/70/60 lines; Canvas doesn't expose the course's grading scheme on /courses.
+  const LINES = { A: 90, B: 80, C: 70, D: 60 };
+  const TARGETS = ['A', 'B', 'C'];
+  const target = (v) => (TARGETS.includes(v) ? v : 'B');
+  const pct = (n) => (Math.round(n * 10) / 10).toFixed(1);
+  // score null (no score, or the course hides totals) -> "Can't tell from Canvas". short: the row version, no "Now ...".
+  function standing(score, grade, aim, short = false) {
+    aim = target(aim);
+    if (score == null) return "Can't tell from Canvas";
+    const gap = score - LINES[aim], now = `Now ${pct(score)}%${grade ? ` (${grade})` : ''}`;
+    const lower = Object.keys(LINES)[Object.keys(LINES).indexOf(aim) + 1], an = aim === 'A' ? 'an' : 'a';
+    const rest = gap < -20 ? (short ? `${an} ${aim} is a long way off` : `${aim === 'A' ? 'An' : 'A'} ${aim} is a long way off from here; the ${lower} line is ${pct(LINES[lower] - score)} away`)
+      : Math.abs(gap) < 0.05 ? `right on the ${aim} line` : `${pct(Math.abs(gap))} ${gap > 0 ? 'above' : 'short of'} ${an} ${aim}`;
+    return short ? rest : gap < -20 ? `${now}. ${rest}` : `${now}, ${rest}`;
+  }
+  // Open exams in the next 14 days, the soonest per course, closest to the target line first; no score goes last.
+  function studyFirst(items, now = new Date(), aim = 'B') {
+    const line = LINES[target(aim)], per = new Map();
+    for (const e of items.filter((i) => !i.done && isExam(i) && !past(i, now) && countdown(i.due, now, i.end, isEv(i)) && dayDiff(i.due, now, isEv(i)) < 14).sort(byDue))
+      if (!per.has(e.courseId ?? e.course)) per.set(e.courseId ?? e.course, e);
+    const gap = (e) => (e.score == null ? Infinity : Math.abs(e.score - line));
+    return [...per.values()].sort((a, b) => gap(a) - gap(b) || byDue(a, b));
+  }
 
   // Heaviest day for the runway line, from days(): among days with 2+ open items, the most points (then most items).
   // null unless one day stands out: fewer than 2 items everywhere, a tie for the top, or a single item outweighing it means no line.
@@ -283,20 +312,30 @@
     const [raw, missing, courses, colors] = await Promise.all([
       getAll(`/api/v1/planner/items?start_date=${start}&end_date=${end}&per_page=100`),
       getAll('/api/v1/users/self/missing_submissions?filter[]=submittable&include[]=planner_overrides&include[]=course&per_page=100').catch(() => ((partial = true), [])),
-      getAll('/api/v1/courses?enrollment_state=active&per_page=100').catch(() => []),
+      getAll('/api/v1/courses?enrollment_state=active&include[]=total_scores&per_page=100').catch(() => []),
       getJSON('/api/v1/users/self/colors').then((r) => r.data?.custom_colors || {}, () => ({})),
     ]);
-    const byId = Object.fromEntries(courses.map((c) => [c.id, { code: shortCode(c.course_code || c.name) }]));
+    const byId = courseMap(courses);
     // Array with a .partial flag: the UI reads it before D.overlay maps the array (and JSON drops it).
     return Object.assign(merge(raw, missing, byId, colors), { partial });
   }
+
+  const scoreOf = (v) => ((typeof v === 'number' || typeof v === 'string') && num(v) >= 0 ? num(v) : null); // no booleans or negatives
+  const gradeOf = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  // GET /courses?include[]=total_scores -> {id: {code, score, grade}}. Score is the student enrollment's computed_current_score,
+  // never recomputed; null when Canvas gives none (a course that hides totals leaves the fields out). Junk entries are skipped.
+  const courseMap = (courses) => Object.fromEntries((Array.isArray(courses) ? courses : []).filter((c) => isObj(c) && c.id != null).map((c) => {
+    const ens = (Array.isArray(c.enrollments) ? c.enrollments : []).filter((e) => isObj(e) && /^student/i.test(e.type || ''));
+    const en = ens.find((e) => scoreOf(e.computed_current_score) != null) || ens[0] || {}; // cross-listed: the section with a score
+    return [c.id, { code: shortCode(c.course_code || c.name), score: scoreOf(en.computed_current_score), grade: gradeOf(en.computed_current_grade) }];
+  }));
 
   // A cache's "at": a real time, not in the future (a forged or skewed one would never look stale).
   const okAt = (at, t = Date.now()) => Number.isFinite(at) && at >= 0 && at <= +t;
   // Session cache {uid, at, items, partial}: only the Canvas user who wrote it gets it back. No id, other id, bad at or bad JSON -> null.
   // sessionStorage is writable by any script on the page: re-check what goes into href, style and API paths.
   const fixDate = (v) => (v && !isNaN(new Date(v)) ? new Date(v) : null);
-  const fixItem = (i) => ({ ...i, due: i.due ? new Date(i.due) : null, end: fixDate(i.end), lockAt: fixDate(i.lockAt), submittedAt: fixDate(i.submittedAt), location: i.location == null ? null : String(i.location), points: num(i.points),
+  const fixItem = (i) => ({ ...i, due: i.due ? new Date(i.due) : null, end: fixDate(i.end), lockAt: fixDate(i.lockAt), submittedAt: fixDate(i.submittedAt), location: i.location == null ? null : String(i.location), points: num(i.points), score: scoreOf(i.score), grade: gradeOf(i.grade),
     title: String(i.title ?? ''), type: String(i.type ?? ''), overrideId: num(i.overrideId), plannableId: num(i.plannableId), // ids go into API paths
     url: typeof i.url === 'string' && sameOrigin(i.url) ? i.url : null, color: /^#[0-9a-f]{3,8}$/i.test(i.color) ? i.color : null });
   // fix: revives one cached entry (work items by default; fixCourse for the instructor list).
@@ -382,7 +421,7 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, nextUp, examNow, old, closed, stamp, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, loadError, remindList, remindSave, reminders, nextReminder, dueText };
+  const api = { DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, nextUp, examNow, examName, standing, studyFirst, target, courseMap, old, closed, stamp, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, loadError, remindList, remindSave, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

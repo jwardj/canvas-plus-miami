@@ -3,9 +3,10 @@
 Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size. `## Now` is Josh's bar (Dec 11): 2 to 4 times better than Canvas (`docs/RESEARCH.md`). One whole item per run (Josh, Dec 12: "sweeping improvements"). A trust bug in shipped work (wrong date, missing item, wrong done state, data leaving origin, another user's data) jumps the queue. Canvas's 2026 dashboard already shows one list, grades and a People widget (ux30 #1): every feature must add context (which assignment) or a decision (what next).
 
 ## Now (in order)
-- [ ] **What to study first** (L, ux20 #2, ux30 #2). Not a grade calculator (VISION non-goal): on each final's row and in the headline, "ECE 287 Final: 74% for a B", finals ordered by stakes. Canvas `current_score` from `/api/v1/courses?include[]=total_scores`, never recomputed; target letter switchable; "Can't tell" for dropped-lowest, ungraded work, extra credit; hidden where the course hides totals; if 100% can't reach it, say so kindly. Ride along: exam false positives ("Midterm break", "No exam", sign-ups; qa28 #4).
+(empty: iteration 33 runs the full panel and the product-manager writes the next sweeping feature)
 
 ## Next
+- [ ] Study first follow-ups: row standing reads "Course 1.4 short of a B" (ui32 #3); "Take-home exam window opens" counts as the exam, name the window instead (builder32); course grading scheme lines if Canvas exposes them (S)
 - [ ] Real submitted times: planner `submissions` likely has no `submitted_at`, so "Submitted 9:42 PM" shows only in fixtures; get it from `/api/v1/courses/:id/students/submissions?student_ids[]=self` for done rows this week, or drop it (S/M, qa31). Verify `plannable.lock_at` exists on planner items (qa31)
 - [ ] Date trust (qa30): midnight calendar events show a day early, `dueDay` skips `calendar_event` (#1); a multi-day exam already running drops from the headline, countdown "today" when end > now (#2); campus .ics TZID other than New_York converted or dropped (#3); bad cached `due` = No due date (#6) (S)
 - [ ] Odd API shapes: `/courses` `[null]` filtered; HTML login page = signed out, not "Unexpected token"; `{errors}` planner body; drop entries without plannable_type/id (S, qa30 #4 #5, qa24)
@@ -30,6 +31,7 @@ Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size
 - [ ] shortCode separates lecture and lab (verify, qa30); item preview (M); "Later 3, through Jan 14" (S); reminder copy (S/M); toolbar badge; j/k/x; custom domains; snooze; store listing; Gradescope (L)
 
 ## Shipped
+- [x] Iter 32: Study first: upcoming exams ordered by how close the course is to your target letter (Canvas current score, Aim for A/B/C); exam false positives rejected
 - [x] Iter 31: finals week: exam rows say until when and where; an exam today takes the button and headline; old/closed overdue folded; graded-but-missing stays open
 - [x] Iter 30: "Your instructors" (Email / Copy / Message in Canvas, syllabus fallback), row "Ask TA / Ask professor"
 - [x] Iter 29: two columns on a computer (campus right, sticky), Localist photo cards

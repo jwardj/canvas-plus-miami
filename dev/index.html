@@ -31,7 +31,7 @@
   // Localist events as parsed, with photos pointing at local synthetic files (dev/photo-*.svg); one is left without.
   // The real host check runs in Campus.fromLocalist, so these skip it (and ?keep's cache re-check drops them).
   const muEvents = (f) => Campus.fromLocalist(f.localist).map((e, i) => ({ ...e, photo: i === 3 ? null : `photo-${i % 3 + 1}.svg` }));
-  const fixture = (t) => Docket.merge(DocketFixture(t), DocketFixture.missing(t), DocketFixture.courses, DocketFixture.colors);
+  const fixture = (t) => Docket.merge(DocketFixture(t), DocketFixture.missing(t), Docket.courseMap(DocketFixture.rawCourses), DocketFixture.colors);
   if (q.get('seen') !== 'off' && !q.has('keep')) {
     const t = new Date(Date.now() + skew), items = fixture(t), s = Docket.snapshot(items, new Date(+t - 3 * Docket.DAY));
     const id = (p) => items.find((i) => i.title.startsWith(p)).id;
@@ -64,7 +64,7 @@
     user: async () => (q.get('seen') === 'off' ? null : 'dev'),
     css: '../src/docket.css',
     now: () => { if (q.get('mount') === 'fail') throw new Error('dev: mount=fail'); return new Date(Date.now() + skew); },
-    load: async (now) => { if (slowFirst) { slowFirst = false; await new Promise(() => {}); } await wait(q.get('loadMs')); if (q.get('fail')) throw Object.assign(new Error(`Canvas answered ${q.get('fail')}`), { status: +q.get('fail') }); return q.get('missing') === 'fail' ? Object.assign(Docket.merge(DocketFixture(now), [], DocketFixture.courses, DocketFixture.colors), { partial: true }) : fixture(now); },
+    load: async (now) => { if (slowFirst) { slowFirst = false; await new Promise(() => {}); } await wait(q.get('loadMs')); if (q.get('fail')) throw Object.assign(new Error(`Canvas answered ${q.get('fail')}`), { status: +q.get('fail') }); return q.get('missing') === 'fail' ? Object.assign(Docket.merge(DocketFixture(now), [], Docket.courseMap(DocketFixture.rawCourses), DocketFixture.colors), { partial: true }) : fixture(now); },
     campus: q.get('campus') === 'off' ? null : async () => {
       await wait(q.get('loadMs'));
       if (q.get('campus') === 'fail') throw new Error('HTTP 503');
