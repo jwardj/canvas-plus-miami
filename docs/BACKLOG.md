@@ -3,38 +3,34 @@
 Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size. `## Now` is Josh's bar (Dec 11): 2 to 4 times better than Canvas (`docs/RESEARCH.md`). One whole item per run (Josh, Dec 12: "sweeping improvements"). A trust bug in shipped work (wrong date, missing item, wrong done state, data leaving origin, another user's data) jumps the queue. Canvas's 2026 dashboard already shows one list, grades and a People widget (ux30 #1): every feature must add context (which assignment) or a decision (what next).
 
 ## Now (in order)
-(empty: iteration 33 runs the full panel and the product-manager writes the next sweeping feature)
+- [ ] **Plan my week** (L, ux33 #5, candidate #1). "Do on" day chip per row; "Plan the rest" walks unplanned items with Today/Tomorrow/day buttons; runway shows planned vs due, warns when a day is over; today leads with "Planned for today". Ids + dates only in `chrome.storage.local` under the Canvas user id, no Canvas write. BetterCampus charges for this (VISION [^22])
 
 ## Next
-- [ ] Study first follow-ups: row standing reads "Course 1.4 short of a B" (ui32 #3); "Take-home exam window opens" counts as the exam, name the window instead (builder32); course grading scheme lines if Canvas exposes them (S)
-- [ ] Real submitted times: planner `submissions` likely has no `submitted_at`, so "Submitted 9:42 PM" shows only in fixtures; get it from `/api/v1/courses/:id/students/submissions?student_ids[]=self` for done rows this week, or drop it (S/M, qa31). Verify `plannable.lock_at` exists on planner items (qa31)
-- [ ] Date trust (qa30): midnight calendar events show a day early, `dueDay` skips `calendar_event` (#1); a multi-day exam already running drops from the headline, countdown "today" when end > now (#2); campus .ics TZID other than New_York converted or dropped (#3); bad cached `due` = No due date (#6) (S)
-- [ ] Odd API shapes: `/courses` `[null]` filtered; HTML login page = signed out, not "Unexpected token"; `{errors}` planner body; drop entries without plannable_type/id (S, qa30 #4 #5, qa24)
-- [ ] Focus and scroll survive re-render: save/restore `.campus` scrollTop, scrollIntoView nearest; "Show all N" focuses first new event; fixed "Save X" name + aria-pressed; one persistent `role=status`, no re-announced alerts (S, a11y30 #1 #2 #5, a11y28 #1 #2 #3, review28 #3)
-- [ ] Campus column tidy: side thumbnail grid 64px 1fr 112px (cap 140px), no club tile (delete `.ph.tile`), campus h3 19px; day tabs one strip, kind chips as text; dark `--band #2b2824`; chip borders `--ink-2`; skip link to campus; photos don't reload each render; saved copy keeps photo (M, ui30 #1-#5, a11y30 #3 #4 #6, review30 #1-#3)
-- [ ] Code tidy: drop `*.campusgroups.com` (verify .ics); full Miami dates list from load() + notDates against all; one cache-write helper; fromCache/fromSaved overlap; `progress()` shadows `work`; failed-mount timers (S, review30 #4-#6, review28 #6, review20)
-- [ ] Progress counts agree: one rule for "8 due" and "1 of 8 done"; work done earlier this week; ticked overdue leaves Overdue; calendar events not tasks (no checkbox, out of count) (S, qa20 #2, qa18, ux24 #5)
-- [ ] Header: "Updated …" into `.prog`; drop `.g-overdue` summary; narrow header search on its own row under 640px; Since line plain, Dismiss text button, `.ics` nowrap (S/M, ui30 #6, ui28 #2 #3, ui24)
-- [ ] Row hierarchy: `.course` 400 `--ink`; `.next .title` `--mark` both themes; Save pressed `--ink` 700 (S, ui28 #1 #4 #5 #6)
+- [ ] One-next-thing follow-ups (S, iter33 verify): runway sits after the list below 960px (add a "Next 14 days" link, ui); timed exam with no end leads the headline but its row drops once started; group events ("ECE 287 Team 4") read as a course (qa); Study first screenshot with the fold open
+- [ ] Josh to decide: CLAUDE.md data rule doesn't list the student-initiated "Ask TA" mailto (title, course, link leave origin); add a clause or drop the context (review33 #2). PM does not edit CLAUDE.md
+- [ ] Study first follow-ups: "Course 1.4 short of a B" on rows (ui32 #3); "Midterm (Sections A, B)" cut at the comma (qa33 #5); announce reorder on "Aim for" (a11y33 #3); "Course grade:" sr prefix (a11y33 #5); one link style, `.sx` 400 / links 600 no underline (ui33 #6); undated "Final Exam" quiz never shows (qa33, decide) (S)
+- [ ] Real submitted times: planner `submissions` likely has no `submitted_at`; get it from `students/submissions?student_ids[]=self` for done rows this week, or drop it; verify `plannable.lock_at` (S/M, qa31)
+- [ ] Date trust (qa30): midnight calendar events a day early (`dueDay` skips `calendar_event`); running multi-day exam drops from headline; .ics TZID other than New_York; bad cached `due` = No due date (S)
+- [ ] Odd API shapes: HTML login page = signed out, not "Unexpected token"; `{errors}` planner body; drop entries without plannable_type/id (S, qa30 #4 #5, qa24)
+- [ ] Focus and scroll: restore `.campus` scrollTop; scrollIntoView only when focus moved (review33 #5); "Show all N" focuses first new event; one persistent `role=status`; sr h3 "Your work" before the groups (a11y33 #1); "Skip Docket" link (S, a11y20 #3, a11y30, a11y28, review28 #3)
+- [ ] Campus column tidy: photo as thumbnail at wide widths, grid 64px 1fr 96px (ui33 #3, ui30 #1); no club tile repeating the org (ui33 #4); day buttons as underlined tabs, kind chips stay (ui33 #5); dark `--band #2b2824`; skip link to campus; photos don't reload each render (M, ui30, a11y30, review30)
+- [ ] Contrast + dark: control borders `--ink-2` at the shared rule, 1.66:1 now (a11y33 #2); dark search edge `#fff` (a11y33 #4); `color-scheme` on :host; runway bars 3:1; forced-colors block; reduced motion (S, ui24, a11y28, a11y30)
+- [ ] Code tidy: one `date`/`fixDate`; use `isEv`; countdown/examWhere once per row (review33 #4); `loadInstructors` reuses the course list, syllabus only when no address (review33 #3); drop `*.campusgroups.com`; one cache-write helper (S/M, review30, review28)
+- [ ] Runway says where exams are: exam marker and count on each bar, `.stack` 40px, empty days aria-hidden (S/M, ux33 #4, ui20 #4, qa22)
+- [ ] Progress counts agree: one rule for "8 due" and "1 of 8 done"; earlier-this-week work; ticked overdue leaves Overdue; calendar events not tasks (S, qa20 #2, qa18, ux24 #5)
+- [ ] Header + rows: narrow header controls full width under 640px (ui33 #8); "Updated" into `.prog`; exam rows drop the duplicate time and "Event" tag (ui33 #7); highlighter as inset box-shadow (ui33 #9); `.course` 400 `--ink` (S, ui30 #6, ui28)
 - [ ] Announcements in the Since line, linked, max 7 days, out of counts (S/M, ux28 #1)
-- [ ] Dark + forced colors: `color-scheme` on :host; today ring `#fde778`; runway bars 3:1; forced-colors block; `.go` focus ring; reduced motion `*, ::before, ::after` (S, ui24 #1, a11y28 #4-#6, a11y30 #6)
-- [ ] Done state matches Canvas: graded done only if `!missing` (check graded-0); "Redo"/"Late"; `unlock_at` "Opens Wed" (S/M, ux28 #3, qa30 unfiled)
-- [ ] Per-course progress and status filter: "ECE 304 (3 left)", "2 missing" filters (S, ux28 #2, ux24 #2)
-- [ ] Shorter panel: "Coming up" capped at 4 + "Show all N"; remembered collapse; "Skip Docket" link (M, ux24 #4, a11y20 #3)
-- [ ] Campus details: multi-day .ics spans days; "(opens in new tab)"; "Today, 3 events"; club events without ORGANIZER (S, qa26, qa29, a11y24, a11y30 #5)
-- [ ] Long text + narrow: headline exam phrase cut at ~40 chars; titles 2-line clamp (S, qa24 #5, ux24 #3)
+- [ ] Done state: graded-0 check; "Redo"; `unlock_at` "Opens Wed"; per-course "(3 left)" and "2 missing" filters (S/M, ux28 #2 #3, ux24 #2)
+- [ ] Campus details: multi-day .ics spans days; "(opens in new tab)"; club events without ORGANIZER; long titles 2-line clamp (S, qa26, qa29, a11y24, qa24 #5)
 - [ ] Test the one write: stubbed PUT/POST; empty csrf() = "Reload Canvas and try again" (S, review28 #5)
-- [ ] Runway quieter: `.stack` 40px; weekend wells outlined; empty days aria-hidden (S, ui20 #4, qa22)
 - [ ] Own to-dos: "+ To-do" saved locally, "Repeat weekly" (M, ux28 #4)
 
 ## Later
-- [ ] shortCode separates lecture and lab (verify, qa30); item preview (M); "Later 3, through Jan 14" (S); reminder copy (S/M); toolbar badge; j/k/x; custom domains; snooze; store listing; Gradescope (L)
+- [ ] shortCode lecture vs lab (qa30); item preview (M); "Later 3, through Jan 14" (S); reminder copy; toolbar badge; j/k/x; custom domains; snooze; store listing; Gradescope (L)
 
 ## Shipped
-- [x] Iter 32: Study first: upcoming exams ordered by how close the course is to your target letter (Canvas current score, Aim for A/B/C); exam false positives rejected
-- [x] Iter 31: finals week: exam rows say until when and where; an exam today takes the button and headline; old/closed overdue folded; graded-but-missing stays open
-- [x] Iter 30: "Your instructors" (Email / Copy / Message in Canvas, syllabus fallback), row "Ask TA / Ask professor"
-- [x] Iter 29: two columns on a computer (campus right, sticky), Localist photo cards
-- [x] Iter 28: trust sweep 3: all-day events on their day in any US zone; running exam stays; notes never open raw JSON
-- [x] Iter 21-27: .ics add to calendar; exam tag + countdown; heaviest line; campus Eastern times; saved events; Miami dates
-- [x] Iter 1-20: cache per user; missing_submissions; Since line; feedback tags; `/` search; campus; next-up; mark done; reminders; progress
+- [x] Iter 33: One next thing: one pick for headline, button and highlighter with its reason; "Then" next 3; Since and Study first fold; list ~350px higher; Study first by risk; exam detection and personal-exam trust fixes
+- [x] Iter 32: Study first: upcoming exams vs your target letter (Canvas current score, Aim for A/B/C); exam false positives rejected
+- [x] Iter 31: finals week: exam end time and room; exam today takes the button; old/closed overdue folded
+- [x] Iter 28-30: "Your instructors" + row "Ask"; two columns with Localist photos; trust sweep 3
+- [x] Iter 1-27: cache per user; missing work; Since line; feedback tags; search; campus; next-up; mark done; reminders; progress; .ics; exam tag; saved events; Miami dates

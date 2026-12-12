@@ -411,3 +411,21 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - Live browser check needed a local server. The preview tool wanted a launch config outside the project, so I ran `python -m http.server` on 127.0.0.1 in the background instead and stopped it afterwards.
   - Manifest 0.2.24 → 0.2.25. `## Now` is empty, so iteration 33 runs the full panel.
 - Next candidates: Real submitted times; date trust (qa30).
+
+## Iteration 33: one next thing (2026-12-12 12:40)
+- Why: `## Now` was empty, so the full panel ran. ux-researcher and ui-designer each found on their own that the page gave two answers to "what next" (the button pointed at a 24 h exam window, the highlighter at a memo due in 4 h) and that the work started ~700px down (ux33 #1 #2, ui33 #1 #2). qa-expert found two trust bugs in Study first: an "office hours before Exam 2" event hid the real exam, and personal finals collapsed into one row labelled with the student's name (qa33 #1 #2). code-reviewer found an unescaped cached `unread` value (review33 #1). product-manager wrote "One next thing" into `## Now` with those as must-ship checks, and queued "Plan my week" (ux33 #5, BetterCampus deep-dive) for iteration 34.
+- Shipped:
+  - One pick, everywhere: the headline says "Next: Proposal memo, final draft, due in 4 h", and the red button and yellow highlighter name the same item. Hard deadline first; an exam starting within 2 h or running takes it. An open exam window sits under the button ("Exam open until Sun 9 AM"), then a "Then" line with the next 3.
+  - The list starts ~350px higher: the button sits under the progress line, Since and Study first fold to one line each (remembered), and the 14-day runway moved to the top of the right column. Study first now lists courses under your target letter before courses above it.
+  - Exam detection you can trust: office hours, help sessions, Q&A, schedules and "window opens" aren't exams, quizzes that only mention an exam aren't exams, "Final Quiz" is, a real exam isn't replaced by a later quiz, personal finals get a row each labelled "Personal", and "0.1 short of an A" never shows next to "Now 90.0%".
+- Checks: tests 88/88, also with TZ=America/Los_Angeles; slop score 2→2 (ui-designer: checks 1-3 pass; 3 polish fixes applied); qa-expert: checks 1, 3-7 pass, then 6 edge bugs (A-F) found and fixed in the one fix round. a11y: hidden "Your work" heading before the groups, "Aim for" changes announced, `unread` escaped.
+- Screens: docs/screens/iter-33-light.png
+- Decided without Josh:
+  - Panel roles ran as general-purpose agents that read their own `.claude/agents/*.md` file first (the role types weren't available in this session); the PM got the five reports in one scratch file, verbatim except for light trimming of the a11y and code-review prose.
+  - PM picked "One next thing" over the researcher's "Plan my week": it fixes what two roles found on their own, it touches the same code as the trust fixes, and Plan my week plus five fixes was too much for one run. Plan my week is next in `## Now`.
+  - The runway moved to the right column so the list clears the 350px bar; below 960px it now sits after the list (ui-designer accepted it; follow-up in Next).
+  - With a pick, the headline drops the "Midterm 2 in 4 days" phrase; it lives in the Study first summary.
+  - review33 #2 (the "Ask TA" mailto carries title/course/link outside Canvas, which CLAUDE.md doesn't list as an exception) is left for Josh; CLAUDE.md untouched.
+  - The builder flipped test/core.test.js to LF; I restored CRLF so the diff shows only real changes.
+  - Manifest 0.2.25 → 0.2.26.
+- Next candidates: Plan my week; one-next-thing follow-ups.

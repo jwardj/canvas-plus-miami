@@ -121,17 +121,22 @@
 
     // "Since Tue: 2 new (A, B), 1 moved (Lab 11 report is now Tue, Dec 15 11:59 PM), 1 graded (C with feedback), 1 new feedback (D)". Every title links to its item.
     // Uses every item, not the course filter, so Dismiss never clears changes the student couldn't see.
+    // Study first and Since fold to one line; open or closed is remembered per fold (docket:open-study, docket:open-since).
+    const opened = (k) => (localStorage.getItem(`docket:open-${k}`) === '1' ? 'open' : '');
+    const short = (it) => { const x = esc(it.title.split(':')[0] || it.title); return it.url ? `<a href="${esc(it.url)}">${x}</a>` : x; }; // "Lab 11 report: ..." -> "Lab 11 report"
+    // "today", "tomorrow", a weekday this week, else the date.
+    const dayWord = (e, t) => { const ev = e.type === 'calendar_event', c = D.countdown(e.due, t, e.end, ev); return c === 'today' || c === 'tomorrow' ? c : D.dayDiff(e.due, t, ev) < 7 ? wday(e.due, ev) : date(e.due, ev); };
     function sinceHtml(t) {
       if (!state.seen) return '';
       const ch = D.since(state.items, state.seen);
       if (!ch.new.length && !ch.moved.length && !ch.graded.length && !ch.feedback.length) return '';
-      const a = (it) => { const x = esc(it.title.split(':')[0] || it.title); return it.url ? `<a href="${esc(it.url)}">${x}</a>` : x; }; // "Lab 11 report: ..." -> "Lab 11 report"
-      const part = (l, word) => `${l.length} ${word} (${l.map((it) => a(it) + (word === 'moved' ? esc(` is now ${date(it.due)} ${time(it.due)}`) : (word === 'graded' || word === 'new') && it.newFeedback ? ' with feedback' : '')).join(', ')})`;
-      const parts = [[ch.new, 'new'], [ch.moved, 'moved'], [ch.graded, 'graded'], [ch.feedback, 'new feedback']].filter(([l]) => l.length).map(([l, w]) => part(l, w)).join(', ');
+      const part = (l, word) => `${l.length} ${word} (${l.map((it) => short(it) + (word === 'moved' ? esc(` is now ${date(it.due)} ${time(it.due)}`) : (word === 'graded' || word === 'new') && it.newFeedback ? ' with feedback' : '')).join(', ')})`;
+      const kinds = [[ch.new, 'new'], [ch.moved, 'moved'], [ch.graded, 'graded'], [ch.feedback, 'new feedback']].filter(([l]) => l.length);
       const at = new Date(state.seen.at);
       const label = +D.startOfDay(at) === +D.startOfDay(t) ? clock(at)
         : at.toLocaleDateString(undefined, t - at < 6 * D.DAY ? { weekday: 'short' } : { month: 'short', day: 'numeric' });
-      return `<div class="since"><p>Since ${esc(label)}: ${parts}</p><button type="button" data-act="dismiss" aria-label="${esc(`Dismiss changes since ${label}`)}">Dismiss</button></div>`;
+      return `<div class="since"><details data-fold="since" ${opened('since')}><summary>${esc(`Since ${label}: ${kinds.map(([l, w]) => `${l.length} ${w}`).join(', ')}`)}</summary>
+        <p>${kinds.map(([l, w]) => part(l, w)).join(', ')}</p></details><button type="button" data-act="dismiss" aria-label="${esc(`Dismiss changes since ${label}`)}">Dismiss</button></div>`;
     }
 
     function row(it, group, next, t) {
@@ -146,7 +151,7 @@
         it.done && it.submittedAt ? `<span>Submitted ${esc(D.stamp(it.submittedAt, t))}</span>` : it.done && it.submitted && !it.graded ? '<b class="tag">Submitted</b>' : '',
         it.late ? '<b class="tag">Late</b>' : '',
         it.newFeedback ? '<b class="tag">New feedback</b>' : '',
-        it.unread ? `<b class="tag">${it.unread} new repl${it.unread === 1 ? 'y' : 'ies'}</b>` : '',
+        it.unread ? `<b class="tag">${esc(it.unread)} new repl${it.unread === 1 ? 'y' : 'ies'}</b>` : '',
       ].filter(Boolean).join(' ');
       // Ask: mailto links to the course's TAs or professor, shown on hover/focus; default role first.
       const asks = D.ask(it, byCourse.get(String(it.courseId))).map(([r, to]) => { const who = r === 'ta' ? (to.length > 1 ? 'TAs' : 'TA') : 'professor';
@@ -164,18 +169,17 @@
       </li>`;
     }
 
-    // Study first: one line per course with an open exam in the next 14 days, closest to the "Aim for" line first.
-    function studyHtml(items, t) {
+    // Study first: one line per course with an open exam in the next 14 days, under the "Aim for" line first. Folds to one line.
+    function studyHtml(items, t, soon) {
       const ex = D.studyFirst(items, t, state.target);
       if (!ex.length) return '';
-      const day = (e) => { const ev = e.type === 'calendar_event', c = D.countdown(e.due, t, e.end, ev); return c === 'today' || c === 'tomorrow' ? c : D.dayDiff(e.due, t, ev) < 7 ? wday(e.due, ev) : date(e.due, ev); }; // a week+ out needs the date
       const name = (e) => (e.url ? `<a href="${esc(e.url)}">${esc(D.examName(e))}</a>` : esc(D.examName(e)));
-      return `<section class="study" aria-labelledby="dk-study">
-        <div class="study-head"><h3 id="dk-study">Study first</h3>
-          <label class="aim">Aim for <select data-act="target">${['A', 'B', 'C'].map((l) => `<option value="${l}" ${l === state.target ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
-        <ol>${ex.map((e) => `<li><span class="sx">${name(e)} <span class="sc">${esc(`${e.course}, ${day(e)}`)}</span></span> <span class="ss">${esc(D.standing(e.score, e.grade, state.target))}</span></li>`).join('')}</ol>
+      return `<section class="study" aria-labelledby="dk-study"><details data-fold="study" ${opened('study')}>
+        <summary><h3 id="dk-study">Study first</h3><span class="n">${esc(`${ex.length} exam${ex.length === 1 ? '' : 's'} in the next 14 days${soon ? `, soonest ${soon}` : ''}`)}</span></summary>
+        <label class="aim">Aim for <select data-act="target">${['A', 'B', 'C'].map((l) => `<option value="${l}" ${l === state.target ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <ol>${ex.map((e) => `<li><span class="sx">${name(e)} <span class="sc">${esc(`${e.course}, ${dayWord(e, t)}`)}</span></span> <span class="ss">${esc(D.standing(e.score, e.grade, state.target))}</span></li>`).join('')}</ol>
         <p class="src">Current scores from Canvas, against plain 90/80/70 lines. Your course may draw them differently.</p>
-      </section>`;
+      </details></section>`;
     }
 
     function runway(items, t) {
@@ -271,23 +275,29 @@
       if (state.course && (state.at || !state.course.trim()) && D.courseFilter(state.course, courses) !== state.course) { state.course = ''; localStorage.removeItem('docket:course'); }
       const items = state.course ? state.items.filter((i) => i.course === state.course) : state.items;
       const s = D.summary(items, t);
-      const next = D.nextUp(items, t), go = D.examNow(items, t) || next; // an exam today takes the big button
+      // One next thing: the headline, the red button and the highlighter all name q[0]. A running take-home window shows under it.
+      const q = D.queue(items, t), pick = q[0] || null, open = D.examsOpen(items, t).find((i) => i !== pick);
+      const then = q.slice(1).filter((i) => i !== open).slice(0, 3);
       const gs = D.groups(D.search(items, state.q), t, { showDone: state.showDone, keep: state.keep }); // search narrows the list only, not the headline or runway
       const where = state.course ? ` in ${esc(state.course)}` : '', all = D.summary(state.items, t).week;
-      let exam;
+      const exam = D.nextExam(items.filter((i) => i !== pick && i !== open), t); // headline without a pick, else Study first's line
       const sentence = [
         s.overdue ? `<span class="bad">${s.overdue} overdue.</span>` : '',
-        state.loading && !state.at ? 'Loading your Canvas work…' : D.headline(s, where), // no list yet: not an empty week
-        (exam = D.nextExam(items, t)) ? `<span class="exam">${esc(`${exam}.`)}</span>` : '',
+        state.loading && !state.at ? 'Loading your Canvas work…' : pick ? esc(`Next: ${pick.title}, ${D.why(pick, t)}.`) : D.headline(s, where), // no list yet: not an empty week
+        exam && !pick ? `<span class="exam">${esc(`${exam}.`)}</span>` : '',
       ].filter(Boolean).join(' ') + (state.course ? ` <span class="all">${all !== s.week ? `(${all} in all courses) ` : ''}<button type="button" data-act="all">Show all</button></span>` : '');
       byCourse = new Map(state.people.map((c) => [String(c.id), c]));
       const p = D.progress(items, t);
-      const prog = p.total ? `<p class="prog">${p.done} of ${p.total} done this week${p.missing ? `. <span class="bad">${p.missing} missing overall</span>` : ''}</p>` : '';
+      // The week's count moves here when the headline names the pick.
+      const prog = [pick ? D.headline(s, where) : '', p.total ? `${p.done} of ${p.total} done this week.` : '', p.missing ? `<span class="bad">${p.missing} missing overall.</span>` : ''].filter(Boolean).join(' ');
+      const after = [open ? `<p class="also"><b class="tag">Exam</b> open until ${esc(D.dayAt(open.end, t, true))}: ${short(open)}</p>` : '',
+        then.length ? `<p class="also">Then ${then.map((i) => `${short(i)} ${esc(dayWord(i, t))}`).join(', ')}</p>` : ''].join('');
       const status = state.loading ? 'Updating…' : state.at ? `Updated ${ago(t - state.at)}` : '';
 
       const key = shadow.activeElement && keyOf(shadow.activeElement); // only move focus that was already in the panel
       const tops = ['.side', '.campus'].map((q) => shadow.querySelector(q)?.scrollTop || 0); // the right column keeps its scroll
-      const side = peopleHtml() + campusHtml(t);
+      // The 14-day runway heads the right column, so the list starts right under the one next thing.
+      const side = (state.at && !(state.error && !state.items.length) ? `<div class="ahead">${runway(items, t)}</div>` : '') + peopleHtml() + campusHtml(t);
       app.innerHTML = `<section class="docket" aria-label="Docket: everything due">
         <header>
           <div><h2 class="mark">Docket</h2><div class="who">Unofficial student tool. Your Canvas data stays in this browser.</div></div>
@@ -305,15 +315,16 @@
         </header>
         <div class="cols"><div class="work">
         ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ''}
-        ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>${prog}
+        ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>${prog ? `<p class="prog">${prog}</p>` : ''}
+        ${pick?.url ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(pick.url)}">Open ${esc(pick.title)}</a></span>` : ''}
+        ${after}
         ${state.mpartial ? '<p class="note">Some overdue work couldn\'t load. Refresh to try again.</p>' : ''}
         ${sinceHtml(t)}
-        ${state.at ? studyHtml(items, t) : ''}
-        ${go?.url ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(go.url)}">Open ${esc(go.title)}</a></span>` : ''}
-        ${state.at ? runway(items, t) : ''}`}
+        ${state.at ? studyHtml(items, t, pick && exam) : ''}`}
+        ${gs.length ? '<h3 class="sr">Your work</h3>' : ''}
         ${gs.length ? gs.map((g) => `<details class="group g-${g.key}" data-key="${g.key}" ${state.q.trim() || (state.open[g.key] ?? !['later', 'undated', 'done'].includes(g.key)) ? 'open' : ''}>
           <summary><span>${esc(g.label)}</span>${g.items.length ? `<span class="n">${g.items.length}</span>` : ''}</summary>
-          <ul>${g.items.map((it) => row(it, g.key, next && it.id === next.id, t)).join('')}${g.old ? `<li><details class="old" data-key="old" ${state.q.trim() || state.open.old ? 'open' : ''}>
+          <ul>${g.items.map((it) => row(it, g.key, pick && it.id === pick.id, t)).join('')}${g.old ? `<li><details class="old" data-key="old" ${state.q.trim() || state.open.old ? 'open' : ''}>
             <summary>${g.old.length} old or closed</summary><ul>${g.old.map((it) => row(it, g.key, false, t)).join('')}</ul></details></li>` : ''}</ul>
         </details>`).join('') : state.q.trim() ? `<p class="empty">Nothing matches "${esc(state.q.trim())}".</p>` : state.loading || state.error || state.mpartial ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
         ${remindHtml(t)}
@@ -350,7 +361,7 @@
     shadow.addEventListener('change', async (e) => {
       const el = e.target;
       if (el.dataset.act === 'course') { state.course = el.value; localStorage.setItem('docket:course', el.value); return render(); }
-      if (el.dataset.act === 'target') { state.target = D.target(el.value); localStorage.setItem('docket:target', state.target); return render(); }
+      if (el.dataset.act === 'target') { state.target = D.target(el.value); localStorage.setItem('docket:target', state.target); render(); return say(`Study first reordered for ${state.target === 'A' ? 'an' : 'a'} ${state.target}`); }
       if (el.dataset.act === 'done') { state.showDone = el.checked; localStorage.setItem('docket:done', el.checked ? '1' : ''); return render(); }
       if (el.dataset.act === 'remind') {
         const on = el.checked; // read once: a second click during the await must not change this one's outcome
@@ -387,7 +398,8 @@
       e.preventDefault(); shadow.querySelector('[data-act="q"]').focus();
     });
     // While searching every group is forced open; don't let that overwrite the student's own open/closed choice.
-    shadow.addEventListener('toggle', (e) => { if (e.target.dataset?.key && !state.q.trim()) state.open[e.target.dataset.key] = e.target.open; if (e.target.dataset?.pc) state.popen[e.target.dataset.pc] = e.target.open; }, true);
+    shadow.addEventListener('toggle', (e) => { if (e.target.dataset?.key && !state.q.trim()) state.open[e.target.dataset.key] = e.target.open; if (e.target.dataset?.pc) state.popen[e.target.dataset.pc] = e.target.open;
+      if (e.target.dataset?.fold) localStorage.setItem(`docket:open-${e.target.dataset.fold}`, e.target.open ? '1' : ''); }, true);
     // Runway day -> its first item: clear a search that hides it, open its group, focus its title (or checkbox).
     function jump(id) {
       if (!box(id) && state.q) { state.q = ''; render(); }

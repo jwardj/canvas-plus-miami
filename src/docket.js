@@ -54,7 +54,8 @@
       type: p.plannable_type,
       plannableId: p.plannable_id,
       title: pl.title || pl.name || 'Untitled',
-      course: courses[p.course_id]?.code || shortCode(p.context_name) || (p.course_id == null ? 'Personal' : 'Unknown course'),
+      // A personal calendar event's context_name is the student's own name: it says Personal instead (groups keep their name).
+      course: p.course_id == null && p.context_type !== 'Group' ? 'Personal' : courses[p.course_id]?.code || shortCode(p.context_name) || 'Unknown course',
       courseId: p.course_id ?? null,
       color: /^#[0-9a-f]{3,8}$/i.test(color) ? color : null,
       due,
@@ -144,9 +145,16 @@
   // "ECE 287 Final, Benton 102" count but "test cases", "testbench" and "Final project report" don't.
   // Practice, review sessions, solutions, grade posts and paperwork around it aren't the exam: "Exam review session",
   // "Midterm grades posted", "Midterm Course Feedback", "Exam Wrapper", "Exam 2 Corrections", "Exam Accommodation Request".
-  const isExam = (it) => (it.type === 'quiz' || it.type === 'calendar_event')
-    && (/\b(exams?|mid-?terms?)\b/i.test(it.title) || /\b(final|(?<!-)test)\b(?!\s+[a-z])/i.test(it.title)) // "Self-test", "Pre-test" aren't
-    && !/\b(practice|review|prep|solutions?|grades?|makeup|sign[-\s]?ups?|study|mock|feedback|surveys?|wrappers?|corrections?|accommodation\s+requests?|reflections?|(?:pre|self|post)-test|break|room\s+assignments?|seating(?:\s+charts?)?|no[-\s]+(?:exams?|class(?:es)?|finals?|mid-?terms?|tests?))\b/i.test(it.title); // "Midterm break", "No exam", "No class: exam week"
+  // Office hours, help and Q&A sessions, schedules and "window opens" notices aren't the exam either.
+  // The exam word must sit in the title's head, before any "(", " - ", "before", "after", "covers" or "covering":
+  // "Quiz 4 (covers midterm material)" and "Academic Integrity Quiz (required before Exam 1)" aren't exams; "Final Quiz" is.
+  // Breaks, "no ...", sessions, help, Q&A, schedules and "opens" only count in the head too, so "Exam 1 (no break, 75 min)",
+  // "Midterm Exam (Session A)" and "Final Exam (help sheet allowed)" are still the exam.
+  const isExam = (it) => { const t = String(it.title ?? ''), head = t.split('(')[0].split(/\s-\s|\b(?:before|after|covers?|covering)\b/i)[0];
+    return (it.type === 'quiz' || it.type === 'calendar_event')
+      && (/\b(exams?|mid-?terms?)\b/i.test(head) || /\b(final|(?<!-)test)\b(?!\s+(?!quiz\b)[a-z])/i.test(head)) // "Self-test", "Pre-test" aren't
+      && !/\b(practice|review|prep|solutions?|grades?|makeup|sign[-\s]?ups?|study|mock|feedback|surveys?|wrappers?|corrections?|accommodation\s+requests?|reflections?|(?:pre|self|post)-test|room\s+assignments?|seating(?:\s+charts?)?)\b/i.test(t)
+      && !/\b(break|office\s+hours?|help|q\s*&\s*a|sessions?|schedules?|opens|no[-\s]+(?:exams?|class(?:es)?|finals?|mid-?terms?|tests?))\b/i.test(head); }; // "Midterm break", "No exam", "No class: exam week"
   // Countdown in words for the exam tag: "today", "tomorrow", "in 3 days"; '' once it's past.
   // end: a timed event still running reads "today" until it ends, even one that started days ago. ev: see dueDay.
   const countdown = (due, now = new Date(), end = null, ev = false) => {
@@ -169,23 +177,30 @@
   const TARGETS = ['A', 'B', 'C'];
   const target = (v) => (TARGETS.includes(v) ? v : 'B');
   const pct = (n) => (Math.round(n * 10) / 10).toFixed(1);
+  // Below the line, never round toward it: 89.96 for an A is "Now 89.9%, 0.1 short", not "Now 90.0%" or "0.0 short".
+  const pctUp = (n) => (Math.ceil(n * 10 - 1e-6) / 10).toFixed(1);
+  const pctDown = (n) => (Math.floor(n * 10 + 1e-6) / 10).toFixed(1);
   // score null (no score, or the course hides totals) -> "Can't tell from Canvas". short: the row version, no "Now ...".
   function standing(score, grade, aim, short = false) {
     aim = target(aim);
     if (score == null) return "Can't tell from Canvas";
-    const gap = score - LINES[aim], now = `Now ${pct(score)}%${grade ? ` (${grade})` : ''}`;
+    const gap = score - LINES[aim], now = `Now ${gap < 0 ? pctDown(score) : pct(score)}%${grade ? ` (${grade})` : ''}`;
     const lower = Object.keys(LINES)[Object.keys(LINES).indexOf(aim) + 1], an = aim === 'A' ? 'an' : 'a';
     const rest = gap < -20 ? (short ? `${an} ${aim} is a long way off` : `${aim === 'A' ? 'An' : 'A'} ${aim} is a long way off from here; the ${lower} line is ${pct(LINES[lower] - score)} away`)
-      : Math.abs(gap) < 0.05 ? `right on the ${aim} line` : `${pct(Math.abs(gap))} ${gap > 0 ? 'above' : 'short of'} ${an} ${aim}`;
+      : gap >= 0 && gap < 0.05 ? `right on the ${aim} line` : gap > 0 ? `${pct(gap)} above ${an} ${aim}` : `${pctUp(-gap)} short of ${an} ${aim}`;
     return short ? rest : gap < -20 ? `${now}. ${rest}` : `${now}, ${rest}`;
   }
-  // Open exams in the next 14 days, the soonest per course, closest to the target line first; no score goes last.
+  // Open exams in the next 14 days, one per course: the soonest, except a quiz replaces a calendar event for the same exam
+  // (same day or same name). Courses under the target
+  // line come first, then those above it, each closest to the line first; no score goes last. Personal events have no course: one row each.
   function studyFirst(items, now = new Date(), aim = 'B') {
     const line = LINES[target(aim)], per = new Map();
-    for (const e of items.filter((i) => !i.done && isExam(i) && !past(i, now) && countdown(i.due, now, i.end, isEv(i)) && dayDiff(i.due, now, isEv(i)) < 14).sort(byDue))
-      if (!per.has(e.courseId ?? e.course)) per.set(e.courseId ?? e.course, e);
-    const gap = (e) => (e.score == null ? Infinity : Math.abs(e.score - line));
-    return [...per.values()].sort((a, b) => gap(a) - gap(b) || byDue(a, b));
+    for (const e of items.filter((i) => !i.done && isExam(i) && !past(i, now) && countdown(i.due, now, i.end, isEv(i)) && dayDiff(i.due, now, isEv(i)) < 14).sort(byDue)) {
+      const k = e.courseId ?? e.id, cur = per.get(k);
+      if (!cur || (isEv(cur) && !isEv(e) && (dayDiff(e.due, cur.due) === 0 || examName(e).toLowerCase() === examName(cur).toLowerCase()))) per.set(k, e);
+    }
+    const risk = (e) => (e.score == null ? Infinity : (e.score < line ? 0 : 1e3) + Math.abs(e.score - line));
+    return [...per.values()].sort((a, b) => risk(a) - risk(b) || byDue(a, b));
   }
 
   // Heaviest day for the runway line, from days(): among days with 2+ open items, the most points (then most items).
@@ -218,6 +233,22 @@
   // An exam on today that hasn't ended, with a link: the main button opens it instead of next up. Soonest to end first.
   const examNow = (items, now = new Date()) => items.filter((i) => !i.done && i.url && !old(i, now) && isExam(i) && countdown(i.due, now, i.end, isEv(i)) === 'today')
     .sort((a, b) => (a.end || a.due) - (b.end || b.due))[0] || null;
+  // One next thing, by hard deadline: open work by its due time; a timed exam event by its start once that's within 2 h, or by
+  // its end while it runs (no end_at: start + 3 h). Link or not: with no link there's just no button. All-day events never lead.
+  // Further-off exams are for Study first and the headline. [0] drives the headline, button and highlighter.
+  const deadline = (i, now) => { if (!isEv(i)) return i.due; if (i.allDay) return null; const end = i.end || new Date(+i.due + 3 * 36e5);
+    return i.due > now ? (i.due - now <= 2 * 36e5 ? i.due : null) : end > now ? end : null; };
+  const queue = (items, now = new Date()) => items.filter((i) => i.due && !old(i, now) && (work(i) ? i.due >= now : !i.done && isEv(i) && isExam(i) && deadline(i, now)))
+    .sort((a, b) => deadline(a, now) - deadline(b, now) || byDue(a, b));
+  // Exam windows running now (a take-home), soonest to close first: "Exam open until Sun 9 AM".
+  const examsOpen = (items, now = new Date()) => items.filter((i) => isEv(i) && !i.done && isExam(i) && i.due <= now && i.end > now).sort((a, b) => a.end - b.end);
+  // "5 PM" today, "Sun 9 AM" within 6 days, else "Dec 22 9 AM". Work due at 00:00 reads "midnight" on the day it ends (dueDay).
+  const clk = (d) => d.toLocaleTimeString(undefined, { hour: 'numeric', ...(d.getMinutes() ? { minute: '2-digit' } : {}) });
+  const dayAt = (d, now = new Date(), ev = false) => { const x = dueDay(d, ev), n = dayDiff(d, now, ev), c = x === d ? clk(d) : 'midnight';
+    return n === 0 ? c : `${x.toLocaleDateString(undefined, n > 0 && n < 7 ? { weekday: 'short' } : { month: 'short', day: 'numeric' })} ${c}`; };
+  // Why the pick leads: "due in 4 h", "due Sun 9 AM", "starts in 1 h", "ends in 40 min".
+  const why = (it, now = new Date()) => { const [verb, d] = !isEv(it) ? ['due', it.due] : it.due > now ? ['starts', it.due] : ['ends', it.end || new Date(+it.due + 3 * 36e5)];
+    const r = relative(d, now); return r === 'due now' ? `${verb} now` : `${verb} ${r || dayAt(d, now, isEv(it))}`; };
   // "9:42 PM" today, "Wed 9:42 PM" within the last 6 days, else "Dec 3, 9:42 PM".
   const clockText = (d) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   const stamp = (d, now = new Date()) => { const n = dayDiff(d, now, true);
@@ -336,7 +367,7 @@
   // sessionStorage is writable by any script on the page: re-check what goes into href, style and API paths.
   const fixDate = (v) => (v && !isNaN(new Date(v)) ? new Date(v) : null);
   const fixItem = (i) => ({ ...i, due: i.due ? new Date(i.due) : null, end: fixDate(i.end), lockAt: fixDate(i.lockAt), submittedAt: fixDate(i.submittedAt), location: i.location == null ? null : String(i.location), points: num(i.points), score: scoreOf(i.score), grade: gradeOf(i.grade),
-    title: String(i.title ?? ''), type: String(i.type ?? ''), overrideId: num(i.overrideId), plannableId: num(i.plannableId), // ids go into API paths
+    title: String(i.title ?? ''), type: String(i.type ?? ''), course: String(i.course ?? ''), unread: Number.isInteger(i.unread) && i.unread > 0 ? i.unread : 0, overrideId: num(i.overrideId), plannableId: num(i.plannableId), // ids go into API paths
     url: typeof i.url === 'string' && sameOrigin(i.url) ? i.url : null, color: /^#[0-9a-f]{3,8}$/i.test(i.color) ? i.color : null });
   // fix: revives one cached entry (work items by default; fixCourse for the instructor list).
   function readCache(raw, uid, t = Date.now(), fix = fixItem) {
@@ -421,7 +452,7 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, nextUp, examNow, examName, standing, studyFirst, target, courseMap, old, closed, stamp, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, loadError, remindList, remindSave, reminders, nextReminder, dueText };
+  const api = { DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, nextUp, examNow, queue, examsOpen, dayAt, why, examName, standing, studyFirst, target, courseMap, old, closed, stamp, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, loadError, remindList, remindSave, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

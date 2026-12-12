@@ -43,6 +43,7 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 | Exams and finals flagged | ? | ? | ? | ✗ no exam signal in options [^16] | ? | ~ "Exam" tag, countdown, headline; a midnight exam shows a day early, a multi-day exam drops from the headline once started, no room or end time [^17][^21] |
 | Grade next to the work | ? | ? | ? | ? | ✓ Course Grades widget; What-If on the Grades page, off when totals hidden [^19][^20] | ✗ |
 | Contact instructors with the assignment in hand | ? | ? | ? | ? | ~ People widget sends an Inbox message, filter by course or role; no assignment context [^19] | ✗ |
+| Plan when you'll do each task | ? | ? | ? | ~ BetterCampus Planner: drag or guided "Plan tasks" onto a day, free; time slots, multiple work sessions, Work Times are Pro ($19/mo, $119/yr); separate sidebar app, account needed [^22] | ? | ✗ due dates only |
 
 [^1]: Sidebar To Do shows at most 7 items (https://community.canvaslms.com/t5/Canvas-Question-Forum/To-Do-Items/m-p/587703); PSU and Iowa reported To Do/List View missing assigned work (https://www.it.psu.edu/?p=239160, https://its.uiowa.edu/alert/10226, https://its.uiowa.edu/alert/10876).
 [^2]: Missing-items banner reads the opportunities feed with no date window (canvas-lms `ui/shared/planner/components/MissingAssignments/index.tsx`).
@@ -77,6 +78,8 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 [^20]: What-If grades, unavailable when the instructor hides totals: https://students.canvas.ubc.ca/what-if-grades-in-canvas/ , https://it.umn.edu/services-technologies/how-tos/canvas-students-approximate-my
 
 [^21]: Iteration 30 review. qa-expert: `src/docket.js:9-11` `dueDay` applied to calendar events (05:00Z Tue exam reads "today" on Mon); `countdown` (`docket.js:138`) bails on dayDiff -1 before checking `end`. accessibility-tester: `src/ui.js:235` innerHTML re-render resets `.campus` scroll; "Show all N events" button removed so focus goes to document.
+
+[^22]: Iteration 33 ux-researcher deep-dive on BetterCampus (formerly Better Canvas): about 2M users, 4.4 from 4.7K ratings, v10.1.1 Dec 10, 2026 (https://chromewebstore.google.com/detail/bettercampus-prev-betterc/cndibmoanboadcifjkjbdpjgfedanolh?hl=en); planner scheduling, free tier day-only (https://help.bettercampus.com/features/schedule-tasks-in-planner-rgd0y, https://help.bettercampus.com/features/planner-overview-ipm4c); Pro $19/mo or $119/yr with Work Times, Subtasks, Calendar Sync, free Agenda today only (https://bettercampus.com/). Dec 7-11 reviews on the same listing: Pro too expensive, themes revert, streak resets, sync stops, school blocked it.
 
 ## Non-goals
 

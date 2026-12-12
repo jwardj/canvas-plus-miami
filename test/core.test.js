@@ -758,15 +758,98 @@ test('standing: gap to the target line in Canvas numbers, kind when far, "Can\'t
   assert.equal(D.target('C'), 'C'); assert.equal(D.target(null), 'B');
 });
 
-test('studyFirst: open exams in 14 days, one per course, closest to the target first, no score last', () => {
+test('studyFirst: open exams in 14 days, one per course, under the target first, then closest, no score last', () => {
   const m = D.courseMap(F.rawCourses), its = F(now).map((p) => D.normalize(p, m, F.colors));
   const order = (aim) => D.studyFirst(its, now, aim).map((e) => e.course);
-  assert.deepEqual(order('B'), ['ECE 287', 'ECE 304', 'ECE 345', 'ECE 306']); // gaps 1.4, 11.2, 25; hidden last
-  assert.deepEqual(order('A'), ['ECE 304', 'ECE 287', 'ECE 345', 'ECE 306']);
-  assert.deepEqual(order('C'), ['ECE 287', 'ECE 345', 'ECE 304', 'ECE 306']); // 8.6, 15, 21.2
+  const P = ['Personal', 'Personal']; // the two personal finals: no score, after the hidden course by date
+  assert.deepEqual(order('B'), ['ECE 287', 'ECE 345', 'ECE 304', 'ECE 306', ...P]); // under: 1.4, 25; above: 11.2; hidden last
+  assert.deepEqual(order('A'), ['ECE 287', 'ECE 345', 'ECE 304', 'ECE 306', ...P]); // under: 11.4, 35; above: 1.2
+  assert.deepEqual(order('C'), ['ECE 345', 'ECE 287', 'ECE 304', 'ECE 306', ...P]); // under: 15; above: 8.6, 21.2
   const ex = (title, due, extra = {}) => ({ id: title, title, type: 'quiz', due, course: 'X', courseId: 1, score: 80, ...extra });
   assert.equal(D.studyFirst([ex('Final exam', new Date(2026, 11, 26, 9))], now).length, 0); // 15 days out
   assert.equal(D.studyFirst([ex('Final exam', new Date(2026, 11, 14, 9), { done: true })], now).length, 0);
   assert.equal(D.studyFirst([ex('Final exam', new Date(2026, 11, 10, 9))], now).length, 0); // past
   assert.deepEqual(D.studyFirst([ex('Final exam', new Date(2026, 11, 16, 9)), ex('Midterm 3', new Date(2026, 11, 14, 9))], now).map((e) => e.title), ['Midterm 3']);
+});
+
+test('iteration 33: one pick by hard deadline, its reason, the open exam window and the next 3', () => {
+  const linked = items.map((i) => ({ ...i, url: `/x/${i.id}` })); // node has no location, so normalize drops links
+  const t = (d, h, m = 0) => new Date(2026, 11, d, h, m);
+  // Fri 13:00: the 10-12 final is over; the memo (17:00) beats the take-home, which runs until Sat 9 AM.
+  const q = D.queue(linked, t(11, 13));
+  assert.equal(q[0].title, 'Proposal memo, final draft');
+  assert.equal(D.why(q[0], t(11, 13)), 'due in 4 h');
+  const open = D.examsOpen(linked, t(11, 13))[0];
+  assert.equal(open.title, 'Take-home midterm exam');
+  assert.equal(D.dayAt(open.end, t(11, 13), true), `${open.end.toLocaleDateString(undefined, { weekday: 'short' })} 9 AM`);
+  assert.deepEqual(q.slice(1).filter((i) => i !== open).slice(0, 3).map((i) => i.title), ['Final exam reflection post', 'Quiz 9: MOSFET small-signal model', 'Final demo video and bitstream upload']);
+  // An exam event takes the pick within 2 h of its start or while it runs; not 3 h out.
+  assert.equal(D.queue(linked, t(11, 8))[0].title, 'ECE 287 Final Exam');
+  assert.equal(D.why(D.queue(linked, t(11, 8, 30))[0], t(11, 8, 30)), 'starts in 1 h');
+  assert.equal(D.queue(linked, t(11, 7))[0].title, 'Proposal memo, final draft');
+  assert.equal(D.why(D.queue(linked, t(11, 10, 30))[0], t(11, 10, 30)), 'ends in 1 h');
+  assert.equal(D.queue(items, t(11, 10, 30))[0].title, 'ECE 287 Final Exam'); // no link: still the pick, just no button
+  // Further out, the reason is a day and time.
+  assert.equal(D.why(find('Lab 11 report'), t(11, 13)), `due ${find('Lab 11 report').due.toLocaleDateString(undefined, { weekday: 'short' })} 11:59 PM`);
+  assert.equal(D.dayAt(new Date(2026, 11, 13), t(11, 13)), `${new Date(2026, 11, 12).toLocaleDateString(undefined, { weekday: 'short' })} midnight`);
+});
+
+test('iteration 33: office hours and window notices never hide the real exam; a quiz beats an event', () => {
+  const now2 = new Date(2026, 11, 11, 10, 30); // Fri; Mon is Dec 14, Thu is Dec 17
+  const oh = { id: 'calendar_event:1', type: 'calendar_event', title: 'Extra office hours before Exam 2', due: new Date(2026, 11, 14, 15), end: new Date(2026, 11, 14, 16), courseId: 7, course: 'X 100', url: '/x/1', score: 80 };
+  const q = { id: 'quiz:2', type: 'quiz', title: 'Exam 2', due: new Date(2026, 11, 17, 9), courseId: 7, course: 'X 100', url: '/x/2', score: 80 };
+  assert.deepEqual(D.studyFirst([oh, q], now2).map((e) => e.title), ['Exam 2']);
+  assert.equal(D.nextExam([oh, q], now2), 'Exam 2 in 6 days');
+  assert.equal(D.queue([oh, q], new Date(2026, 11, 14, 14))[0].title, 'Exam 2'); // an hour before office hours: not the pick
+  const ev = { ...oh, title: 'Exam 2', due: new Date(2026, 11, 15, 19), end: new Date(2026, 11, 15, 21) }; // same course, an event sooner
+  assert.deepEqual(D.studyFirst([ev, q], now2).map((e) => e.id), ['quiz:2']);
+  for (const t of ['Exam 2 office hours', 'Midterm help session', 'Final exam Q&A', 'Final exam schedule', 'Take-home exam window opens', 'Academic Integrity Quiz (required before Exam 1)', 'Quiz 4 (covers midterm material)'])
+    assert.equal(D.isExam({ type: 'calendar_event', title: t }), false, t);
+  for (const t of ['Exam 1 (no break, 75 min)', 'Final Quiz', 'CHM 141 Final Exam', 'Exam 2 covers chapters 1-4'])
+    assert.equal(D.isExam({ type: 'quiz', title: t }), true, t);
+});
+
+test('iteration 33: personal exams stay separate and say Personal, never the student name', () => {
+  const its = F(now).map((p) => D.normalize(p, F.courses, F.colors)), ps = its.filter((i) => / Final Exam$/.test(i.title) && i.courseId == null);
+  assert.deepEqual(ps.map((i) => i.course), ['Personal', 'Personal']);
+  assert.deepEqual(D.studyFirst(its, now).filter((e) => e.course === 'Personal').map((e) => e.title), ['CHM 141 Final Exam', 'PHY 191 Final Exam']);
+  assert.equal(D.normalize({ plannable_type: 'calendar_event', plannable_id: 1, context_type: 'Group', context_name: 'Study group', plannable: { title: 'Meet' } }).course, 'Study group');
+});
+
+test('iteration 33: standing never calls a shortfall on the line; cached unread and course are safe', () => {
+  assert.equal(D.standing(89.96, null, 'A', true), '0.1 short of an A');
+  assert.equal(D.standing(90.02, null, 'A', true), 'right on the A line');
+  assert.equal(D.standing(78.6, 'C+', 'B', true), '1.4 short of a B');
+  const raw = (x) => JSON.stringify({ uid: 1, at: 0, items: [{ id: 'a', title: 'T', ...x }] });
+  for (const bad of ['<img onerror=x>', -2, 1.5, '3', null]) assert.equal(D.readCache(raw({ unread: bad }), 1).items[0].unread, 0, String(bad));
+  assert.equal(D.readCache(raw({ unread: 3 }), 1).items[0].unread, 3);
+  assert.equal(D.readCache(raw({ course: { x: 1 } }), 1).items[0].course, '[object Object]');
+  assert.equal(D.readCache(raw({}), 1).items[0].course, '');
+});
+
+test('iteration 33 fix round: same-exam rule, standing floor, all-day and no-end events, head-only words', () => {
+  const now2 = new Date(2026, 11, 11, 10, 30);
+  // A: a quiz replaces an event only for the same exam (same day or same name); otherwise the soonest real exam stays.
+  const mid = { id: 'calendar_event:1', type: 'calendar_event', title: 'Midterm 1', due: new Date(2026, 11, 12, 9), end: new Date(2026, 11, 12, 11), courseId: 7, course: 'X 100', score: 80 };
+  const fin = { id: 'quiz:2', type: 'quiz', title: 'Final Exam', due: new Date(2026, 11, 23, 9), courseId: 7, course: 'X 100', score: 80 };
+  assert.deepEqual(D.studyFirst([mid, fin], now2).map((e) => e.id), ['calendar_event:1']);
+  assert.deepEqual(D.studyFirst([mid, { ...fin, title: 'Midterm 1: chapters 1-4' }], now2).map((e) => e.id), ['quiz:2']); // same name
+  assert.deepEqual(D.studyFirst([mid, { ...fin, title: 'Exam A', due: new Date(2026, 11, 12, 23, 59) }], now2).map((e) => e.id), ['quiz:2']); // same day
+  // B: below the line the Now figure never rounds up to it.
+  assert.equal(D.standing(89.96, null, 'A'), 'Now 89.9%, 0.1 short of an A');
+  assert.equal(D.standing(91.25, null, 'A'), 'Now 91.3%, 1.3 above an A');
+  // C: an all-day event (due 23:59:59, no end) never leads as an exam starting soon.
+  const allDay = { id: 'calendar_event:3', type: 'calendar_event', title: 'Final Exam', allDay: true, due: new Date(2026, 11, 11, 23, 59, 59, 999), end: null, courseId: 7 };
+  assert.equal(D.queue([allDay], new Date(2026, 11, 11, 22, 30)).length, 0);
+  // F: a timed exam with no link still leads; one with no end_at runs until start + 3 h.
+  const bare = { id: 'calendar_event:4', type: 'calendar_event', title: 'Final Exam', due: new Date(2026, 11, 11, 9), end: null, url: null, courseId: 7 };
+  assert.equal(D.queue([bare], new Date(2026, 11, 11, 8))[0], bare);
+  assert.equal(D.queue([bare], new Date(2026, 11, 11, 11, 59))[0], bare);
+  assert.equal(D.why(bare, new Date(2026, 11, 11, 11)), 'ends in 1 h');
+  assert.equal(D.queue([bare], new Date(2026, 11, 11, 12, 1)).length, 0);
+  // D, E: session, opens, help, Q&A only count in the head; the head also stops at " - ", "after" and "covering".
+  for (const t of ['Midterm Exam (Session A)', 'Exam 2 - Section 3 session', 'Exam 2 (opens 9 AM)', 'Final Exam (help sheet allowed)', 'Final Exam (Q&A after)'])
+    assert.equal(D.isExam({ type: 'calendar_event', title: t }), true, t);
+  for (const t of ['Extra office hours before Exam 2', 'Take-home exam window opens', 'Quiz covering Exam 1 material', 'Quiz 5 - after the midterm'])
+    assert.equal(D.isExam({ type: 'quiz', title: t }), false, t);
 });

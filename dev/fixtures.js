@@ -47,6 +47,9 @@
       item(103, 'calendar_event', 'Take-home midterm exam', at(now, -1, 9), null, {}, { plannable: { title: 'Take-home midterm exam', start_at: at(now, -1, 9), end_at: at(now, 1, 9) } }),
       // Closed: lock date passed, so it folds into "old or closed" with Lab 4 (missing_submissions, 40 days late).
       item(101, 'assignment', 'Lab 9 prelab: SPI master', at(now, -5, 23, 59), 10, { missing: true }, { plannable: { id: 26, title: 'Lab 9 prelab: SPI master', due_at: at(now, -5, 23, 59), points_possible: 10, lock_at: at(now, -2, 23, 59) } }),
+      // Personal calendar events: no course, and Canvas puts the student's own name in context_name. Two finals, two Study first rows.
+      item(null, 'calendar_event', 'CHM 141 Final Exam', at(now, 8, 8), null, {}, { context_type: 'User', context_name: 'Alex Rivera', html_url: '/calendar?event_id=27' }),
+      item(null, 'calendar_event', 'PHY 191 Final Exam', at(now, 9, 13), null, {}, { context_type: 'User', context_name: 'Alex Rivera', html_url: '/calendar?event_id=28' }),
     ];
   }
   // GET /api/v1/users/self/missing_submissions: Assignment objects. One is older than the planner's 21-day window,
