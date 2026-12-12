@@ -214,6 +214,27 @@ test('merge adds missing submissions outside the planner window, once each', () 
   assert.equal(D.merge([quiz], [{ id: 77, name: 'Q' }]).length, 1);
   assert.equal(D.merge([], [{ id: 8, name: 'X', planner_override: { id: 3, marked_complete: true } }])[0].done, true);
   assert.equal(D.merge([], [{ id: 8, name: 'X' }, { id: 8, name: 'X' }]).length, 1);
+  // a course outside the active map reads its code from a.course (include[]=course), else Personal
+  assert.equal(D.merge([], [{ id: 9, name: 'X', course_id: 555, course: { course_code: 'ECE 999 A FS25' } }])[0].course, 'ECE 999');
+  assert.equal(D.merge([], [{ id: 9, name: 'X', course_id: 555, course: { name: 'Old <b>' } }])[0].course, 'Old <b>');
+  assert.equal(D.merge([], [{ id: 9, name: 'X', course_id: 102, course: { course_code: 'ZZZ 100' } }], F.courses)[0].course, F.courses[102].code);
+  assert.equal(D.merge([], [{ id: 9, name: 'X', course_id: 555 }])[0].course, 'Personal');
+});
+
+test('loadCanvas flags partial when missing_submissions fails, and only then', async () => {
+  globalThis.location = { origin: 'https://canvas.test' };
+  for (const fail of [false, true]) {
+    globalThis.fetch = async (u) => {
+      if (fail && u.includes('missing_submissions')) return { ok: false, status: 401, text: async () => '', headers: { get: () => null } };
+      assert.ok(!u.includes('missing_submissions') || u.includes('include[]=course'));
+      return { ok: true, status: 200, text: async () => (u.startsWith('/api/v1/planner/items') ? JSON.stringify(F(now)) : '[]'), headers: { get: () => null } };
+    };
+    const its = await D.loadCanvas(now);
+    assert.equal(its.partial, fail);
+    assert.equal(its.length, F(now).length);
+  }
+  delete globalThis.fetch;
+  assert.equal(D.readCache(JSON.stringify({ uid: 1, at: 0, items: [], partial: true }), 1).partial, true);
 });
 
 test('relative: how late, or a countdown inside 24 h', () => {

@@ -33,7 +33,7 @@
     shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><div class="app"></div>`; // link added once: no restyle flash per render
     const app = shadow.querySelector('.app');
     const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', showDone: localStorage.getItem('docket:done') === '1', at: 0, error: '', loading: true, saving: {}, saved: {},
-      cev: [], cat: 0, cerr: '', cpartial: '', cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '' };
+      cev: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '' };
     const colorOf = (it) => it.color || FALLBACK[Math.abs(String(it.courseId ?? it.course).split('').reduce((h, c) => h * 31 + c.charCodeAt(0), 7)) % FALLBACK.length];
 
     localStorage.removeItem('docket:v1'); // the item cache used to live here; it now ends with the tab
@@ -43,7 +43,7 @@
       if (state.at || sessionStorage.getItem(cacheKey) !== raw) return; // a load (or sign-out) already landed or replaced it
       const c = D.readCache(raw, id);
       if (!c) return sessionStorage.removeItem(cacheKey);
-      state.uid = id; state.items = c.items; state.at = c.at; render();
+      state.uid = id; state.items = c.items; state.at = c.at; state.mpartial = c.partial; render();
     });
     try { const c = JSON.parse(sessionStorage.getItem('docket:campus') || 'null'); if (c) Object.assign(state, { cev: c.events, cat: c.at, cpartial: c.partial }); } catch { /* refetch */ }
 
@@ -65,10 +65,11 @@
       state.loading = true; state.error = ''; render();
       try {
         const started = Date.now();
-        state.items = D.overlay(await load(now()), state.saved, started); state.saved = {};
+        const got = await load(now());
+        state.items = D.overlay(got, state.saved, started); state.saved = {}; state.mpartial = !!got.partial;
         state.at = +now(); // same clock as render, so "Updated N min ago" and staleness agree
         state.uid = user ? await user().catch(() => null) : null; // read every load: another login in this tab gets its own cache
-        sessionStorage.setItem(cacheKey, JSON.stringify({ uid: state.uid, at: state.at, items: state.items }));
+        sessionStorage.setItem(cacheKey, JSON.stringify({ uid: state.uid, at: state.at, items: state.items, partial: state.mpartial }));
         await seenBaseline().catch(() => {}); // storage full or blocked: just no "since" line
       } catch (e) {
         if (e.status === 401) { sessionStorage.removeItem(cacheKey); state.items = []; state.at = 0; } // signed out: drop the old login's list
@@ -210,6 +211,7 @@
         </header>
         ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ''}
         ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>
+        ${state.mpartial ? '<p class="note">Some overdue work couldn\'t load. Refresh to try again.</p>' : ''}
         ${sinceHtml(t)}
         ${next?.url ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(next.url)}">Open ${esc(next.title)}</a></span>` : ''}
         ${runway(items, t)}`}
@@ -253,7 +255,7 @@
         const cur = state.items.find((i) => i.id === id) || it; // refresh() may have swapped state.items mid-save
         cur.overrideId = overrideId; cur.done = want;
         delete state.saving[id]; state.saved[id] = { done: want, overrideId, at: Date.now() }; // so a load already in flight can't undo it
-        sessionStorage.setItem(cacheKey, JSON.stringify({ uid: state.uid, at: state.at, items: state.items }));
+        sessionStorage.setItem(cacheKey, JSON.stringify({ uid: state.uid, at: state.at, items: state.items, partial: state.mpartial }));
         setTimeout(render, 350); // let the strike-through land before the row moves
       } catch (err) {
         delete state.saving[id];

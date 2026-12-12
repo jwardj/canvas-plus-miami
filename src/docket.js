@@ -60,12 +60,13 @@
   }
 
   // Planner items plus GET /users/self/missing_submissions (Assignment objects, all time), one row per assignment.
+  // a.course (include[]=course) names a course that isn't in the active map.
   // Planner wins: an assignment it already lists (directly, or a quiz/discussion via plannable.assignment_id) is skipped.
   function merge(raw, missing = [], courses = {}, colors = {}) {
     const seen = new Set();
     for (const p of raw) { const id = p.plannable_type === 'assignment' ? p.plannable_id : p.plannable?.assignment_id; if (id != null) seen.add(String(id)); }
     const extra = missing.filter((a) => a?.id != null && !seen.has(String(a.id)) && seen.add(String(a.id))).map((a) => normalize({
-      plannable_type: 'assignment', plannable_id: a.id, course_id: a.course_id, html_url: a.html_url, planner_override: a.planner_override || null,
+      plannable_type: 'assignment', plannable_id: a.id, course_id: a.course_id, context_name: a.course?.course_code || a.course?.name, html_url: a.html_url, planner_override: a.planner_override || null,
       plannable: { title: a.name, due_at: a.due_at, points_possible: a.points_possible }, submissions: { missing: true },
     }, courses, colors));
     return raw.map((p) => normalize(p, courses, colors)).concat(extra);
@@ -173,22 +174,24 @@
   async function loadCanvas(now = new Date()) {
     const start = new Date(now - 21 * DAY).toISOString();
     const end = new Date(+now + 60 * DAY).toISOString();
+    let partial = false; // missing_submissions failed: the list is honest but incomplete
     const [raw, missing, courses, colors] = await Promise.all([
       getAll(`/api/v1/planner/items?start_date=${start}&end_date=${end}&per_page=100`),
-      getAll('/api/v1/users/self/missing_submissions?filter[]=submittable&include[]=planner_overrides&per_page=100').catch(() => []),
+      getAll('/api/v1/users/self/missing_submissions?filter[]=submittable&include[]=planner_overrides&include[]=course&per_page=100').catch(() => ((partial = true), [])),
       getAll('/api/v1/courses?enrollment_state=active&per_page=100').catch(() => []),
       getJSON('/api/v1/users/self/colors').then((r) => r.data?.custom_colors || {}, () => ({})),
     ]);
     const byId = Object.fromEntries(courses.map((c) => [c.id, { code: shortCode(c.course_code || c.name) }]));
-    return merge(raw, missing, byId, colors);
+    // Array with a .partial flag: the UI reads it before D.overlay maps the array (and JSON drops it).
+    return Object.assign(merge(raw, missing, byId, colors), { partial });
   }
 
-  // Session cache {uid, at, items}: only the Canvas user who wrote it gets it back. No id, other id or bad JSON -> null.
+  // Session cache {uid, at, items, partial}: only the Canvas user who wrote it gets it back. No id, other id or bad JSON -> null.
   function readCache(raw, uid) {
     try {
       const c = JSON.parse(raw);
       if (uid == null || uid === '' || String(c.uid) !== String(uid) || !Array.isArray(c.items)) return null;
-      return { at: c.at, items: c.items.map((i) => ({ ...i, due: i.due ? new Date(i.due) : null })) };
+      return { at: c.at, partial: !!c.partial, items: c.items.map((i) => ({ ...i, due: i.due ? new Date(i.due) : null })) };
     } catch { return null; }
   }
   // Saved course filter that isn't a current course (or is blank) means All courses.

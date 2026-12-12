@@ -174,3 +174,13 @@ Newest at the bottom. One entry per run, written by the orchestrator.
 - Screens: docs/screens/iter-12-light.png
 - Decided without Josh: role files passed by path (agents read them) rather than pasted, to save usage; I made the two one-line fix-round edits myself instead of another frontend-developer launch; manifest was already 0.2.4 so bumped to 0.2.5, not 0.1.12 (would go backwards); restored src/docket.js to LF after the builder converted it to CRLF.
 - Next candidates: Trust B (missing_submissions failure shows a note; missing-only items get their course name); Never vanish (mount only on #dashboard, visible "couldn't load"). Also seen: false "Nothing due" while the first load is pending (ui-designer verify).
+
+## Iteration 13: missing work you can see (2026-12-11 21:49)
+- Why: top `## Now` item (Trust B, from qa12 #2 #3 and qa8 #1). Lean run (N=13, not a multiple of 4): no review panel, goal taken from the backlog.
+- Shipped:
+  - If Canvas's missing-work list fails to load, a quiet line under the headline says "Some overdue work couldn't load. Refresh to try again." instead of silently dropping overdue items. It clears on the next good load.
+  - Missing work from a course that's no longer active shows its course code (e.g. "MTH 151"), not "Personal".
+- Checks: tests 30/30 (merge course fallback, partial flag with stubbed fetch, cache round trip); ui-designer pass on all checks, slop 1/10 for the note (reuses `.note`, no new style); qa-expert pass 4/4, no regressions. Dev page: `?missing=fail`.
+- Screens: docs/screens/iter-13-light.png (note state: docs/screens/iter-13-missing-light.png)
+- Decided without Josh: the flag lives in the session cache, so a cached paint is honest too; a planner-call failure keeps the last flag (the old list is still on screen); role files passed by path, not pasted; I split one run-on comment (qa nit) myself; manifest bumped 0.2.5 → 0.2.6 (0.1.13 would go backwards).
+- Next candidates: Never vanish (mount only on #dashboard, visible "couldn't load"); Bet 4 reminders.

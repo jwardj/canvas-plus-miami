@@ -3,7 +3,6 @@
 Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size. `## Now` is Josh's bar (Dec 11): 2 to 4 times better than Canvas (`docs/RESEARCH.md`). One milestone per run. A trust bug in shipped work (wrong date, missing item, wrong done state, data leaving origin, another user's data) jumps the queue.
 
 ## Now (in order)
-- [ ] Trust B, missing work you can see: missing_submissions failure shows a "Some overdue work couldn't load" note (like campus `cpartial`), not silence; `include[]=course` and `shortCode(a.course.course_code)` before "Personal" (S, qa12 #2 #3, qa8 #1)
 - [ ] Never vanish: mount only when `#dashboard` exists; mount/API failure shows "Docket couldn't load. Refresh" (S, ux12 #2: Tasks for Canvas broke silently)
 - [ ] Bet 4, reminders: opt-in, `chrome.permissions.request` for this Canvas host only; 30-min alarm reads planner items, notifies once per item at 24 h and 3 h if unsubmitted; click opens it (M; research 7)
 - [ ] Week progress: "6 of 11 done this week" by the headline, excluding 0-point items and events; ticked rows stay struck through until next load (S; research 6, ux12 #1)
@@ -30,6 +29,7 @@ Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size
 - [ ] Toolbar popup/badge (M); keyboard j/k/x (S); per-item effort (M); custom Canvas domains (M); nicknames; snooze; `.ics` export; store listing (S each); Gradescope (L)
 
 ## Shipped
+- [x] Iter 13: if Canvas's missing-work list fails, a note says so; old-course missing work shows its course code, not "Personal"
 - [x] Iter 12: stored state can't hide or leak: cached list paints only for the Canvas user who saved it; a saved course that no longer exists reads as All courses
 - [x] Iter 11: search box filters every group; `/` jumps, Esc clears
 - [x] Iter 10: "New feedback" / "3 new replies" tags; Since line reports feedback
