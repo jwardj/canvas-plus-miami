@@ -3,7 +3,6 @@
 Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size. `## Now` is Josh's bar (Dec 11): 2 to 4 times better than Canvas (`docs/RESEARCH.md`). One milestone per run. A trust bug in shipped work (wrong date, missing item, wrong done state, data leaving origin, another user's data) jumps the queue.
 
 ## Now (in order)
-- [ ] Progress counts agree (top of Next, promoted when Now empties)
 
 ## Next
 - [ ] Progress counts agree: one rule for "8 due" and "1 of 8 done"; count work already done this week (Thu: 5 done Mon-Wed shows "0 of 3"); ticked overdue row leaves the Overdue count; failed refresh unsticks ticked rows (S, qa20 #2, ui18, qa18 #1 #2)
