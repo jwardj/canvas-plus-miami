@@ -33,7 +33,7 @@
     shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><div class="app"></div>`; // link added once: no restyle flash per render
     const app = shadow.querySelector('.app');
     const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', showDone: localStorage.getItem('docket:done') === '1', at: 0, error: '', loading: true, saving: {}, saved: {},
-      cev: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', remind: false };
+      cev: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', remind: false, keep: new Set() };
     const colorOf = (it) => it.color || FALLBACK[Math.abs(String(it.courseId ?? it.course).split('').reduce((h, c) => h * 31 + c.charCodeAt(0), 7)) % FALLBACK.length];
 
     localStorage.removeItem('docket:v1'); // the item cache used to live here; it now ends with the tab
@@ -72,6 +72,7 @@
       try {
         const started = Date.now();
         const got = await load(now());
+        for (const id of state.keep) if (!(state.saved[id]?.at >= started)) state.keep.delete(id); // a tick saved mid-load stays struck through
         state.items = D.overlay(got, state.saved, started); state.saved = {}; state.mpartial = !!got.partial;
         state.at = +now(); // same clock as render, so "Updated N min ago" and staleness agree
         state.uid = user ? await user().catch(() => null) : null; // read every load: another login in this tab gets its own cache
@@ -202,11 +203,13 @@
       const items = state.course ? state.items.filter((i) => i.course === state.course) : state.items;
       const s = D.summary(items, t);
       const next = D.nextUp(items, t);
-      const gs = D.groups(D.search(items, state.q), t, { showDone: state.showDone }); // search narrows the list only, not the headline or runway
+      const gs = D.groups(D.search(items, state.q), t, { showDone: state.showDone, keep: state.keep }); // search narrows the list only, not the headline or runway
       const sentence = [
         s.overdue ? `<span class="bad">${s.overdue} overdue.</span>` : '',
         s.week ? `${s.week} due in the next 7 days, worth ${s.points} points.` : 'Nothing due in the next 7 days.',
       ].join(' ');
+      const p = D.progress(items, t);
+      const prog = p.total ? `<p class="prog">${p.done} of ${p.total} done this week${p.missing ? `. <span class="bad">${p.missing} missing overall</span>` : ''}</p>` : '';
       const status = state.loading ? 'Updating…' : state.at ? `Updated ${ago(t - state.at)}` : '';
 
       const key = shadow.activeElement && keyOf(shadow.activeElement); // only move focus that was already in the panel
@@ -226,7 +229,7 @@
           </div>
         </header>
         ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ''}
-        ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>
+        ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>${prog}
         ${state.mpartial ? '<p class="note">Some overdue work couldn\'t load. Refresh to try again.</p>' : ''}
         ${sinceHtml(t)}
         ${next?.url ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(next.url)}">Open ${esc(next.title)}</a></span>` : ''}
@@ -276,11 +279,11 @@
       try {
         const overrideId = await setDone(it, want);
         const cur = state.items.find((i) => i.id === id) || it; // refresh() may have swapped state.items mid-save
-        cur.overrideId = overrideId; cur.done = want;
+        cur.overrideId = overrideId; cur.done = want; state.keep[want ? 'add' : 'delete'](id);
         delete state.saving[id]; state.saved[id] = { done: want, overrideId, at: Date.now() }; // so a load already in flight can't undo it
         sessionStorage.setItem(cacheKey, JSON.stringify({ uid: state.uid, at: state.at, items: state.items, partial: state.mpartial }));
         pushRemind(); // ticked done: no reminder for it
-        setTimeout(render, 350); // let the strike-through land before the row moves
+        render(); // the row stays in place, struck through, until the next load
       } catch (err) {
         delete state.saving[id];
         state.error = `Couldn't save that to Canvas (${err.message}). Try again.`; render();

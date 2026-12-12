@@ -67,6 +67,7 @@ header :focus-visible { outline-color: #fff; }
 .since a { color: var(--ink); text-underline-offset: 2px; }
 .since button { flex: none; font-size: 13px; padding: 3px 10px; }
 .error { margin: 14px 0 0; padding: 8px 12px; border-left: 3px solid var(--bad); font-size: 14px; }
+.prog { margin: -10px 0 16px; font-size: 14px; color: var(--ink-2); }
 .note { margin: 8px 0; font-size: 14px; color: var(--ink-2); }
 
 /* Runway: 14 days of open work. Bar height = share of points, so heavy days look heavy. */

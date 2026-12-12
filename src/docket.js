@@ -82,13 +82,14 @@
   }
 
   // Ordered, non-empty groups for the list. Days 2-6 get their own weekday group.
-  function groups(items, now = new Date(), { showDone = false } = {}) {
+  // keep: ids ticked done since the last load; they stay in their date group (struck through) until the next load.
+  function groups(items, now = new Date(), { showDone = false, keep = null } = {}) {
     const map = new Map();
     const put = (key, label, it) => { if (!map.has(key)) map.set(key, { key, label, items: [] }); map.get(key).items.push(it); };
     const order = ['overdue', 'today', 'tomorrow', 'week', 'later', 'undated', 'done'];
     for (const it of items) {
       if (it.type === 'announcement' || past(it, now)) continue;
-      if (it.done) { if (showDone) put('done', 'Done', it); continue; }
+      if (it.done && !keep?.has(it.id)) { if (showDone) put('done', 'Done', it); continue; }
       if (!it.due) { put('undated', 'No due date', it); continue; }
       const t = it.due.getTime();
       const d = dayDiff(it.due, now);
@@ -119,6 +120,14 @@
     const week = live.filter((i) => i.due >= now && dayDiff(i.due, now) < 7); // calendar days 0-6, same as groups
     const pts = week.reduce((s, i) => s + (i.points || 0), 0);
     return { overdue: overdue.length, week: week.length, points: pts };
+  }
+
+  // Week progress: graded-for-points Canvas work due in calendar days 0-6 (same window as summary, done or not);
+  // missing = open items Canvas flags missing, any date.
+  function progress(items, now = new Date()) {
+    const work = items.filter((i) => i.type !== 'calendar_event' && i.type !== 'announcement');
+    const week = work.filter((i) => i.points > 0 && i.due && dayDiff(i.due, now) >= 0 && dayDiff(i.due, now) < 7);
+    return { done: week.filter((i) => i.done).length, total: week.length, missing: work.filter((i) => !i.done && i.missing).length };
   }
 
   const nextUp = (items, now = new Date()) => items.filter((i) => work(i) && i.due && i.due >= now).sort(byDue)[0] || null;
@@ -246,7 +255,7 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { DAY, startOfDay, dueDay, dayDiff, normalize, merge, relative, groups, days, summary, nextUp, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, readCache, courseFilter, loadError, remindList, remindSave, reminders, nextReminder, dueText };
+  const api = { DAY, startOfDay, dueDay, dayDiff, normalize, merge, relative, groups, days, summary, progress, nextUp, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, readCache, courseFilter, loadError, remindList, remindSave, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -35,6 +35,7 @@
       item(103, 'assignment', 'Problem set 12: DTFT', at(now, -3, 23, 59), 20, { submitted: true, graded: true, has_feedback: true }, { new_activity: true }),
       item(102, 'quiz', 'Quiz 8: BJT biasing', at(now, -6, 9), 15, { submitted: true }),
       item(105, 'assignment', 'Reading response 9', at(now, -1, 23, 59), 10, { submitted: true, late: true }),
+      item(102, 'quiz', 'Quiz 10: Frequency response', at(now, 0, 0, 30), 10, { submitted: true }), // done this week
     ];
   }
   // GET /api/v1/users/self/missing_submissions: Assignment objects. One is older than the planner's 21-day window,

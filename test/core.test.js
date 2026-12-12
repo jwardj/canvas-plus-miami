@@ -426,3 +426,19 @@ test('nextReminder: earliest 24 h or 3 h notice strictly after now', () => {
   assert.equal(D.nextReminder([{ ...b, due: t + 2 * H }], t), null); // inside 3 h: both notices already due
   assert.equal(D.nextReminder([], t), null);
 });
+
+test('progress counts pointed Canvas work due this week, done or not, and missing at any date', () => {
+  // Fixture window (Fri-Thu): memo, reflection, Quiz 9, demo, HW 12, Lab 11, PS 13 open; Quiz 10 done today. Peer review (no points),
+  // events and the announcement are out; Final project report (day 9) is out; HW 11 is missing (overdue).
+  assert.deepEqual(D.progress(items, now), { done: 1, total: 8, missing: 1 });
+  const it = (o) => ({ id: 'x', type: 'assignment', points: 10, due: new Date(2026, 11, 13, 12), done: false, missing: false, ...o });
+  assert.deepEqual(D.progress([it({ points: 0 }), it({ type: 'calendar_event' }), it({ type: 'announcement' }), it({ due: new Date(2026, 11, 18, 9) }), it({ due: null })], now), { done: 0, total: 0, missing: 0 });
+  assert.deepEqual(D.progress([it({ done: true, due: new Date(2026, 11, 11, 8) }), it({ missing: true, due: new Date(2026, 9, 1) }), it({ missing: true, done: true })], now), { done: 2, total: 2, missing: 1 });
+});
+
+test('kept ids stay in their date group while done', () => {
+  const q = find('Quiz 9');
+  const kept = { ...q, done: true };
+  assert.equal(D.groups([kept], now).length, 0);
+  assert.equal(D.groups([kept], now, { keep: new Set([q.id]) })[0].key, 'tomorrow');
+});
