@@ -381,6 +381,11 @@ test('courseFilter: a stale or blank saved course means All courses', () => {
   assert.equal(D.courseFilter('XYZ 999', cs), '');
   assert.equal(D.courseFilter('  ', cs), '');
   assert.equal(D.courseFilter('', cs), '');
+  // review39 #3: judged against the picker's courses (courses with work), so an instructor-only course falls back to All courses.
+  const items = [{ id: 'a', type: 'assignment', title: 'HW', course: 'ECE 287', courseId: 101, due: new Date(), done: false }];
+  const keys = D.courseOpts(items).map((c) => c.key);
+  assert.equal(D.courseFilter('101', keys), '101');
+  assert.equal(D.courseFilter('105', keys), ''); // ENG 313: instructors listed, nothing due
 });
 
 test('loadError: last saved list only when one is on screen', () => {

@@ -74,7 +74,7 @@
       await wait(q.get('loadMs'));
       if (q.get('campus') === 'fail') throw new Error('HTTP 503');
       const t = new Date(Date.now() + skew), from = Docket.startOfDay(t), to = new Date(+from + 15 * Docket.DAY), f = DocketFixture.campus(t);
-      return { events: [...muEvents(f), ...Campus.fromIcs(f.ics, from, to)], dates: Campus.dates(Campus.fromLocalist(f.provost), t), partial: '' };
+      return { events: [...muEvents(f), ...Campus.fromIcs(f.ics, from, to)], dates: Campus.dates(Campus.fromLocalist(f.provost), t, Infinity), partial: '' };
     },
     people: async () => { await wait(q.get('loadMs')); if (q.get('people') === 'fail') throw new Error('HTTP 500');
       return Object.entries(DocketFixture.users).map(([id, us]) => ({ id: +id, code: DocketFixture.courses[id].code, section: DocketFixture.courses[id].section || 'A', people: Docket.people(us, DocketFixture.syllabi[id]) })); },

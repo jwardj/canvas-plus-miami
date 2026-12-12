@@ -503,3 +503,18 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - Not done from the item: exam markers on runway bars, `.stack` 40px, and "Window opens" rows saying "open until ...". They stay in Next. The runway-only state wasn't screenshotted, because the fixtures always turn finals mode on (code path unchanged).
   - Line endings kept as in HEAD (docket.js CRLF, docket.css LF) after the build flipped both. Manifest 0.2.30 → 0.2.31.
 - Next candidates: Calm pass leftovers; One-next-thing follow-ups.
+
+## Iteration 39: exam timeline at the top (2026-12-12 18:21)
+- Why: full review panel (`## Now` was empty). ux-researcher (deep-dive: Canvas's own To Do / Planner / 2026 dashboard, which has no day or week view) found the Finals strip sat ~880px down the side column and off the first screen at 500px (ux39 Now item, #3 #4). ui-designer found every exam said three times and campus pushed below 1500px (ui39 #1). Wrong-data riders: a same-day quiz replaced the in-person exam's time and room and said "starts" for a deadline (qa39 #1, review39 #1); one final as event + quiz counted twice and two midterms turned on "Finals" in October (qa39 #2 #3); exam week matched "No class: exam week" and read a list cut to 3 (review39 #2); a saved instructor-only filter could blank the list (review39 #3).
+- Shipped:
+  - In finals mode a row of days, today to the last exam, sits right under the headline: each exam day has a block in the course colour ("ECE 345 8 AM", "ECE 306 A to Sun 9 AM"), small ticks for work due that day (filled when done), today ringed. Click a day to show only that day; click again for everything. At 500px the days wrap so the finals stay on screen.
+  - The side-column Finals list is gone and course blocks drop their exam line in finals mode, so each exam is shown once and "On campus this week" moves up about 600px.
+  - Exam times are right: an event plus a quiz for the same final shows the event's start time and room with the quiz link; a quiz alone says "due 10 AM", never "starts"; midterms show on the row but don't switch finals mode on.
+- Checks: tests 107→108/108. ui-designer: check 1 partial (500px hid the finals, 5-line block), 2-5 pass, slop 2→2. qa-expert: 5/5 pass, 4 new bugs (course-code prefix broke the merge, name merges across days, picking today hid the open take-home, examWeek rejected "Final Exam Week - no classes"); all fixed with the narrow layout in the one fix round, with new tests. a11y: day buttons with `aria-pressed`, full aria-labels, stable `data-k="tl:yyyy-mm-dd"`; filter change announced.
+- Screens: docs/screens/iter-39-light.png
+- Decided without Josh:
+  - Role subagent types weren't available, so each role ran as a general-purpose agent told to read its own role file first (not pasted inline).
+  - The timeline drops the old strip's "due before it", planned days and grade line; personal exams sharing one colour and the take-home repeated in "Then" are left for Next.
+  - Exam blocks are outlined, not filled: white on some course colours (#B5651D) fails AA.
+  - Line endings kept as in HEAD (docket.js and core.test.js CRLF, the rest LF) after the build flipped five files. Manifest 0.2.31 → 0.2.32. src 1695 → 1702 lines.
+- Next candidates: Work list is work only; Focus and screen reader.

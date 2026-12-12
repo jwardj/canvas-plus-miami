@@ -150,6 +150,9 @@
     return out.filter((g) => (g.allDay ? g.last >= today : g.last >= now) && +g.s < until).slice(0, n)
       .map((g) => ({ id: g.id, title: g.title, start: iso(g.s), end: g.allDay ? (+startOfDay(g.last) > +startOfDay(g.s) ? iso(g.last) : null) : iso(g.last), allDay: g.allDay, url: g.url }));
   }
+  // Miami's exam week is on today: an all-day "Final Exam Week" / "Finals week" range from the full dates list, never "No class: exam week".
+  const examWeek = (ds, now) => dates(ds, now, Infinity).some((d) => d.allDay && /\b(final )?exams? week\b|\bfinals week\b/i.test(d.title) && !/^\s*no[-\s]+class/i.test(d.title)
+    && +startOfDay(new Date(d.start)) <= +now && +now < +startOfDay(new Date(d.end || d.start)) + DAY);
 
   // Fetch both calendars (bg.js passes its fetch). One failing still shows the other.
   async function load(fetchFn, now = new Date()) {
@@ -171,7 +174,7 @@
     if (mu.status === 'rejected' && mc.status === 'rejected') throw new Error(String(mu.reason?.message || mu.reason));
     return {
       events: [...(mu.value || []), ...(mc.value || [])], // Miami dates are taken out at render (notDates), so they survive a failed dates feed
-      dates: dates(pv.value, now),
+      dates: dates(pv.value, now, Infinity), // all of them: examWeek reads the full list, the band shows 3
       partial: mu.status === 'rejected' ? "Miami's events calendar" : mc.status === 'rejected' ? 'Miami Central' : '',
     };
   }
@@ -239,7 +242,7 @@
   // A safe download name: no path or control characters, no half emoji, "event.ics" when nothing is left.
   const icsName = (title) => `${Array.from(String(title ?? '').replace(/[\\/:*?"<>|\s\p{C}]+/gu, '-')).slice(0, 60).join('').replace(/^[-.]+|[-.]+$/g, '') || 'event'}.ics`;
 
-  const api = { LOCALIST, CENTRAL, DATES, dates, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, notDates, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
+  const api = { LOCALIST, CENTRAL, DATES, dates, examWeek, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, notDates, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Campus = api;
 })(typeof self !== 'undefined' ? self : globalThis);

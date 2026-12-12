@@ -67,8 +67,8 @@ header :focus-visible { outline-color: #fff; }
 .go:hover { background: #ad102a; } /* Accent Red as a literal: dark theme repoints --bad to a light pink */
 /* Under the button: an exam window that's open, then the next 3. */
 .also { margin: 0 0 2px; font-size: 13px; color: var(--ink-2); }
-.also a, .since a, .cx a, .fx a, .mdates a, .prog button, .remind button, .since button, .morerows { color: var(--ink); font-weight: 600; text-decoration: none; text-underline-offset: 2px; }
-:is(.also, .since, .cx, .fx, .mdates) a:is(:hover, :focus-visible), :is(.prog button, .remind button, .since button, .morerows):is(:hover, :focus-visible), .cf:is(:hover, :focus-visible), a.etitle:is(:hover, :focus-visible) { text-decoration: underline; }
+.also a, .since a, .cx a, .mdates a, .prog button, .remind button, .since button, .morerows { color: var(--ink); font-weight: 600; text-decoration: none; text-underline-offset: 2px; }
+:is(.also, .since, .cx, .mdates) a:is(:hover, :focus-visible), :is(.prog button, .remind button, .since button, .morerows):is(:hover, :focus-visible), .cf:is(:hover, :focus-visible), a.etitle:is(:hover, :focus-visible) { text-decoration: underline; }
 .also + :not(.also) { margin-top: 10px; }
 /* Since you last looked: folds to one quiet line (native details). */
 .since summary { display: block; padding: 1px 0; font-size: 13px; font-weight: 400; color: var(--ink-2); }
@@ -107,6 +107,20 @@ header :focus-visible { outline-color: #fff; }
 .wbar { display: flex; gap: 2px; height: 8px; margin: -6px 0 12px; }
 .seg { flex: 1; min-width: 2px; box-shadow: inset 0 0 0 1px var(--c); }
 .seg.on { background: var(--c); }
+/* Exam timeline (finals mode), in the week bar's place: a day per Light Tan well, exam blocks under a thick course-colour rule, ticks as the bar's segments. */
+.tl { list-style: none; margin: -4px 0 14px; padding: 0; display: flex; gap: 3px; overflow-x: auto; align-items: flex-start; }
+.tl > li { flex: 1 1 0; min-width: min-content; } /* equal days, but an exam day is never narrower than its block */
+.tday { display: flex; flex-direction: column; gap: 4px; width: 100%; min-height: 56px; padding: 3px; border: 0; background: var(--band); font: inherit; font-size: 12px; text-align: left; color: var(--ink); cursor: pointer; font-variant-numeric: tabular-nums; }
+.tday:focus-visible { outline-offset: -2px; } /* inside the scroller, so it isn't clipped */
+.tday.now { box-shadow: inset 0 0 0 2px var(--red); }
+.tday:hover .dl { color: var(--ink); text-decoration: underline; }
+.tday .dl { justify-content: flex-start; padding: 0 2px; }
+.tday.now .dl { color: var(--ink); font-weight: 700; }
+.tday[aria-pressed="true"] .dl { background: var(--red); color: #fff; text-decoration: none; }
+.xb { padding: 2px 3px; border: 1px solid var(--c); border-top-width: 5px; background: var(--bg); font-size: 11px; line-height: 1.3; }
+.xb :is(b, span) { display: block; white-space: nowrap; }
+.tks { display: flex; flex-wrap: wrap; gap: 2px; margin-top: auto; }
+.tks .seg { flex: none; width: 8px; height: 8px; }
 .wbar.mini { height: 5px; max-width: 16em; margin: 4px 0 0; }
 .cw { color: var(--ink-2); }
 .prog { margin: -4px 0 12px; font-size: 13px; color: var(--ink-2); }
@@ -187,16 +201,6 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .side .wknd .stack { background: transparent; box-shadow: inset 0 0 0 1px var(--rule); }
 .side .dl { flex-direction: column; align-items: center; gap: 0; line-height: 1.25; }
 .side .heavy { margin-bottom: 0; }
-/* Finals: replaces the runway near exams. One group per exam day, each exam behind its course colour rule, as the course blocks. */
-.finals .src { margin-bottom: 0; }
-.finals ol { list-style: none; margin: 0; padding: 0; }
-.finals h4 { margin: 12px 0 4px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
-.finals ul { margin: 0; }
-.fx { padding: 6px 0 6px 10px; border-left: 3px solid var(--c); font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.fx + .fx { margin-top: 6px; }
-.fx p { margin: 0 0 2px; }
-.fx .fh { font-size: 15px; color: var(--ink); }
-.fx b { margin-right: 6px; }
 /* Ask on a row: there for the keyboard, shown on hover or focus so rows stay quiet. The default role is first, in ink. */
 .asks { display: inline-flex; gap: 10px; }
 /* Visually hidden (clip, still in the tab order and read by screen readers) until the row is hovered or holds focus; touch shows them. */
@@ -254,6 +258,7 @@ button.ics[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
   .ph { margin-bottom: 8px; }
   .ph.tile { aspect-ratio: auto; padding: 6px 12px; font-size: 15px; } /* no photo: a short name band, not an empty 16:9 block */
 }
+@media (max-width: 600px) { .tl { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); overflow: visible; } } /* narrow: wrap, every exam day in view */
 @media (max-width: 640px) {
   .docket { padding: 0 14px; }
   header { margin: 0 -15px; padding: 12px 15px; }

@@ -276,3 +276,19 @@ test('notDates: drops events a shown Miami date covers (same id, or same title o
   assert.equal(C.notDates(evs, []).length, 4);
   assert.deepEqual(C.notDates(null, ds), []);
 });
+
+test('examWeek: Miami\'s final exam week on today, from the full dates list; "No class: exam week" never counts', () => {
+  const day = (k) => { const x = new Date(now); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() + k); return x.toISOString(); };
+  const wk = (title, a, b) => ({ id: title, title, start: day(a), end: day(b), allDay: true });
+  const early = ['Reading Day', 'Commencement', 'University Closed'].map((t, i) => wk(t, -3 + i, 2)); // three earlier dates, still running: past the band's 3-entry cut
+  assert.equal(C.examWeek([...early, wk('Final Exam Week', 0, 3)], now), true);
+  assert.equal(C.dates([...early, wk('Final Exam Week', 0, 3)], now).some((d) => /exam week/i.test(d.title)), false); // the band's 3 would miss it
+  assert.equal(C.examWeek([wk('Finals week', -2, 0)], now), true); // last day
+  assert.equal(C.examWeek([wk('Final Exam Week', 1, 4)], now), false); // not yet
+  assert.equal(C.examWeek([wk('No class: exam week', -1, 3)], now), false);
+  assert.equal(C.examWeek([wk('No classes - finals week', -1, 3)], now), false);
+  assert.equal(C.examWeek([{ ...wk('Final Exam Week', 0, 0), allDay: false }], now), false); // a timed talk named that isn't the week
+  assert.equal(C.examWeek(C.fromLocalist(F.campus(now).provost), now), true); // fixture: exam week starts today
+  for (const t of ['Final Exam Week - no classes', 'Finals Week (No Classes)', 'Final Exams Week']) assert.equal(C.examWeek([wk(t, -1, 3)], now), true, t);
+  assert.equal(C.examWeek([], now), false);
+});
