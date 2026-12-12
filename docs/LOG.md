@@ -131,3 +131,14 @@ Newest at the bottom. One entry per run, written by the orchestrator.
 - Screens: docs/screens/iter-08-light.png
 - Decided without Josh: lateness counts calendar days once 24 h+ late (due Wed reads "2 days late" on Fri), not 24 h blocks; countdown window 6 h instead of the backlog's 24 h; version 0.2.1, not 0.1.8, because the main session already moved to 0.2.0; the fix round was a 4-line change so I made it instead of relaunching frontend-developer. Missing items from courses outside the active list say "Personal" for now (backlog).
 - Next candidates: Bet 2a since you last looked; Bet 2b feedback and replies.
+
+## Iteration 9: since you last looked (2026-12-11 20:54)
+- Why: top `## Now` item, Bet 2a (research theme 3: changes arrive as an email pile, or not at all). Lean run, no review panel.
+- Shipped:
+  - One line under the headline says what changed since you last looked: "Since Tue: 2 new (Quiz 9, Final project report), 1 moved (Lab 11 report is now Tue, Dec 15 11:59 PM), 1 graded (Problem set 12)". Every title opens the item.
+  - Dismiss clears it and starts counting from now. It covers every course, even when the course filter is on.
+  - What Docket remembers is only item ids, due times and graded yes/no, per Canvas user, in this browser. No titles.
+- Checks: tests 25/25 (new: snapshot/since diff covering new, moved, graded, gone, unchanged, new-but-done, undated, announcements; invalid due stored as null); slop score 1→1 (ui-designer); qa-expert pass on all 4 checks, no blockers; ui-designer failed check 1 at 500px (line cut off with an ellipsis). One fix round through frontend-developer: line wraps, every title is the link, Dismiss aria-label "Dismiss changes since Tue", corrupt/future snapshot resets, moved dates always show the date, diff ignores the course filter, user id read each load. Re-verified by me in light, dark and 500px.
+- Screens: docs/screens/iter-09-light.png
+- Decided without Josh: dropped the backlog's 7-day auto-reset (qa: it hides changes exactly when you've been away longest); the baseline moves only on Dismiss, and the label becomes a date ("Since Dec 4") once it's 6+ days old. Titles are cut at the first colon to keep the line short. The line sits between the headline and the big red button. Version 0.2.2 (following iter 8's numbering, not 0.1.9). The builder flipped line endings on three files; I restored them so the diff holds only the change. Not verified against live Canvas `/api/v1/users/self` (no login here).
+- Next candidates: Bet 2b feedback and replies; Bet 3 search.

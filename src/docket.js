@@ -128,6 +128,22 @@
   // A tab coming back after 30+ min refetches; sooner, it just repaints against the clock. at=0 means never loaded.
   const stale = (at, t, ms = 30 * 6e4) => +t - at > ms;
 
+  // "Since you last looked": a snapshot keeps only ids, due timestamps and graded flags (no titles). Events and
+  // announcements aren't tracked. Diff: new = not in the snapshot and open; graded = graded now, not then;
+  // moved = open and due changed with both set. Items gone since the snapshot are ignored.
+  const tracked = (it) => it.type !== 'calendar_event' && it.type !== 'announcement';
+  const snapshot = (items, at) => ({ at: +at, items: Object.fromEntries(items.filter(tracked).map((i) => [i.id, { due: Number.isFinite(+i.due) && i.due ? +i.due : null, graded: !!i.graded }])) });
+  function since(items, snap) {
+    const out = { new: [], moved: [], graded: [] };
+    for (const it of items.filter(tracked).sort(byDue)) {
+      const was = snap.items[it.id];
+      if (!was) { if (!it.done) out.new.push(it); }
+      else if (it.graded && !was.graded) out.graded.push(it);
+      else if (!it.done && it.due && was.due != null && +it.due !== was.due) out.moved.push(it);
+    }
+    return out;
+  }
+
   // ---- Canvas API (same-origin: runs inside the logged-in Canvas tab) ----
 
   const nextLink = (h) => (h && h.match(/<([^>]+)>;\s*rel="next"/) || [])[1] || null;
@@ -159,6 +175,8 @@
     return merge(raw, missing, byId, colors);
   }
 
+  const userId = () => getJSON('/api/v1/users/self').then((r) => r.data?.id ?? null);
+
   // "ECE 306 A FS26" -> "ECE 306". Leaves anything it doesn't recognise alone.
   const shortCode = (s) => (s = String(s ?? ''), (s.match(/^[A-Z]{2,4}\s?\d{3}[A-Z]?/) || [s])[0]);
 
@@ -173,7 +191,7 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { DAY, startOfDay, dueDay, normalize, merge, relative, groups, days, summary, nextUp, neighbors, stale, overlay, nextLink, shortCode, loadCanvas, setDoneCanvas };
+  const api = { DAY, startOfDay, dueDay, dayDiff, normalize, merge, relative, groups, days, summary, nextUp, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

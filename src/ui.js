@@ -27,7 +27,7 @@
   }
 
   function mount(host, opts) {
-    const { load, setDone = async () => null, css, cacheKey = 'docket:v1', now = () => new Date(), campus = null } = opts;
+    const { load, setDone = async () => null, css, cacheKey = 'docket:v1', now = () => new Date(), campus = null, user = null } = opts;
     const C = root.Campus;
     const shadow = host.attachShadow({ mode: 'open' });
     shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><div class="app"></div>`; // link added once: no restyle flash per render
@@ -64,6 +64,7 @@
         state.items = D.overlay(await load(now()), state.saved, started); state.saved = {};
         state.at = +now(); // same clock as render, so "Updated N min ago" and staleness agree
         sessionStorage.setItem(cacheKey, JSON.stringify({ at: state.at, items: state.items }));
+        await seenBaseline().catch(() => {}); // storage full or blocked: just no "since" line
       } catch (e) {
         if (e.status === 401) { sessionStorage.removeItem(cacheKey); state.items = []; state.at = 0; } // signed out: drop the old login's list
         state.error = e.status === 401
@@ -71,6 +72,34 @@
           : `Couldn't update from Canvas (${e.message}). Showing the last saved list.`;
       }
       state.loading = false; render();
+    }
+
+    // Baseline: written on the first ever load (or when the stored one is unreadable), then advanced only by Dismiss.
+    // The user id is read every load, so another login in this tab never diffs against someone else's snapshot.
+    async function seenBaseline() {
+      state.seen = null;
+      const id = user ? await user().catch(() => null) : null;
+      if (id == null || id === '') return; // no Canvas user id: no snapshot, no line
+      state.seenKey = `docket:seen:${id}`;
+      let s = null;
+      try { s = JSON.parse(localStorage.getItem(state.seenKey) || 'null'); } catch { /* unreadable: reset below */ }
+      if (!s || !Number.isFinite(s.at) || s.at > +now() || !s.items || typeof s.items !== 'object') seenReset(); else state.seen = s;
+    }
+    function seenReset() { state.seen = D.snapshot(state.items, now()); localStorage.setItem(state.seenKey, JSON.stringify(state.seen)); }
+
+    // "Since Tue: 2 new (A, B), 1 moved (Lab 11 report is now Tue, Dec 15 11:59 PM), 1 graded (C)". Every title links to its item.
+    // Uses every item, not the course filter, so Dismiss never clears changes the student couldn't see.
+    function sinceHtml(t) {
+      if (!state.seen) return '';
+      const ch = D.since(state.items, state.seen);
+      if (!ch.new.length && !ch.moved.length && !ch.graded.length) return '';
+      const a = (it) => { const x = esc(it.title.split(':')[0] || it.title); return it.url ? `<a href="${esc(it.url)}">${x}</a>` : x; }; // "Lab 11 report: ..." -> "Lab 11 report"
+      const part = (l, word) => `${l.length} ${word} (${l.map((it) => a(it) + (word === 'moved' ? esc(` is now ${date(it.due)} ${time(it.due)}`) : '')).join(', ')})`;
+      const parts = [[ch.new, 'new'], [ch.moved, 'moved'], [ch.graded, 'graded']].filter(([l]) => l.length).map(([l, w]) => part(l, w)).join(', ');
+      const at = new Date(state.seen.at);
+      const label = +D.startOfDay(at) === +D.startOfDay(t) ? clock(at)
+        : at.toLocaleDateString(undefined, t - at < 6 * D.DAY ? { weekday: 'short' } : { month: 'short', day: 'numeric' });
+      return `<div class="since"><p>Since ${esc(label)}: ${parts}</p><button type="button" data-act="dismiss" aria-label="${esc(`Dismiss changes since ${label}`)}">Dismiss</button></div>`;
     }
 
     function row(it, group, next, t) {
@@ -169,6 +198,7 @@
         </header>
         ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ''}
         ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>
+        ${sinceHtml(t)}
         ${next?.url ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(next.url)}">Open ${esc(next.title)}</a></span>` : ''}
         ${runway(items, t)}`}
         ${gs.length ? gs.map((g) => `<details class="group g-${g.key}" data-key="${g.key}" ${state.open[g.key] ?? !['later', 'undated', 'done'].includes(g.key) ? 'open' : ''}>
@@ -225,6 +255,7 @@
       if (act.startsWith('cday-')) { state.cday = +act.slice(5); state.call = false; render(); }
       if (act.startsWith('kind-')) { const k = act.slice(5); state.kind = state.kind === k ? '' : k; state.cday = null; state.call = false; localStorage.setItem('docket:kind', state.kind); render(); }
       if (act === 'call') { state.call = true; render(); }
+      if (act === 'dismiss') { seenReset(); render(); (shadow.querySelector('[data-act="go"]') || shadow.querySelector('[data-act="refresh"]')).focus(); }
     });
 
     // Keep up with the clock: rows cross midnight, "Updated" ages. render() restores focus by key, so a tick doesn't move it.

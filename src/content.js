@@ -8,6 +8,6 @@ if (location.pathname === '/' && !document.getElementById('docket-root')) {
     const campus = location.hostname === 'miamioh.instructure.com'
       ? async () => { const r = await chrome.runtime.sendMessage('docket:campus'); if (!r || r.error) throw new Error(r?.error || 'no answer'); return r; }
       : null;
-    Docket.mount(host, { load: Docket.loadCanvas, setDone: Docket.setDoneCanvas, css: chrome.runtime.getURL('src/docket.css'), campus });
+    Docket.mount(host, { load: Docket.loadCanvas, setDone: Docket.setDoneCanvas, user: Docket.userId, css: chrome.runtime.getURL('src/docket.css'), campus });
   }
 }

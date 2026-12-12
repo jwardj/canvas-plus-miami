@@ -3,7 +3,6 @@
 Owned by product-manager. Keep it under 50 lines. Ordered by value; S/M/L = size. `## Now` is Josh's bar (Dec 11): big improvements, 2 to 4 times better than Canvas (see `docs/RESEARCH.md`). Work it top-down, one milestone per run. A trust bug in shipped work (wrong date, missing item, wrong done state, data leaving origin, another user's data) still jumps the queue.
 
 ## Now (big bets, in order)
-- [ ] Bet 2a, since you last looked: per-user snapshot (`/api/v1/users/self` id, key `docket:seen:<id>`, ids + due + graded only, no titles) in localStorage; one line under the headline: "Since Tue: 2 new, 1 moved (Lab 11 is now Thu 5 PM), 1 graded", each a link; Dismiss clears it (M; research 3)
 - [ ] Bet 2b, feedback and replies: "New feedback", "Graded 18/20", "3 replies" tags from planner `new_activity`, submissions `has_feedback`, `unread_count`; counted in the digest (S)
 - [ ] Bet 3, find anything due: search box in the panel (not the band), `/` focuses it, filters title and course across every group including Later and No due date; Esc clears (S; research 5)
 - [ ] Bet 4, reminders: off by default; turning it on asks Chrome for this Canvas host only (`chrome.permissions.request`), then a service-worker alarm every 30 min reads planner items and notifies once per item at 24 h and 3 h if not submitted; clicking opens the item (M; research 7)
@@ -40,6 +39,7 @@ Owned by product-manager. Keep it under 50 lines. Ordered by value; S/M/L = size
 - [ ] Toolbar popup (M); per-item effort (M); custom Canvas domains (M); course nicknames; hide/snooze; `.ics` export; icons + store listing (S each); Gradescope (L, research first)
 
 ## Shipped
+- [x] Iter 9: since you last looked: "Since Tue: 2 new (...), 1 moved (Lab 11 report is now Tue, Dec 15 11:59 PM), 1 graded (...)" under the headline, titles linked; per-user snapshot of ids, due and graded only; Dismiss makes now the new baseline
 - [x] Iter 8: nothing drops off: missing_submissions (all time) merged and deduped by assignment id; Overdue says "2 days late", work due within 6 h says "in 3 h", absolute date in title and screen-reader text
 - [x] Dec 11, main session: miamioh.edu look (Georgia headlines, square corners, Light Tan bands, offset-outline red button); "On campus this week" band from events.miamioh.edu + Miami Central (day tabs, quick filters, staff and invite-only dropped); days 2-6 merged into "Coming up"
 - [x] Iter 7: due 00:00 counts as the day before ("Midnight"); big red "Open <next title>" button under the summary

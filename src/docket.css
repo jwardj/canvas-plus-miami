@@ -57,6 +57,11 @@ header :focus-visible { outline-color: #fff; }
 .go-wrap::after { content: ""; position: absolute; inset: 6px -6px -6px 6px; border: 2px solid var(--red); pointer-events: none; }
 .go { position: relative; z-index: 1; display: block; padding: 11px 20px; background: var(--red); color: #fff; font-weight: 700; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .go:hover { background: #ad102a; } /* Accent Red as a literal: dark theme repoints --bad to a light pink */
+/* Since you last looked: one quiet line under the headline; wraps on narrow screens. */
+.since { display: flex; align-items: baseline; gap: 12px; margin: -6px 0 20px; font-size: 14px; color: var(--ink-2); }
+.since p { flex: 1; min-width: 0; margin: 0; }
+.since a { color: var(--ink); text-underline-offset: 2px; }
+.since button { flex: none; font-size: 13px; padding: 3px 10px; }
 .error { margin: 14px 0 0; padding: 8px 12px; border-left: 3px solid var(--bad); font-size: 14px; }
 .note { margin: 8px 0; font-size: 14px; color: var(--ink-2); }
 

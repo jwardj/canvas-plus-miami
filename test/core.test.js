@@ -232,3 +232,33 @@ test('relative: how late, or a countdown inside 24 h', () => {
   assert.equal(D.relative(now, now), 'due now');
   assert.equal(D.relative(new Date(2026, 11, 9, 23, 59), new Date(2026, 11, 10, 0, 1)), '2 min late'); // midnight: not "1 day late"
 });
+
+test('since you last looked: new, moved, graded; gone and unchanged ignored; snapshot has no titles', () => {
+  const it = (id, due, extra = {}) => ({ id, type: 'assignment', title: `T ${id}`, due: due && new Date(due), done: false, graded: false, ...extra });
+  const before = [it('a:1', 1000), it('a:2', 2000), it('a:3', 3000, { done: true }), it('a:4', 4000), it('a:9', 9000), it('a:5', null)];
+  const snap = D.snapshot(before.concat({ id: 'calendar_event:1', type: 'calendar_event', title: 'E', due: new Date(1) }), new Date(500));
+  assert.deepEqual(Object.keys(snap).sort(), ['at', 'items']);
+  assert.deepEqual(snap.items['a:2'], { due: 2000, graded: false });
+  assert.equal(snap.items['calendar_event:1'], undefined);
+  assert.ok(!JSON.stringify(snap).includes('T a'));
+  const now = [
+    it('a:1', 1000), // unchanged
+    it('a:2', 2500), // moved
+    it('a:3', 3000, { done: true, graded: true }), // graded
+    it('a:5', 5000), // was undated: not "moved"
+    it('a:6', 6000), // new
+    it('a:7', 7000, { done: true }), // new but done: not reported
+    { id: 'announcement:8', type: 'announcement', title: 'A', due: new Date(8000) }, // never tracked
+    // a:4 and a:9 are gone: ignored
+  ];
+  const ch = D.since(now, snap);
+  assert.deepEqual(ch.new.map((i) => i.id), ['a:6']);
+  assert.deepEqual(ch.moved.map((i) => i.id), ['a:2']);
+  assert.deepEqual(ch.graded.map((i) => i.id), ['a:3']);
+  assert.deepEqual(D.since(before, snap), { new: [], moved: [], graded: [] });
+});
+
+test('snapshot stores an unparseable due as null', () => {
+  const snap = D.snapshot([{ id: 'a:1', type: 'assignment', title: 'X', due: new Date('nope'), graded: false }], new Date(1));
+  assert.deepEqual(snap.items['a:1'], { due: null, graded: false });
+});

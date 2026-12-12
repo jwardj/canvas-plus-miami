@@ -23,10 +23,21 @@
   const saves = window.saves = [];
   // ?now=2026-12-11T23:50 starts the clock there and lets it run (tests the minute tick and midnight rollover).
   const skew = q.get('now') ? new Date(q.get('now')) - Date.now() : 0;
+  // "Since you last looked": a synthetic snapshot from 3 days ago (2 new, 1 moved, 1 graded) unless ?keep. ?seen=off: no user id.
+  const fixture = (t) => Docket.merge(DocketFixture(t), DocketFixture.missing(t), DocketFixture.courses, DocketFixture.colors);
+  if (q.get('seen') !== 'off' && !q.has('keep')) {
+    const t = new Date(Date.now() + skew), items = fixture(t), s = Docket.snapshot(items, new Date(+t - 3 * Docket.DAY));
+    const id = (p) => items.find((i) => i.title.startsWith(p)).id;
+    delete s.items[id('Final project report')]; delete s.items[id('Quiz 9')];
+    s.items[id('Lab 11 report')].due -= 2 * Docket.DAY;
+    s.items[id('Problem set 12')].graded = false;
+    localStorage.setItem('docket:seen:dev', JSON.stringify(s));
+  }
   Docket.mount(host, {
+    user: async () => (q.get('seen') === 'off' ? null : 'dev'),
     css: '../src/docket.css',
     now: () => new Date(Date.now() + skew),
-    load: async (now) => { await wait(q.get('loadMs')); if (q.get('fail')) throw Object.assign(new Error(`Canvas answered ${q.get('fail')}`), { status: +q.get('fail') }); return Docket.merge(DocketFixture(now), DocketFixture.missing(now), DocketFixture.courses, DocketFixture.colors); },
+    load: async (now) => { await wait(q.get('loadMs')); if (q.get('fail')) throw Object.assign(new Error(`Canvas answered ${q.get('fail')}`), { status: +q.get('fail') }); return fixture(now); },
     campus: q.get('campus') === 'off' ? null : async () => {
       await wait(q.get('loadMs'));
       if (q.get('campus') === 'fail') throw new Error('HTTP 503');
