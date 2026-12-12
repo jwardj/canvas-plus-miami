@@ -125,3 +125,33 @@ test('toIcs: an all-day event on the DST change keeps its local date', () => {
   const start = new Date(2026, 10, 1), ics = C.toIcs({ id: 'x', title: 'Fall back', start, end: null, allDay: true }, new Date(0));
   assert.ok(ics.includes('DTSTART;VALUE=DATE:20261101\r\n') && ics.includes('DTEND;VALUE=DATE:20261102\r\n'));
 });
+
+test('list: Localist 12:00 AM events keep their time; Miami Central midnight listings stay all-day', () => {
+  const at = (d, h) => new Date(2026, 11, d, h).toISOString();
+  const evs = [
+    { id: 'mu:1', title: 'Late Night Skate', start: at(12, 0), end: at(12, 2), allDay: false, src: 'mu' },
+    { id: 'mc:1', title: 'Art wall', start: at(13, 0), end: null, src: 'mc' },
+    { id: 'mc:2', title: 'Book sale', start: at(14, 0), end: at(15, 0), src: 'mc' },
+  ];
+  const out = C.list(evs, now, 7), get = (id) => out.find((e) => e.id === id);
+  assert.equal(get('mu:1').allDay, false);
+  assert.match(C.toIcs(get('mu:1'), now), /DTSTART:\d{8}T\d{6}Z\r\nDTEND:\d{8}T\d{6}Z\r\n/);
+  assert.equal(get('mc:1').allDay, true);
+  assert.equal(get('mc:2').allDay, true);
+});
+
+test('fromCache: tampered session cache is ignored or cleaned', () => {
+  for (const bad of [undefined, null, {}, 'x', 5]) assert.equal(C.fromCache(bad), null);
+  const out = C.fromCache([
+    { id: 1, title: 'Ok', start: '2026-12-12T18:00:00Z', url: 'javascript:alert(1)', tags: 5 },
+    { id: 2, title: 'Data', start: '2026-12-12T18:00:00Z', url: 'data:text/html,x' },
+    { id: 3, title: 'Good', start: '2026-12-12T18:00:00Z', url: 'https://events.miamioh.edu/e/1', tags: ['Food', 7] },
+    { id: 4, title: {}, start: '2026-12-12T18:00:00Z' },
+    { id: 5, title: 'No start', start: 123 },
+    null,
+  ]);
+  assert.deepEqual(out.map((e) => [e.id, e.url]), [[1, null], [2, null], [3, 'https://events.miamioh.edu/e/1']]);
+  assert.deepEqual(out[2].tags, ['Food', '7']);
+  assert.doesNotThrow(() => C.list(out, now, 7));
+  assert.equal(C.https('javascript:alert(1)'), null);
+});

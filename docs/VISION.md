@@ -40,7 +40,7 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 | What changed since your last visit | ~ emails per change [^12] | ~ "New Activity" pills [^4] | ? | ? | ✓ "Since Tue" line [^14] |
 | Search everything due | ✗ [^12] | ✗ | ? | ? | ✓ header search, `/` [^14] |
 | Opt-in desktop reminder before due | ? | ? | ? | ? | ~ opens the item, tied to the Canvas user; turning off can leave the list and alarm behind [^15][^16] |
-| Exams and finals flagged | ? | ? | ? | ✗ no exam signal in options [^16] | ✗ quizzes look like homework [^16] |
+| Exams and finals flagged | ? | ? | ? | ✗ no exam signal in options [^16] | ~ "Exam" tag, countdown, "Midterm 2 in 4 days." headline; a quiz named "Midterm Course Feedback" also counts [^17] |
 
 [^1]: Sidebar To Do shows at most 7 items (https://community.canvaslms.com/t5/Canvas-Question-Forum/To-Do-Items/m-p/587703); PSU and Iowa reported To Do/List View missing assigned work (https://www.it.psu.edu/?p=239160, https://its.uiowa.edu/alert/10226, https://its.uiowa.edu/alert/10876).
 [^2]: Missing-items banner reads the opportunities feed with no date window (canvas-lms `ui/shared/planner/components/MissingAssignments/index.tsx`).
@@ -65,6 +65,8 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 [^15]: Iteration 16 review of iter 15: code-reviewer #1 and qa-expert #1 (relative `html_url` makes `new URL()` throw in `src/bg.js:44`, no tab opens); code-reviewer #2 and qa-expert #6 (reminder list in device-wide `chrome.storage.local`, not cleared on 401). Shipped iterations 12 and 13 per `docs/LOG.md`.
 
 [^16]: Iteration 20 review: ux-researcher read Better Canvas `js/content.js` (github.com/UseBetterCanvas/bettercanvas; options include hover_preview, todo_overdues, hide_completed, assignment_states, none for exams) and bettercampus.com pricing (Subtasks, Work Times, Calendar Sync are Pro, $119/yr); no exam signal in Docket `src/`. qa-expert ran `D.progress` with 5 items done Mon-Wed and 3 open Fri: "0 of 3" (`src/docket.js:129`). code-reviewer: `src/bg.js:15-18` writes the list after an await, so the turn-off cleanup at `bg.js:26-27` can run first, and `check()` (`bg.js:33-35`) returns without cleaning up. accessibility-tester: `keyOf()` in `src/ui.js` has no key for group summaries or Since links.
+
+[^17]: Shipped iterations 21-22 (`docs/LOG.md`, `src/docket.js:126-128` isExam). Iteration 24 qa-expert: titles with feedback, survey, wrapper, corrections, reflection or accommodation still pass isExam and reach the headline.
 
 ## Non-goals
 

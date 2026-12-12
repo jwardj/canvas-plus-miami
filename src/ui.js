@@ -51,7 +51,7 @@
     // Every push carries the Canvas user id: the worker never fires another user's list. Signed out pushes an empty list.
     const pushRemind = () => { if (remind && state.remind && state.uid) remind.push(D.remindList(state.items, now(), location.origin), state.uid); };
     remind?.get().then((on) => { state.remind = !!on; render(); }, () => {});
-    try { const c = JSON.parse(sessionStorage.getItem('docket:campus') || 'null'); if (c) Object.assign(state, { cev: c.events, cat: c.at, cpartial: c.partial }); } catch { /* refetch */ }
+    try { const c = JSON.parse(sessionStorage.getItem('docket:campus') || 'null'), evs = C?.fromCache(c?.events); if (evs) Object.assign(state, { cev: evs, cat: c.at, cpartial: c.partial }); } catch { /* refetch */ }
 
     // Campus events: public Miami calendars, refreshed at most hourly (they change slowly).
     async function refreshCampus(force) {

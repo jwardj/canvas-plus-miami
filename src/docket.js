@@ -122,10 +122,11 @@
   // Exams: only quizzes and calendar events (a discussion or assignment named "Final ..." is coursework about the exam).
   // exam(s) and midterm(s) always count; final and test only when no word follows them, so "Unit 3 test", "Test 2" and
   // "ECE 287 Final, Benton 102" count but "test cases", "testbench" and "Final project report" don't.
-  // Practice, review sessions, solutions and grade posts aren't the exam: "Exam review session", "Midterm grades posted".
+  // Practice, review sessions, solutions, grade posts and paperwork around it aren't the exam: "Exam review session",
+  // "Midterm grades posted", "Midterm Course Feedback", "Exam Wrapper", "Exam 2 Corrections", "Exam Accommodation Request".
   const isExam = (it) => (it.type === 'quiz' || it.type === 'calendar_event')
     && (/\b(exams?|mid-?terms?)\b/i.test(it.title) || /\b(final|(?<!-)test)\b(?!\s+[a-z])/i.test(it.title)) // "Self-test", "Pre-test" aren't
-    && !/\b(practice|review|prep|solutions?|grades?|makeup|sign-?up|study|mock|(?:pre|self|post)-test)\b/i.test(it.title);
+    && !/\b(practice|review|prep|solutions?|grades?|makeup|sign-?up|study|mock|feedback|surveys?|wrappers?|corrections?|accommodation\s+requests?|reflections?|(?:pre|self|post)-test)\b/i.test(it.title);
   // Countdown in words for the exam tag: "today", "tomorrow", "in 3 days"; '' once it's past.
   const countdown = (due, now = new Date()) => { const d = due && !isNaN(due) ? dayDiff(due, now) : -1; return d < 0 || due < now ? '' : d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`; };
 
@@ -263,8 +264,9 @@
     try {
       const c = JSON.parse(raw);
       if (uid == null || uid === '' || String(c.uid) !== String(uid) || !Array.isArray(c.items)) return null;
-      // sessionStorage is writable by any script on the page: re-check what goes into href and style.
+      // sessionStorage is writable by any script on the page: re-check what goes into href, style and API paths.
       return { at: c.at, partial: !!c.partial, items: c.items.filter(isObj).map((i) => ({ ...i, due: i.due ? new Date(i.due) : null, points: num(i.points),
+        title: String(i.title ?? ''), type: String(i.type ?? ''), overrideId: num(i.overrideId), plannableId: num(i.plannableId), // ids go into API paths
         url: typeof i.url === 'string' && sameOrigin(i.url) ? i.url : null, color: /^#[0-9a-f]{3,8}$/i.test(i.color) ? i.color : null })) };
     } catch { return null; }
   }

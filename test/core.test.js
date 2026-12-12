@@ -253,6 +253,17 @@ test('readCache drops unsafe urls and non-hex colors from a tampered cache', () 
   assert.equal(c[0].points, 10);
 });
 
+test('readCache coerces ids, title and type so they are safe in API paths and sorting', () => {
+  globalThis.location = { origin: 'https://canvas.test' };
+  const items = [
+    { id: 'a', title: {}, type: 5, overrideId: '1/../../users/self', plannableId: 'x/y', due: '2026-12-12T10:00:00Z' },
+    { id: 'b', title: 123, overrideId: '7', plannableId: 9, due: '2026-12-12T10:00:00Z' },
+  ];
+  const c = D.readCache(JSON.stringify({ uid: 1, at: 0, items }), 1).items;
+  assert.deepEqual(c.map((i) => [i.overrideId, i.plannableId, typeof i.title, typeof i.type]), [[null, null, 'string', 'string'], [7, 9, 'string', 'string']]);
+  assert.doesNotThrow(() => D.since(c, { items: {} })); // sorts by due then title: same due compares the titles
+});
+
 test('loadCanvas flags partial when missing_submissions fails, and only then', async () => {
   globalThis.location = { origin: 'https://canvas.test' };
   for (const fail of [false, true]) {
@@ -477,10 +488,11 @@ test('kept ids stay in their date group while done', () => {
 
 test('isExam: whole-word final/midterm/exam/test on quizzes and events only', () => {
   const q = (title, type = 'quiz') => D.isExam({ title, type });
-  for (const t of ['Final exam', 'ECE 287 midterm', 'Midterm 2: Amplifiers', 'Unit 3 Test', 'Test 2', 'ECE 287 Final, Benton 102', 'FINAL', 'Exams week'])
+  for (const t of ['Final exam', 'ECE 287 midterm', 'Midterm 2: Amplifiers', 'Unit 3 Test', 'Test 2', 'ECE 287 Final, Benton 102', 'FINAL', 'Exams week', 'Exam 1 (with accommodations)', 'Midterm Exam - Accommodations', 'Request Systems Midterm'])
     assert.equal(q(t), true, t);
   assert.equal(q('Final exam, Benton 102', 'calendar_event'), true);
-  for (const t of ['Exam review session', 'Midterm grades posted', 'Exam 2 solutions', 'Practice exam 2', 'Final exam prep quiz', 'Pre-test', 'test cases', 'Testbench walkthrough', 'Final project report', 'Quiz 9: MOSFET small-signal model', 'Finals-adjacent', 'Contest', 'examples'])
+  for (const t of ['Exam review session', 'Midterm grades posted', 'Exam 2 solutions', 'Practice exam 2', 'Final exam prep quiz', 'Pre-test', 'test cases', 'Testbench walkthrough', 'Final project report', 'Quiz 9: MOSFET small-signal model', 'Finals-adjacent', 'Contest', 'examples',
+    'Midterm Course Feedback', 'Midterm Feedback Survey', 'Exam Wrapper', 'Exam 2 Corrections', 'Exam Accommodation Request', 'Final Exam Reflection'])
     assert.equal(q(t), false, t);
   for (const type of ['discussion_topic', 'assignment', 'planner_note', 'announcement']) assert.equal(q('Final exam reflection post', type), false, type);
   assert.equal(find('Final exam, Benton').type === 'calendar_event' && D.isExam(find('Final exam, Benton')), true);
@@ -517,4 +529,5 @@ test('isExam hyphens and nextExam headline phrase', () => {
   assert.equal(D.nextExam([ex('Final exam', new Date(2026, 11, 19, 9))], now), ''); // 8 days out
   assert.equal(D.nextExam([ex(': Midterm 2', new Date(2026, 11, 13, 9))], now), 'Midterm 2 in 2 days');
   assert.equal(D.nextExam([ex('Unit 3 Test', new Date(2026, 11, 12, 9))], now), 'Unit 3 Test tomorrow');
+  assert.equal(D.nextExam([ex('Midterm Course Feedback', new Date(2026, 11, 13, 9))], now), ''); // a survey, not the exam
 });

@@ -91,7 +91,10 @@
     const today = startOfDay(now), to = new Date(today); to.setDate(to.getDate() + days);
     const evs = (events || []).map((e) => {
       const start = new Date(e.start), end = e.end ? new Date(e.end) : null;
-      const allDay = !!e.allDay || (start.getHours() === 0 && start.getMinutes() === 0); // a 12:00 AM start is an all-day listing
+      const midnight = (d) => d && d.getHours() === 0 && d.getMinutes() === 0;
+      // Miami Central has no all-day flag: a 12:00 AM start with no end (or ending at midnight) is an all-day listing.
+      // Localist says all_day itself, so its 12:00 AM events ("Late Night Skate") keep their time.
+      const allDay = !!e.allDay || (e.src !== 'mu' && midnight(start) && (!end || midnight(end)));
       return { ...e, start, end, allDay, kinds: kinds(e) };
     })
       .filter((e) => e.title && !isNaN(e.start) && !STAFF.test(e.title) && e.start >= today && e.start < to)
@@ -137,6 +140,11 @@
     };
   }
 
+  // Campus events saved in sessionStorage (any script on the page can write there): not an array -> null (refetch);
+  // entries without a string title and start are dropped; links re-checked as plain https; tags forced to strings.
+  const fromCache = (evs) => (Array.isArray(evs) ? evs.filter((e) => e && typeof e.title === 'string' && typeof e.start === 'string')
+    .map((e) => ({ ...e, url: https(e.url), tags: Array.isArray(e.tags) ? e.tags.map(String) : [] })) : null);
+
   // One event (as list() returns it) as an RFC 5545 file for the student's own calendar app. Built here; nothing is sent.
   // Repeats (e.more) aren't expanded: the file holds the first date.
   const txt = (s) => String(s).replace(/[\\;,]/g, '\\$&').replace(/\r\n|[\r\n]/g, '\\n');
@@ -168,7 +176,7 @@
   // A safe download name: no path or control characters, no half emoji, "event.ics" when nothing is left.
   const icsName = (title) => `${Array.from(String(title ?? '').replace(/[\\/:*?"<>|\s\p{C}]+/gu, '-')).slice(0, 60).join('').replace(/^[-.]+|[-.]+$/g, '') || 'event'}.ics`;
 
-  const api = { LOCALIST, CENTRAL, KINDS: KINDS.map(([k, label]) => ({ k, label })), fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
+  const api = { LOCALIST, CENTRAL, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, fromCache, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Campus = api;
 })(typeof self !== 'undefined' ? self : globalThis);
