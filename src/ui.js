@@ -33,7 +33,7 @@
     shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><div class="app"></div>`; // link added once: no restyle flash per render
     const app = shadow.querySelector('.app');
     const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', showDone: localStorage.getItem('docket:done') === '1', at: 0, error: '', loading: true, saving: {}, saved: {},
-      cev: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', remind: false, keep: new Set() };
+      cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', remind: false, keep: new Set() };
     const colorOf = (it) => it.color || FALLBACK[Math.abs(String(it.courseId ?? it.course).split('').reduce((h, c) => h * 31 + c.charCodeAt(0), 7)) % FALLBACK.length];
 
     localStorage.removeItem('docket:v1'); // the item cache used to live here; it now ends with the tab
@@ -55,7 +55,7 @@
     const keepSaved = () => localStorage.setItem('docket:saved-ev', JSON.stringify(state.sev));
     if (C) keepSaved();
     if (state.kind === 'saved' && !state.sev.length) state.kind = ''; // nothing left to show under "Saved"
-    try { const c = JSON.parse(sessionStorage.getItem('docket:campus') || 'null'), evs = C?.fromCache(c?.events); if (evs) Object.assign(state, { cev: evs, cat: c.at, cpartial: c.partial }); } catch { /* refetch */ }
+    try { const c = JSON.parse(sessionStorage.getItem('docket:campus') || 'null'), evs = C?.fromCache(c?.events); if (evs) Object.assign(state, { cev: evs, cdates: C.fromCache(c.dates) || [], cat: c.at, cpartial: c.partial }); } catch { /* refetch */ }
 
     // Campus events: public Miami calendars, refreshed at most hourly (they change slowly).
     async function refreshCampus(force) {
@@ -63,8 +63,8 @@
       state.cloading = true; state.cerr = ''; render();
       try {
         const r = await campus();
-        Object.assign(state, { cev: r.events || [], cat: +now(), cpartial: r.partial || '' });
-        sessionStorage.setItem('docket:campus', JSON.stringify({ at: state.cat, events: state.cev, partial: state.cpartial }));
+        Object.assign(state, { cev: r.events || [], cdates: r.dates || [], cat: +now(), cpartial: r.partial || '' });
+        sessionStorage.setItem('docket:campus', JSON.stringify({ at: state.cat, events: state.cev, dates: state.cdates, partial: state.cpartial }));
       } catch (e) {
         state.cerr = `Couldn't load campus events (${e.message}). Your coursework above is not affected.`;
       }
@@ -175,11 +175,16 @@
             <span class="meta">${[e.org, e.place].filter(Boolean).map(esc).join(', ')}${e.more ? ` <span>(${e.more + 1} days)</span>` : ''}<a class="ics" download="${esc(C.icsName(e.title))}" href="${esc(`data:text/calendar;charset=utf-8,${encodeURIComponent(C.toIcs(e, t))}`)}" aria-label="${esc(`Add to calendar: ${e.title}`)}">Add to calendar</a><button type="button" class="ics" data-save="${esc(e.id)}" aria-pressed="${saved(e)}" aria-label="${esc(`${saved(e) ? 'Saved' : 'Save'}: ${e.title}`)}">${saved(e) ? 'Saved' : 'Save'}</button></span>
           </span>
         </li>`;
+      // Miami's academic dates (exam week, breaks): "Mon, Dec 14", "Mon, Dec 14 – Mon, Jan 4", "Fri, Dec 11, 3:00 PM".
+      const md = (d) => new Date(d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+      const mdates = C.dates(state.cdates, t).map((e) => `<li><span class="md">${esc(e.allDay ? md(e.start) + (e.end ? ` – ${md(e.end)}` : '') : `${md(e.start)}, ${clock(new Date(e.start))}`)}</span>
+          ${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.title)}</a>` : esc(e.title)}</li>`).join('');
       return `<section class="campus" aria-labelledby="dk-campus">
         <div class="sec-head">
           <h3 id="dk-campus">On campus this week</h3>
           <p class="src">Public events from Miami's events calendar and Miami Central. Titles open the event page, where you can RSVP.</p>
         </div>
+        ${mdates ? `<div class="mdates"><h4 id="dk-mdates">Miami dates</h4><ul aria-labelledby="dk-mdates">${mdates}</ul></div>` : ''}
         ${state.cerr ? `<p class="error" role="alert">${esc(state.cerr)}</p>` : ''}
         ${state.cpartial ? `<p class="note">${esc(state.cpartial)} didn't answer, so some events are missing.</p>` : ''}
         ${!state.cat && state.cloading ? '<p class="note">Loading campus events…</p>' : !state.cat ? '' : `

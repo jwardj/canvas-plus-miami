@@ -64,12 +64,13 @@ test('list: window, over events, repeats, and duplicates across calendars', () =
 
 test('load: one calendar failing still returns the other', async () => {
   const f = F.campus(now);
-  const fetchFn = async (u) => (u.startsWith(C.LOCALIST)
+  const fetchFn = async (u) => (u.startsWith(C.LOCALIST) && u !== C.DATES
     ? { ok: true, json: async () => f.localist }
     : { ok: false, status: 503 });
   const r = await C.load(fetchFn, now);
   assert.equal(r.partial, 'Miami Central');
   assert.ok(r.events.length > 0 && r.events.every((e) => e.src === 'mu'));
+  assert.deepEqual(r.dates, []); // the academic calendar failing hides the dates, nothing else
   await assert.rejects(C.load(async () => ({ ok: false, status: 500 }), now));
 });
 
@@ -210,4 +211,34 @@ test('saved all-day repeat stays saved on its later days (each day has its own i
   assert.deepEqual(shown.map((e) => e.id), ['mu:12']);
   assert.ok(sev.some((s) => s.key === C.savedKey(shown[0])), 'today\'s row of the repeat reads as saved');
   assert.deepEqual(C.fromSaved(stored, new Date(2026, 11, 14, 9)), [], 'gone after its last day');
+});
+
+test('dates: daily repeats fold into a range; past, over-30-days and extras dropped; titles stay data', async () => {
+  const f = F.campus(now), raw = C.fromLocalist(f.provost);
+  const d = C.dates(raw, now, 5);
+  assert.deepEqual(d.map((e) => e.title), ['Final Exam Week', 'Fall Commencement Ceremony', 'Winter Break for Students']);
+  const exam = d[0], s = new Date(exam.start), e = new Date(exam.end);
+  assert.equal(exam.allDay, true);
+  assert.equal(Math.round((e - s) / 864e5), 3);
+  assert.equal(d[1].allDay, false); // timed: keeps its time and end
+  assert.equal(new Date(d[1].start).getHours(), 15);
+  assert.deepEqual(C.dates(d, now, 5), d); // re-run on saved output
+  assert.equal(C.dates(raw, now).length, 3);
+  assert.equal(C.dates(raw, now, 1).length, 1);
+  const far = new Date(+now + 31 * 864e5).toISOString();
+  assert.deepEqual(C.dates([{ id: 'x', title: 'Spring Classes Begin', start: far, allDay: true }], now), []);
+  const [x] = C.dates([{ id: 'y', title: '<script>alert(1)</script>', start: now.toISOString(), allDay: false, url: 'javascript:alert(1)' }], now);
+  assert.equal(x.title, '<script>alert(1)</script>');
+  assert.equal(x.url, null);
+  // separate runs of one title stay apart; a timed and an all-day of one title stay apart; a finished timed one goes
+  const day = (k, h = 0) => { const x = new Date(now); x.setHours(h, 0, 0, 0); x.setDate(x.getDate() + k); return x.toISOString(); };
+  const closed = C.dates(['a', 'b', 'c'].map((id, i) => ({ id, title: 'University Closed', start: day([1, 2, 9][i]), allDay: true })), now, 5);
+  assert.deepEqual(closed.map((g) => [new Date(g.start).getDate(), g.end && new Date(g.end).getDate()]), [[new Date(day(1)).getDate(), new Date(day(2)).getDate()], [new Date(day(9)).getDate(), null]]);
+  assert.equal(C.dates([{ id: 'a', title: 'Commencement', start: day(1), allDay: true }, { id: 'b', title: 'Commencement', start: day(1, 10), allDay: false }], now, 5).length, 2);
+  const at10 = new Date(day(0, 10)), past = C.dates([{ id: 'p', title: 'Breakfast', start: day(0, 8), end: day(0, 9), allDay: false }], at10);
+  assert.deepEqual(past, []);
+  // load: the dates feed's instances aren't listed again as events
+  const r = await C.load(async (u) => (u === C.DATES ? { ok: true, json: async () => f.provost } : u.startsWith(C.LOCALIST) ? { ok: true, json: async () => ({ events: [...f.localist.events, ...f.provost.events] }) } : { ok: true, text: async () => f.ics }), now);
+  assert.equal(r.dates.length, 3);
+  assert.ok(!r.events.some((e) => /Final Exam|Commencement/.test(e.title)));
 });

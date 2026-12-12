@@ -128,6 +128,12 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .campus { margin: 8px -24px 0; padding: 22px 24px 20px; background: var(--band); border-top: 1px solid var(--rule); }
 .sec-head h3 { font: 400 23px/1.2 var(--serif); }
 .src { margin: 4px 0 14px; font-size: 13px; color: var(--ink-2); max-width: 46em; }
+.mdates { margin: 0 0 14px; font-size: 13.5px; }
+.mdates h4 { margin: 0 0 2px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.mdates ul { margin: 0; }
+.mdates li { padding: 2px 0; }
+.mdates .md { margin-right: 10px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.mdates a { color: var(--ink); text-underline-offset: 2px; }
 .kinds, .cdays { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 .kinds button { font-size: 13px; padding: 4px 10px; background: var(--bg); }
 .cdays button { display: flex; gap: 6px; align-items: baseline; font-size: 13px; padding: 5px 10px; background: var(--bg); }

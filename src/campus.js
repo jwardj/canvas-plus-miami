@@ -6,6 +6,7 @@
   const DAY = 864e5;
   const LOCALIST = 'https://events.miamioh.edu/api/2/events';
   const CENTRAL = 'https://miamicentral.miamioh.edu/ical/miamioh/ical_miamioh.ics';
+  const DATES = 'https://events.miamioh.edu/api/2/events?group_id=31272005967183&days=60&pp=100'; // the Provost's academic calendar
   const https = (u) => (/^https:\/\/[^/\\]/i.test(u || '') ? u : null); // links open off Canvas, so only plain https
   const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
   const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -128,11 +129,30 @@
     return out;
   }
 
+  // Academic dates (classes begin, final exam week, breaks) from fromLocalist(): a daily all-day repeat folds into one
+  // range by title. Kept: not over before today, first day within 30 days. Idempotent, so ui can re-run it on saved output.
+  function dates(events, now, n = 3) {
+    const today = startOfDay(now), until = +today + 30 * DAY, open = new Map(), out = [];
+    const evs = (events || []).map((e) => ({ e, s: new Date(e.start) })).filter(({ e, s }) => e.title && !isNaN(s)).sort((a, b) => a.s - b.s);
+    for (const { e, s } of evs) {
+      // a folded range carries its last day in end; a timed event is over at its end (or an hour in)
+      const last = e.allDay ? new Date(e.end || e.start) : new Date(e.end || +s + 36e5);
+      if (isNaN(last)) continue;
+      const k = `${norm(e.title)}|${!!e.allDay}`, g = open.get(k);
+      // extend only a run of consecutive days: "University Closed" Dec 24-25 and Jan 1 stay two entries
+      if (g && e.allDay && startOfDay(s) - startOfDay(g.last) <= DAY + 36e5) { if (last > g.last) g.last = last; continue; }
+      const ng = { id: e.id, title: e.title, s, last, allDay: !!e.allDay, url: https(e.url) };
+      open.set(k, ng); out.push(ng);
+    }
+    return out.filter((g) => (g.allDay ? g.last >= today : g.last >= now) && +g.s < until).slice(0, n)
+      .map((g) => ({ id: g.id, title: g.title, start: iso(g.s), end: g.allDay ? (+startOfDay(g.last) > +startOfDay(g.s) ? iso(g.last) : null) : iso(g.last), allDay: g.allDay, url: g.url }));
+  }
+
   // Fetch both calendars (bg.js passes its fetch). One failing still shows the other.
   async function load(fetchFn, now = new Date()) {
     const from = startOfDay(now), to = new Date(+from + 15 * DAY);
     const get = async (u) => { const r = await fetchFn(u, { credentials: 'omit', referrerPolicy: 'no-referrer' }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r; };
-    const [mu, mc] = await Promise.allSettled([
+    const [mu, mc, pv] = await Promise.allSettled([
       (async () => {
         const out = [];
         for (let p = 1; p <= 5; p++) { // 100 per page; a busy semester week is a few hundred instances
@@ -143,10 +163,13 @@
         return out;
       })(),
       get(CENTRAL).then((r) => r.text()).then((t) => fromIcs(t, from, to)),
+      get(DATES).then((r) => r.json()).then(fromLocalist), // optional: failing just hides the dates
     ]);
+    const pvIds = new Set((pv.value || []).map((e) => e.id)); // listed as dates, so not again as events
     if (mu.status === 'rejected' && mc.status === 'rejected') throw new Error(String(mu.reason?.message || mu.reason));
     return {
-      events: [...(mu.value || []), ...(mc.value || [])],
+      events: [...(mu.value || []).filter((e) => !pvIds.has(e.id)), ...(mc.value || [])],
+      dates: dates(pv.value, now),
       partial: mu.status === 'rejected' ? "Miami's events calendar" : mc.status === 'rejected' ? 'Miami Central' : '',
     };
   }
@@ -209,7 +232,7 @@
   // A safe download name: no path or control characters, no half emoji, "event.ics" when nothing is left.
   const icsName = (title) => `${Array.from(String(title ?? '').replace(/[\\/:*?"<>|\s\p{C}]+/gu, '-')).slice(0, 60).join('').replace(/^[-.]+|[-.]+$/g, '') || 'event'}.ics`;
 
-  const api = { LOCALIST, CENTRAL, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
+  const api = { LOCALIST, CENTRAL, DATES, dates, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Campus = api;
 })(typeof self !== 'undefined' ? self : globalThis);

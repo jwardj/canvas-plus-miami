@@ -80,7 +80,17 @@
       ve(8, 'Info Session: Co-op and Internship Search', t(5, 17, 30), 60, 'Center for Career Exploration', 'Armstrong Pavilion', 'Workshops and Training', 'Career oriented,Food provided'),
       ve(9, 'Late Night Study Break', t(6, 22), 120, 'Student Engagement and Activities', 'King Library', 'Social event', 'Free,Food provided'),
       'END:VCALENDAR'].join('\r\n');
-    return { localist, ics };
+    // The Provost's academic calendar (same Localist shape): all-day dates are one instance per day, wall date with Oxford's offset.
+    const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T00:00:00-05:00`;
+    const days = (title, from, to) => ({ event: { id: ++id, title, status: 'live', private: false, localist_url: `https://events.miamioh.edu/event/demo-${id}`,
+      event_instances: Array.from({ length: to - from + 1 }, (_, i) => ({ event_instance: { id: 1000 * id + i, start: ymd(t(from + i, 0)), end: null, all_day: true } })) } });
+    const provost = { events: [
+      days('Last Day of Fall Semester Classes', -10, -10),
+      days('Final Exam Week', 0, 3),
+      days('Winter Break for Students', 5, 20),
+      lo('Fall Commencement Ceremony', t(2, 15), 120, 'Millett Hall', ''),
+    ] };
+    return { localist, ics, provost };
   }
   const api = Object.assign(fixture, { courses, colors, campus, missing });
   if (typeof module !== 'undefined') module.exports = api; else root.DocketFixture = api;
