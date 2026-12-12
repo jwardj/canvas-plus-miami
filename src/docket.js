@@ -153,6 +153,21 @@
     return out;
   }
 
+  // Reminders: open, unsubmitted work due in the next 25 h, as minimal records for the service worker (no done/event/announcement).
+  const remindList = (items, now) => items.filter((i) => work(i) && !i.submitted && i.due && i.due > now && i.due - now <= 25 * 36e5)
+    .map((i) => ({ id: i.id, title: i.title, course: i.course, url: i.url, due: +i.due }));
+  // Which notices are due now: one 24 h notice, one 3 h notice, keyed by id@due so a moved due date fires again.
+  // An item first seen inside 3 h only gets the 3 h one. sent = {key: ms} of notices already shown.
+  function reminders(list, now, sent = {}) {
+    const out = [];
+    for (const r of list) {
+      const ms = r.due - now, k = (w) => `${r.id}@${r.due}:${w}`;
+      if (ms > 0 && ms <= 3 * 36e5) { if (!sent[k(3)]) out.push({ key: k(3), ...r }); }
+      else if (ms > 3 * 36e5 && ms <= 24 * 36e5 && !sent[k(24)]) out.push({ key: k(24), ...r });
+    }
+    return out;
+  }
+
   // ---- Canvas API (same-origin: runs inside the logged-in Canvas tab) ----
 
   const nextLink = (h) => (h && h.match(/<([^>]+)>;\s*rel="next"/) || [])[1] || null;
@@ -218,7 +233,7 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { DAY, startOfDay, dueDay, dayDiff, normalize, merge, relative, groups, days, summary, nextUp, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, readCache, courseFilter, loadError };
+  const api = { DAY, startOfDay, dueDay, dayDiff, normalize, merge, relative, groups, days, summary, nextUp, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, readCache, courseFilter, loadError, remindList, reminders };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -27,13 +27,13 @@
   }
 
   function mount(host, opts) {
-    const { load, setDone = async () => null, css, cacheKey = 'docket:v1', now = () => new Date(), campus = null, user = null } = opts;
+    const { load, setDone = async () => null, css, cacheKey = 'docket:v1', now = () => new Date(), campus = null, user = null, remind = null } = opts;
     const C = root.Campus;
     const shadow = host.attachShadow({ mode: 'open' });
     shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><div class="app"></div>`; // link added once: no restyle flash per render
     const app = shadow.querySelector('.app');
     const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', showDone: localStorage.getItem('docket:done') === '1', at: 0, error: '', loading: true, saving: {}, saved: {},
-      cev: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '' };
+      cev: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', remind: false };
     const colorOf = (it) => it.color || FALLBACK[Math.abs(String(it.courseId ?? it.course).split('').reduce((h, c) => h * 31 + c.charCodeAt(0), 7)) % FALLBACK.length];
 
     localStorage.removeItem('docket:v1'); // the item cache used to live here; it now ends with the tab
@@ -47,6 +47,9 @@
       if (state.loadErr) state.error = D.loadError(state.loadErr, true); // the load failed first: now a saved list is on screen
       render();
     });
+    // Reminders are off until the stored choice says otherwise; the service worker gets only remindList records.
+    const pushRemind = () => { if (remind && state.remind) remind.push(D.remindList(state.items, now())); };
+    remind?.get().then((on) => { state.remind = !!on; render(); }, () => {});
     try { const c = JSON.parse(sessionStorage.getItem('docket:campus') || 'null'); if (c) Object.assign(state, { cev: c.events, cat: c.at, cpartial: c.partial }); } catch { /* refetch */ }
 
     // Campus events: public Miami calendars, refreshed at most hourly (they change slowly).
@@ -73,6 +76,7 @@
         state.uid = user ? await user().catch(() => null) : null; // read every load: another login in this tab gets its own cache
         sessionStorage.setItem(cacheKey, JSON.stringify({ uid: state.uid, at: state.at, items: state.items, partial: state.mpartial }));
         await seenBaseline().catch(() => {}); // storage full or blocked: just no "since" line
+        pushRemind();
       } catch (e) {
         if (e.status === 401) { sessionStorage.removeItem(cacheKey); state.items = []; state.at = 0; } // signed out: drop the old login's list
         state.loadErr = e; state.error = D.loadError(e, state.items.length > 0);
@@ -196,7 +200,7 @@
       const key = shadow.activeElement && keyOf(shadow.activeElement); // only move focus that was already in the panel
       app.innerHTML = `<section class="docket" aria-label="Docket: everything due">
         <header>
-          <div><h2 class="mark">Docket</h2><div class="who">Unofficial student tool. Your Canvas data stays in this tab.</div></div>
+          <div><h2 class="mark">Docket</h2><div class="who">Unofficial student tool. Your Canvas data stays in this browser.</div></div>
           <div class="controls">
             <label class="find"><span class="sr">Search title or course</span>
               <input type="search" data-act="q" value="${esc(state.q)}" placeholder="Search title or course" autocomplete="off" spellcheck="false">
@@ -205,6 +209,7 @@
               <select data-act="course"><option value="">All courses</option>${courses.map((c) => `<option value="${esc(c)}" ${c === state.course ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
             </label>
             <label class="chk"><input type="checkbox" data-act="done" ${state.showDone ? 'checked' : ''}> Show done</label>
+            ${remind ? `<label class="chk" title="Desktop reminder 24 h and 3 h before unsubmitted work is due"><input type="checkbox" data-act="remind" ${state.remind ? 'checked' : ''}> Remind me<span class="sr">: desktop reminder 24 h and 3 h before unsubmitted work is due</span></label>` : ''}
             <button type="button" data-act="refresh" ${state.loading ? 'aria-disabled="true"' : ''}>Refresh</button>
             <span class="status" aria-live="polite">${esc(status)}</span>
           </div>
@@ -245,6 +250,11 @@
       const el = e.target;
       if (el.dataset.act === 'course') { state.course = el.value; localStorage.setItem('docket:course', el.value); return render(); }
       if (el.dataset.act === 'done') { state.showDone = el.checked; localStorage.setItem('docket:done', el.checked ? '1' : ''); return render(); }
+      if (el.dataset.act === 'remind') {
+        state.remind = el.checked;
+        try { await remind.set(el.checked); pushRemind(); } catch { state.remind = !el.checked; render(); }
+        return;
+      }
       const id = el.dataset.id, it = id && state.items.find((i) => i.id === id);
       if (!it || id in state.saving) return;
       const want = el.checked;
@@ -256,6 +266,7 @@
         cur.overrideId = overrideId; cur.done = want;
         delete state.saving[id]; state.saved[id] = { done: want, overrideId, at: Date.now() }; // so a load already in flight can't undo it
         sessionStorage.setItem(cacheKey, JSON.stringify({ uid: state.uid, at: state.at, items: state.items, partial: state.mpartial }));
+        pushRemind(); // ticked done: no reminder for it
         setTimeout(render, 350); // let the strike-through land before the row moves
       } catch (err) {
         delete state.saving[id];

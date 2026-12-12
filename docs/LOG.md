@@ -195,3 +195,13 @@ Newest at the bottom. One entry per run, written by the orchestrator.
 - Screens: docs/screens/iter-14-light.png (fallback: iter-14-fail-light.png, iter-14-fail-dark.png; no list: iter-14-nolist-light.png)
 - Decided without Josh: I made the 3-line fix-round edit myself instead of another frontend-developer launch (to save usage); restored src/ui.js to CRLF after the builder converted it to LF; role files passed by path; manifest 0.2.6 → 0.2.7 (0.1.14 would go backwards); left the orphaned timers after a failed mount (console noise only, nothing on screen) as a backlog item.
 - Next candidates: Bet 4 reminders; week progress ("6 of 11 done this week").
+
+## Iteration 15 (recovered): reminders (2026-12-12 01:25)
+- Why: top `## Now` item (Bet 4, research 7). The run died after building and screenshotting, before it logged or committed; recovered by the next run.
+- Shipped:
+  - A "Remind me" box in the header. Tick it and you get a desktop notification 24 hours and 3 hours before anything you haven't submitted is due (only the 3-hour one if you first see it closer than that). Clicking the notification opens the assignment.
+  - Ticking an item done, or submitting it, stops its reminders. If a due date moves, you get reminded for the new time.
+- Checks: tests 33/33 (new `remindList` and `reminders` tests); screenshots retaken and read (light, dark, narrow): the checkbox sits with "Show done", no layout breaks. No review round (the dead run's verify step can't be told apart from a skipped one).
+- Screens: docs/screens/iter-15-light.png
+- Decided without Josh: the dead run used required `alarms`/`notifications`/`storage` permissions instead of the backlog's `chrome.permissions.request` (Chrome shows a "display notifications" line at install); kept, since nothing fires until the box is ticked. Check runs every 15 min, not 30. Notification clicks open only https `*.instructure.com` links. Committed the uncommitted `docs/ITERATE.md` edit (recovery wording, saved 01:12 today, before this run) as found. Manifest 0.2.7 → 0.2.8.
+- Next candidates: week progress ("6 of 11 done this week"); big weeks (exams flagged, heaviest day).

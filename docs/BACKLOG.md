@@ -3,7 +3,6 @@
 Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size. `## Now` is Josh's bar (Dec 11): 2 to 4 times better than Canvas (`docs/RESEARCH.md`). One milestone per run. A trust bug in shipped work (wrong date, missing item, wrong done state, data leaving origin, another user's data) jumps the queue.
 
 ## Now (in order)
-- [ ] Bet 4, reminders: opt-in, `chrome.permissions.request` for this Canvas host only; 30-min alarm reads planner items, notifies once per item at 24 h and 3 h if unsubmitted; click opens it (M; research 7)
 - [ ] Week progress: "6 of 11 done this week" by the headline, excluding 0-point items and events; ticked rows stay struck through until next load (S; research 6, ux12 #1)
 - [ ] Bet 5, big weeks: exams flagged with countdown (not "test cases"); runway names the heaviest day ("Tue: 3 things, 90 pts"); runway days link to their group (S/M, ux12 #4, ux7 #3)
 - [ ] Bet 6, campus part 2: save events (local); "Add to calendar" .ics; Miami "Dates & deadlines" as events; research the API filter first (M; research 8)
@@ -29,6 +28,7 @@ Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size
 - [ ] Toolbar popup/badge (M); keyboard j/k/x (S); per-item effort (M); custom Canvas domains (M); nicknames; snooze; `.ics` export; store listing (S each); Gradescope (L)
 
 ## Shipped
+- [x] Iter 15: opt-in "Remind me": desktop notice 24 h and 3 h before unsubmitted work is due; click opens it
 - [x] Iter 14: never vanish: mounts only on the real dashboard; a crash shows "Docket couldn't load" with Refresh; a failed first load no longer claims a saved list
 - [x] Iter 13: if Canvas's missing-work list fails, a note says so; old-course missing work shows its course code, not "Personal"
 - [x] Iter 12: stored state can't hide or leak: cached list paints only for the Canvas user who saved it; a saved course that no longer exists reads as All courses

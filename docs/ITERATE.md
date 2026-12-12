@@ -15,7 +15,7 @@ The roles are in `.claude/agents/*.md`. If `product-manager`, `ui-designer` and 
 - N = the highest iteration number in `docs/LOG.md` + 1. NN = N zero-padded to 2 digits.
 
 ## 1. Recover
-- Run `git status --porcelain`. If it's dirty, an earlier run died partway, usually at a usage limit. Run `node --test` and take screenshots. If the tests pass and the screenshots look right, commit with the message `iter <N-1> (recovered)` and log it. If not, run `git stash push -u -m "abandoned run <time>"` and log that.
+- Run `git status --porcelain`. If it's dirty, an earlier run died partway, usually at a usage limit. Run `node --test` and take screenshots. If the tests pass and the screenshots look right, commit with the message `iter <N> (recovered): <goal>` (the dead run was iteration N; it never logged), log it as Iteration N, then add 1 to N for this run. If not, run `git stash push -u -m "abandoned run <time>"` and log that.
 - Never run `git reset --hard`, never force anything, and never delete files that this run didn't create.
 
 ## 2. Look

@@ -40,7 +40,12 @@
   if (q.has('course')) localStorage.setItem('docket:course', q.get('course'));
   // ?q=lab types "lab" into the search box (for screenshots).
   // ?mount=fail makes mount throw after it attached its shadow root (the "Docket couldn't load" fallback, as content.js shows it).
+  // Reminders: a fake store in localStorage ('docket:remind'); window.pushes logs every list sent to the service worker. ?remind=on presets it on.
+  const pushes = window.pushes = [];
+  if (q.get('remind') === 'on') localStorage.setItem('docket:remind', '1');
+  const remind = { get: async () => localStorage.getItem('docket:remind') === '1', set: async (on) => localStorage.setItem('docket:remind', on ? '1' : ''), push: (items) => pushes.push(items) };
   try { Docket.mount(host, {
+    remind,
     user: async () => (q.get('seen') === 'off' ? null : 'dev'),
     css: '../src/docket.css',
     now: () => { if (q.get('mount') === 'fail') throw new Error('dev: mount=fail'); return new Date(Date.now() + skew); },

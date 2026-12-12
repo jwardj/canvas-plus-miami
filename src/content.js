@@ -8,7 +8,14 @@ if (location.pathname === '/' && document.getElementById('dashboard') && !docume
     const campus = location.hostname === 'miamioh.instructure.com'
       ? async () => { const r = await chrome.runtime.sendMessage('docket:campus'); if (!r || r.error) throw new Error(r?.error || 'no answer'); return r; }
       : null;
+    // Opt-in reminders: the service worker keeps the short list (chrome.storage.local, this device) and shows the notices.
+    const store = chrome.storage.local;
+    const remind = {
+      get: async () => !!(await store.get('remind')).remind,
+      set: (on) => (on ? store.set({ remind: true }) : store.set({ remind: false }).then(() => store.remove('rlist'))),
+      push: (items) => { chrome.runtime.sendMessage({ type: 'docket:remind', items }).catch(() => {}); },
+    };
     const css = chrome.runtime.getURL('src/docket.css');
-    try { Docket.mount(host, { load: Docket.loadCanvas, setDone: Docket.setDoneCanvas, user: Docket.userId, css, campus }); } catch (e) { console.error(e); Docket.fail(host, css); } // never vanish
+    try { Docket.mount(host, { load: Docket.loadCanvas, setDone: Docket.setDoneCanvas, user: Docket.userId, css, campus, remind }); } catch (e) { console.error(e); Docket.fail(host, css); } // never vanish
   }
 }
