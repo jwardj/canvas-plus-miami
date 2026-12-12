@@ -237,8 +237,42 @@ test('dates: daily repeats fold into a range; past, over-30-days and extras drop
   assert.equal(C.dates([{ id: 'a', title: 'Commencement', start: day(1), allDay: true }, { id: 'b', title: 'Commencement', start: day(1, 10), allDay: false }], now, 5).length, 2);
   const at10 = new Date(day(0, 10)), past = C.dates([{ id: 'p', title: 'Breakfast', start: day(0, 8), end: day(0, 9), allDay: false }], at10);
   assert.deepEqual(past, []);
-  // load: the dates feed's instances aren't listed again as events
-  const r = await C.load(async (u) => (u === C.DATES ? { ok: true, json: async () => f.provost } : u.startsWith(C.LOCALIST) ? { ok: true, json: async () => ({ events: [...f.localist.events, ...f.provost.events] }) } : { ok: true, text: async () => f.ics }), now);
+  // load keeps every event; the dates shown are taken out of the day's events at render (notDates)
+  const both = (dates) => C.load(async (u) => (u === C.DATES ? (dates ? { ok: true, json: async () => f.provost } : { ok: false, status: 503 }) : u.startsWith(C.LOCALIST) ? { ok: true, json: async () => ({ events: [...f.localist.events, ...f.provost.events] }) } : { ok: true, text: async () => f.ics }), now);
+  const r = await both(true);
   assert.equal(r.dates.length, 3);
-  assert.ok(!r.events.some((e) => /Final Exam|Commencement/.test(e.title)));
+  const shown = C.list(C.notDates(r.events, C.dates(r.dates, now)), now, 7);
+  assert.ok(!shown.some((e) => /Final Exam|Commencement/.test(e.title)));
+  assert.ok(shown.some((e) => e.title === 'Winter Jazz Ensemble Concert'), 'other events stay');
+  // the dates feed failing (or cached apart) doesn't make those events vanish
+  const r2 = await both(false);
+  assert.deepEqual(r2.dates, []);
+  assert.ok(C.list(C.notDates(r2.events, C.dates(r2.dates, now)), now, 7).some((e) => e.title === 'Fall Commencement Ceremony'));
+});
+
+test('photo: only https on Localist\'s image server, /huge/ swapped for /big/', () => {
+  const ok = 'https://localist-images.azureedge.net/photos/123/huge/abc.jpg';
+  assert.equal(C.photo(ok), 'https://localist-images.azureedge.net/photos/123/big/abc.jpg');
+  assert.equal(C.photo('https://localist-images.azureedge.net/photos/1/big/x.png?v=2'), 'https://localist-images.azureedge.net/photos/1/big/x.png?v=2');
+  for (const bad of ['http://localist-images.azureedge.net/photos/1/huge/x.jpg', 'https://evil.example/photos/1/huge/x.jpg',
+    'https://localist-images.azureedge.net.evil.example/x.jpg', 'https://localist-images.azureedge.net:8443/x.jpg', 'https://localist-images.azureedge.net@evil.example/x.jpg',
+    'javascript:alert(1)', 'data:image/svg+xml,<svg/>', '//localist-images.azureedge.net/x.jpg', '', null, undefined, 5, {}]) assert.equal(C.photo(bad), null, String(bad));
+  // userinfo is dropped, never passed into the attribute
+  assert.equal(C.photo('https://u:p@localist-images.azureedge.net/a/huge/b.jpg'), 'https://localist-images.azureedge.net/a/big/b.jpg');
+  // parsing keeps a good photo, drops a bad one; the session cache re-checks it
+  const ev = (photo_url) => ({ event: { id: 1, title: 'T', status: 'live', photo_url, event_instances: [{ event_instance: { id: 2, start: now.toISOString() } }] } });
+  assert.equal(C.fromLocalist({ events: [ev(ok)] })[0].photo, 'https://localist-images.azureedge.net/photos/123/big/abc.jpg');
+  assert.equal(C.fromLocalist({ events: [ev('https://evil.example/huge/x.jpg')] })[0].photo, null);
+  assert.equal(C.fromLocalist({ events: [ev(undefined)] })[0].photo, null);
+  assert.equal(C.fromCache([{ title: 'T', start: now.toISOString(), photo: 'https://evil.example/x.jpg"><script>' }])[0].photo, null);
+});
+
+test('notDates: drops events a shown Miami date covers (same id, or same title on its days), keeps the rest', () => {
+  const day = (k, h = 0) => { const x = new Date(now); x.setHours(h, 0, 0, 0); x.setDate(x.getDate() + k); return x.toISOString(); };
+  const ds = [{ id: 'mu:1', title: 'Final Exam Week', start: day(0), end: day(3), allDay: true }, { id: 'mu:9', title: 'Commencement', start: day(2, 15), end: null, allDay: false }];
+  const evs = [{ id: 'mu:2', title: 'Final exam week', start: day(2) }, { id: 'mu:3', title: 'Final Exam Week', start: day(5) },
+    { id: 'mu:9', title: 'Commencement (renamed)', start: day(2, 15) }, { id: 'mc:1', title: 'Jazz', start: day(1, 19) }];
+  assert.deepEqual(C.notDates(evs, ds).map((e) => e.id), ['mu:3', 'mc:1']);
+  assert.equal(C.notDates(evs, []).length, 4);
+  assert.deepEqual(C.notDates(null, ds), []);
 });

@@ -329,3 +329,26 @@ Newest at the bottom. One entry per run, written by the orchestrator.
 - `## Now`: two columns + photo cards; email professors and TAs; grades and what you need on the final. Iter 28's three small Now items ride along inside them.
 - Checked Dec 12: all events.miamioh.edu events carry `photo_url` (sizes huge/big/medium/square_300 work); Miami Central's .ics has no images and its event pages are a logged-in app. Couldn't check whether Miami's Canvas shows instructor emails to students (needs Josh's login), so the item has a syllabus and Canvas Inbox fallback.
 - Network rule widened to Localist's image server only (CLAUDE.md, ITERATE.md).
+
+## Iteration 29: two columns on a computer, with photos (2026-12-12 07:38)
+- Why: top `## Now` item (Josh, Dec 12: "pictures of the club stuff... on a computer all on the right side"). N=29 is not a multiple of 5 and `## Now` wasn't empty, so this was a lean run with no review panel. I wrote the acceptance checks from the item text. Ride-alongs: review28 #1 #2.
+- Shipped:
+  - On a wide screen, "On campus this week" moves into a right-hand column beside your work list and stays in view while you scroll. On a narrow screen it stacks underneath as before.
+  - Events from Miami's events calendar show their photo. Club events from Miami Central have no photo, so they get a plain band with the club's name.
+  - Miami dates no longer vanish from the day list when the dates feed fails. A bad saved timestamp now causes a fresh load instead of a cache that's shown as fresh.
+- Checks:
+  - Tests 71/71, also with TZ=America/Los_Angeles.
+  - ui-designer: 4/4 pass, slop 2→2, no must-fix. Its should-fix (the club band was 18px and read like a header) was fixed: it's now 15px.
+  - qa-expert: 4/4 pass, no blocking bugs. Photo URLs are kept only if https on exactly localist-images.azureedge.net, are re-checked on cache read, and are escaped. Images are decorative (alt="") and removed if they fail to load.
+  - Low gaps went to the backlog: a club event with no ORGANIZER gets no tile, and only the 3 Miami dates shown are de-duped.
+- Screens: docs/screens/iter-29-light.png
+- Decided without Josh:
+  - No CampusGroups request for club photos. The network rule allows only the two calendars and Localist's image server, so club events get the name band.
+  - On a computer the club band is short, not an empty 16:9 block, because a 235px blank tile looked like a broken image. Stacked, it's a 16:9 thumbnail like the photos.
+  - The switch happens when Docket is 960px wide. On real Canvas with its right sidebar, that probably means a window about 1500px wide or more; at 1280 it may still stack. Not checked on live Canvas (needs a login).
+  - The dev page wrapper wasn't widened because it doesn't cap Docket.
+  - Dev fixture photos are flat synthetic SVGs in `dev/`.
+  - `dev/index.html` changed from CRLF to LF line endings, so its diff is the whole file.
+  - I made the design tweak myself instead of relaunching frontend-developer, to save usage. Role files were given as "read and adopt".
+  - Manifest 0.2.21 → 0.2.22.
+- Next candidates: email your professors and TAs; grades and what you need on the final.

@@ -18,6 +18,7 @@
   /* Miami's web sans is Proxima Nova (licensed); Canvas already loads Lato, which is close. */
   font: 15px/1.45 "proxima-nova", "Lato Extended", Lato, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   color: var(--ink);
+  container-type: inline-size; /* two columns go by Docket's own width, not the window's */
 }
 /* Dark has no brand spec: a warm dark off Dark Tan, the red band kept, lighter red for overdue text. */
 @media (prefers-color-scheme: dark) {
@@ -142,7 +143,7 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 :is(.kinds, .cdays) button[aria-pressed="true"] .n { color: #fff; }
 .cday { margin: 14px 0 4px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
 .events { margin: 0; }
-.ev { display: grid; grid-template-columns: 76px 1fr; column-gap: 12px; padding: 8px 0; border-top: 1px solid var(--rule); }
+.ev { display: grid; grid-template-columns: 76px 1fr 144px; grid-template-areas: "t m p"; column-gap: 12px; padding: 8px 0; border-top: 1px solid var(--rule); }
 .ev:first-child { border-top: 0; }
 .et { font-size: 13.5px; font-variant-numeric: tabular-nums; padding-top: 1px; }
 .etitle { align-self: flex-start; max-width: 100%; color: var(--red); font-weight: 700; text-decoration: none; }
@@ -151,10 +152,25 @@ a.etitle:hover { text-decoration: underline; text-underline-offset: 2px; }
 .ics:hover { text-decoration-color: currentColor; }
 button.ics { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
 button.ics[aria-pressed="true"] { color: var(--ink); }
+/* Photos: Localist's own, cropped to 16:9; club events get their name on a flat tile in the same slot. */
+.et { grid-area: t; } .ev .main { grid-area: m; }
+.ph { grid-area: p; align-self: start; aspect-ratio: 16 / 9; overflow: hidden; background: var(--rule); }
+.ph img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ph.tile { display: flex; align-items: flex-end; padding: 6px 8px; background: var(--rule); font: 400 13px/1.2 var(--serif); color: var(--ink); overflow-wrap: anywhere; } /* black on Medium Tan; Warm White on dark */
 .more { margin-top: 8px; background: var(--bg); font-size: 13px; }
 @media (prefers-color-scheme: dark) { :host(:not([data-theme="light"])) .etitle { color: var(--ink); } }
 :host([data-theme="dark"]) .etitle { color: var(--ink); }
 
+/* A wide Docket (a computer, Canvas's full content width): campus becomes a right-hand column that stays in view while
+   the list scrolls. Its own scroll keeps every control reachable; focus scrolls it into view. */
+@container (min-width: 960px) {
+  .docket { max-width: none; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) 38%; column-gap: 24px; align-items: start; }
+  .campus { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; margin: 0 -24px 0 0; border-top: 0; border-left: 1px solid var(--rule); }
+  .ev { grid-template-columns: 64px 1fr; grid-template-areas: "p p" "t m"; }
+  .ph { margin-bottom: 8px; }
+  .ph.tile { aspect-ratio: auto; padding: 6px 12px; font-size: 15px; } /* no photo: a short name band, not an empty 16:9 block */
+}
 @media (max-width: 640px) {
   .docket { padding: 0 14px; }
   header { margin: 0 -15px; padding: 12px 15px; }
@@ -164,6 +180,6 @@ button.ics[aria-pressed="true"] { color: var(--ink); }
   .pts { display: none; }
   .runway { grid-template-columns: repeat(7, 1fr); }
   .day:nth-child(n + 8) { display: none; }
-  .ev { grid-template-columns: 64px 1fr; }
+  .ev { grid-template-columns: 64px 1fr 96px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

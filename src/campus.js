@@ -8,6 +8,9 @@
   const CENTRAL = 'https://miamicentral.miamioh.edu/ical/miamioh/ical_miamioh.ics';
   const DATES = 'https://events.miamioh.edu/api/2/events?group_id=31272005967183&days=60&pp=100'; // the Provost's academic calendar
   const https = (u) => (/^https:\/\/[^/\\]/i.test(u || '') ? u : null); // links open off Canvas, so only plain https
+  // Event photos: only Localist's image server, over https (Canvas pages load it, so nothing else). "/huge/" is ~10x "/big/".
+  const PHOTOS = 'https://localist-images.azureedge.net';
+  const photo = (u) => { try { const x = new URL(u); return x.origin === PHOTOS ? PHOTOS + x.pathname.replace('/huge/', '/big/') + x.search : null; } catch { return null; } };
   const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
   const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const iso = (d) => (d && !isNaN(d) ? d.toISOString() : null);
@@ -42,7 +45,7 @@
         };
         out.push({
           id: `mu:${i.id}`, title: String(e.title || '').trim(), start: day(i.start), end: day(i.end) || null, allDay: !!i.all_day,
-          place: [e.location_name, e.room_number].filter(Boolean).join(', '), org: '', type, tags, url: https(e.localist_url), src: 'mu',
+          place: [e.location_name, e.room_number].filter(Boolean).join(', '), org: '', type, tags, url: https(e.localist_url), photo: photo(e.photo_url), src: 'mu',
         });
       }
     }
@@ -165,10 +168,9 @@
       get(CENTRAL).then((r) => r.text()).then((t) => fromIcs(t, from, to)),
       get(DATES).then((r) => r.json()).then(fromLocalist), // optional: failing just hides the dates
     ]);
-    const pvIds = new Set((pv.value || []).map((e) => e.id)); // listed as dates, so not again as events
     if (mu.status === 'rejected' && mc.status === 'rejected') throw new Error(String(mu.reason?.message || mu.reason));
     return {
-      events: [...(mu.value || []).filter((e) => !pvIds.has(e.id)), ...(mc.value || [])],
+      events: [...(mu.value || []), ...(mc.value || [])], // Miami dates are taken out at render (notDates), so they survive a failed dates feed
       dates: dates(pv.value, now),
       partial: mu.status === 'rejected' ? "Miami's events calendar" : mc.status === 'rejected' ? 'Miami Central' : '',
     };
@@ -177,7 +179,7 @@
   // Campus events saved in sessionStorage (any script on the page can write there): not an array -> null (refetch);
   // entries without a string title and start are dropped; links re-checked as plain https; tags forced to strings.
   const fromCache = (evs) => (Array.isArray(evs) ? evs.filter((e) => e && typeof e.title === 'string' && typeof e.start === 'string')
-    .map((e) => ({ ...e, url: https(e.url), tags: Array.isArray(e.tags) ? e.tags.map(String) : [] })) : null);
+    .map((e) => ({ ...e, url: https(e.url), photo: photo(e.photo), tags: Array.isArray(e.tags) ? e.tags.map(String) : [] })) : null);
 
   // Saved events live in localStorage (any page script can write there): bad JSON or shapes are dropped, links
   // re-checked, and anything over before today (its end, or start if none) pruned so storage doesn't grow.
@@ -200,6 +202,11 @@
     url: https(e.url), org: e.org || '', place: e.place || '', kinds: e.kinds || [] });
   // Feed events plus saved copies the feed no longer lists; the feed's version wins.
   const withSaved = (feed, saved) => { const ids = new Set((feed || []).map((e) => e.id)); return [...(feed || []), ...saved.filter((e) => !ids.has(e.id))]; };
+
+  // Events already shown as Miami dates (dates() output): same id, or same title on a day the date covers.
+  const day0 = (v) => +startOfDay(new Date(v));
+  const notDates = (events, ds) => (events || []).filter((e) => !(ds || []).some((d) => d.id === e.id
+    || (norm(d.title) === norm(e.title) && day0(e.start) >= day0(d.start) && day0(e.start) <= day0(d.end || d.start))));
 
   // One event (as list() returns it) as an RFC 5545 file for the student's own calendar app. Built here; nothing is sent.
   // Repeats (e.more) aren't expanded: the file holds the first date.
@@ -232,7 +239,7 @@
   // A safe download name: no path or control characters, no half emoji, "event.ics" when nothing is left.
   const icsName = (title) => `${Array.from(String(title ?? '').replace(/[\\/:*?"<>|\s\p{C}]+/gu, '-')).slice(0, 60).join('').replace(/^[-.]+|[-.]+$/g, '') || 'event'}.ics`;
 
-  const api = { LOCALIST, CENTRAL, DATES, dates, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
+  const api = { LOCALIST, CENTRAL, DATES, dates, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, notDates, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Campus = api;
 })(typeof self !== 'undefined' ? self : globalThis);

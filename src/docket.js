@@ -266,11 +266,13 @@
     return Object.assign(merge(raw, missing, byId, colors), { partial });
   }
 
-  // Session cache {uid, at, items, partial}: only the Canvas user who wrote it gets it back. No id, other id or bad JSON -> null.
-  function readCache(raw, uid) {
+  // A cache's "at": a real time, not in the future (a forged or skewed one would never look stale).
+  const okAt = (at, t = Date.now()) => Number.isFinite(at) && at >= 0 && at <= +t;
+  // Session cache {uid, at, items, partial}: only the Canvas user who wrote it gets it back. No id, other id, bad at or bad JSON -> null.
+  function readCache(raw, uid, t = Date.now()) {
     try {
       const c = JSON.parse(raw);
-      if (uid == null || uid === '' || String(c.uid) !== String(uid) || !Array.isArray(c.items)) return null;
+      if (uid == null || uid === '' || String(c.uid) !== String(uid) || !Array.isArray(c.items) || !okAt(c.at, t)) return null;
       // sessionStorage is writable by any script on the page: re-check what goes into href, style and API paths.
       return { at: c.at, partial: !!c.partial, items: c.items.filter(isObj).map((i) => ({ ...i, due: i.due ? new Date(i.due) : null, end: i.end && !isNaN(new Date(i.end)) ? new Date(i.end) : null, points: num(i.points),
         title: String(i.title ?? ''), type: String(i.type ?? ''), overrideId: num(i.overrideId), plannableId: num(i.plannableId), // ids go into API paths
@@ -301,7 +303,7 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { DAY, startOfDay, dueDay, dayDiff, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, nextUp, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, readCache, courseFilter, loadError, remindList, remindSave, reminders, nextReminder, dueText };
+  const api = { DAY, startOfDay, dueDay, dayDiff, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, nextUp, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, loadError, remindList, remindSave, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

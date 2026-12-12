@@ -33,7 +33,7 @@
     shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><div class="app"></div>`; // link added once: no restyle flash per render
     const app = shadow.querySelector('.app');
     const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', showDone: localStorage.getItem('docket:done') === '1', at: 0, error: '', loading: true, saving: {}, saved: {},
-      cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', remind: false, keep: new Set() };
+      cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', remind: false, keep: new Set(), badPh: new Set() };
     const colorOf = (it) => it.color || FALLBACK[Math.abs(String(it.courseId ?? it.course).split('').reduce((h, c) => h * 31 + c.charCodeAt(0), 7)) % FALLBACK.length];
 
     localStorage.removeItem('docket:v1'); // the item cache used to live here; it now ends with the tab
@@ -41,7 +41,7 @@
     const raw = sessionStorage.getItem(cacheKey);
     if (raw) (user ? user().catch(() => null) : Promise.resolve(null)).then((id) => {
       if (state.at || sessionStorage.getItem(cacheKey) !== raw) return; // a load (or sign-out) already landed or replaced it
-      const c = D.readCache(raw, id);
+      const c = D.readCache(raw, id, +now());
       if (!c) return sessionStorage.removeItem(cacheKey);
       state.uid = id; state.items = c.items; state.at = c.at; state.mpartial = c.partial;
       if (state.loadErr) state.error = D.loadError(state.loadErr, true); // the load failed first: now a saved list is on screen
@@ -55,7 +55,7 @@
     const keepSaved = () => localStorage.setItem('docket:saved-ev', JSON.stringify(state.sev));
     if (C) keepSaved();
     if (state.kind === 'saved' && !state.sev.length) state.kind = ''; // nothing left to show under "Saved"
-    try { const c = JSON.parse(sessionStorage.getItem('docket:campus') || 'null'), evs = C?.fromCache(c?.events); if (evs) Object.assign(state, { cev: evs, cdates: C.fromCache(c.dates) || [], cat: c.at, cpartial: c.partial }); } catch { /* refetch */ }
+    try { const c = JSON.parse(sessionStorage.getItem('docket:campus') || 'null'), evs = C?.fromCache(c?.events); if (evs && D.okAt(c.at, +now())) Object.assign(state, { cev: evs, cdates: C.fromCache(c.dates) || [], cat: c.at, cpartial: c.partial }); } catch { /* refetch */ }
 
     // Campus events: public Miami calendars, refreshed at most hourly (they change slowly).
     async function refreshCampus(force) {
@@ -160,7 +160,9 @@
     const clock = (d) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
     function campusHtml(t) {
       if (!campus || !C) return '';
-      const all = C.list(C.withSaved(state.cev, state.sev), t, 7), keys = new Set(state.sev.map((e) => e.key)), saved = (e) => keys.has(C.savedKey(e));
+      const md = (d) => new Date(d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+      const ds = C.dates(state.cdates, t); // shown as Miami dates, so not again as the day's events
+      const all = C.list(C.notDates(C.withSaved(state.cev, state.sev), ds), t, 7), keys = new Set(state.sev.map((e) => e.key)), saved = (e) => keys.has(C.savedKey(e));
       const evs = state.kind === 'saved' ? all.filter(saved) : state.kind ? all.filter((e) => e.kinds.includes(state.kind)) : all;
       const days = Array.from({ length: 7 }, (_, i) => { const d = D.startOfDay(t); d.setDate(d.getDate() + i); return d; });
       const on = (d) => evs.filter((e) => +D.startOfDay(e.start) === +d);
@@ -168,7 +170,10 @@
       const today = on(days[pick]), shown = state.call ? today : today.slice(0, 10);
       const dayName = (d, i) => (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString(undefined, { weekday: 'short' }));
       const long = days[pick].toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
-      const ev = (e) => `<li class="ev">
+      // Photo (Localist only, checked in campus.js) in a fixed 16:9 box, or the club's name on a plain tile. Decorative: the title is the name.
+      const ph = (e) => (e.photo && !state.badPh.has(e.photo) ? `<span class="ph"><img src="${esc(e.photo)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>`
+        : e.org ? `<span class="ph tile" aria-hidden="true">${esc(e.org)}</span>` : '');
+      const ev = (e) => `<li class="ev">${ph(e)}
           <span class="et">${e.allDay ? 'All day' : esc(clock(e.start))}</span>
           <span class="main">
             ${e.url ? `<a class="etitle" data-ev="${esc(e.id)}" href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.title)}</a>` : `<span class="etitle">${esc(e.title)}</span>`}
@@ -176,8 +181,7 @@
           </span>
         </li>`;
       // Miami's academic dates (exam week, breaks): "Mon, Dec 14", "Mon, Dec 14 – Mon, Jan 4", "Fri, Dec 11, 3:00 PM".
-      const md = (d) => new Date(d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-      const mdates = C.dates(state.cdates, t).map((e) => `<li><span class="md">${esc(e.allDay ? md(e.start) + (e.end ? ` – ${md(e.end)}` : '') : `${md(e.start)}, ${clock(new Date(e.start))}`)}</span>
+      const mdates = ds.map((e) => `<li><span class="md">${esc(e.allDay ? md(e.start) + (e.end ? ` – ${md(e.end)}` : '') : `${md(e.start)}, ${clock(new Date(e.start))}`)}</span>
           ${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.title)}</a>` : esc(e.title)}</li>`).join('');
       return `<section class="campus" aria-labelledby="dk-campus">
         <div class="sec-head">
@@ -243,6 +247,7 @@
             <span class="status" aria-live="polite">${esc(status)}</span>
           </div>
         </header>
+        <div class="cols"><div class="work">
         ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ''}
         ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>${prog}
         ${state.mpartial ? '<p class="note">Some overdue work couldn\'t load. Refresh to try again.</p>' : ''}
@@ -254,7 +259,7 @@
           <ul>${g.items.map((it) => row(it, g.key, next && it.id === next.id, t)).join('')}</ul>
         </details>`).join('') : state.q.trim() ? `<p class="empty">Nothing matches "${esc(state.q.trim())}".</p>` : state.loading || state.error || state.mpartial ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
         ${remindHtml(t)}
-        ${campusHtml(t)}
+        </div>${campusHtml(t)}</div>
       </section>`;
       restore(key);
     }
@@ -307,6 +312,8 @@
         state.error = `Couldn't save that to Canvas (${err.message}). Try again.`; render();
       }
     });
+    // A photo Canvas's CSP (or the network) blocks: drop its box for good, so the card reads as text only.
+    shadow.addEventListener('error', (e) => { const ph = e.target.closest?.('.ph'); if (!ph) return; state.badPh.add(e.target.getAttribute('src')); ph.remove(); }, true);
     for (const ev of ['input', 'compositionend']) shadow.addEventListener(ev, (e) => { if (e.target.dataset.act === 'q' && !e.isComposing) { state.q = e.target.value; render(); } }); // no re-render mid-IME
     shadow.addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.dataset.act === 'q' && state.q) { e.preventDefault(); state.q = ''; render(); } });
     // "/" jumps to search unless the student is already typing somewhere (events from our shadow arrive retargeted to the host).

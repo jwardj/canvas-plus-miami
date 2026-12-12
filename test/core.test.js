@@ -559,8 +559,8 @@ test('a timed event stays listed until it ends; without end_at it goes at its st
   assert.equal(D.nextExam([bare], at(9, 59)), 'ECE 287 Final Exam today');
   // the session cache revives end as a Date
   globalThis.location = { origin: 'https://canvas.test' };
-  assert.equal(+D.readCache(JSON.stringify({ uid: 1, items: [exam] }), 1).items[0].end, +at(12, 0));
-  assert.equal(D.readCache(JSON.stringify({ uid: 1, items: [{ ...exam, end: 'junk' }] }), 1).items[0].end, null);
+  assert.equal(+D.readCache(JSON.stringify({ uid: 1, at: 0, items: [exam] }), 1).items[0].end, +at(12, 0));
+  assert.equal(D.readCache(JSON.stringify({ uid: 1, at: 0, items: [{ ...exam, end: 'junk' }] }), 1).items[0].end, null);
   // Canvas sends all-day events with end_at = start_at (midnight): they still stay until the end of their day
   const allDay = D.normalize({ plannable_type: 'calendar_event', plannable_date: '2026-12-11T05:00:00Z',
     plannable: { title: 'Reading day', all_day: true, start_at: '2026-12-11T05:00:00Z', end_at: '2026-12-11T05:00:00Z' } });
@@ -576,4 +576,16 @@ test('planner notes and /api/ links get no url, so no title link, Open button or
   assert.equal(D.normalize({ plannable_type: 'assignment', plannable: { title: 'T' }, html_url: 'https://canvas.test/api/v1/x' }).url, null);
   assert.equal(D.normalize({ plannable_type: 'assignment', plannable: { title: 'T' }, html_url: '/courses/1/assignments/2' }).url, '/courses/1/assignments/2');
   assert.equal(D.remindList([{ ...note, due: new Date(+now + 36e5) }], now, 'https://canvas.test')[0].url, null);
+});
+
+test('cache at: a finite time not in the future, else the cache is dropped', () => {
+  const t = Date.UTC(2026, 11, 11, 15);
+  assert.equal(D.okAt(t - 6e4, t), true);
+  assert.equal(D.okAt(t, t), true);
+  for (const bad of [t + 1, t + 365 * D.DAY, NaN, Infinity, -Infinity, -1, '5', null, undefined, {}]) assert.equal(D.okAt(bad, t), false, String(bad));
+  const raw = (at) => JSON.stringify({ uid: 1, at, items: [] });
+  assert.equal(D.readCache(raw(t - 6e5), 1, t).at, t - 6e5);
+  assert.equal(D.readCache(raw(t + 6e5), 1, t), null, 'a future at would never look stale');
+  assert.equal(D.readCache(raw('soon'), 1, t), null);
+  assert.equal(D.readCache(JSON.stringify({ uid: 1, items: [] }), 1, t), null);
 });

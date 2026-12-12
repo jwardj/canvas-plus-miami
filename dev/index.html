@@ -28,6 +28,9 @@
   // ?now=2026-12-11T23:50 starts the clock there and lets it run (tests the minute tick and midnight rollover).
   const skew = q.get('now') ? new Date(q.get('now')) - Date.now() : 0;
   // "Since you last looked": a synthetic snapshot from 3 days ago (2 new, 1 moved, 1 graded) unless ?keep. ?seen=off: no user id.
+  // Localist events as parsed, with photos pointing at local synthetic files (dev/photo-*.svg); one is left without.
+  // The real host check runs in Campus.fromLocalist, so these skip it (and ?keep's cache re-check drops them).
+  const muEvents = (f) => Campus.fromLocalist(f.localist).map((e, i) => ({ ...e, photo: i === 3 ? null : `photo-${i % 3 + 1}.svg` }));
   const fixture = (t) => Docket.merge(DocketFixture(t), DocketFixture.missing(t), DocketFixture.courses, DocketFixture.colors);
   if (q.get('seen') !== 'off' && !q.has('keep')) {
     const t = new Date(Date.now() + skew), items = fixture(t), s = Docket.snapshot(items, new Date(+t - 3 * Docket.DAY));
@@ -44,7 +47,7 @@
   // ?saved=1 saves the first two campus events shown (the "Save" button's saved state); ?saved=0 clears saved events.
   if (q.has('saved')) {
     const t = new Date(Date.now() + skew), f = DocketFixture.campus(t), from = Docket.startOfDay(t);
-    const evs = Campus.list([...Campus.fromLocalist(f.localist), ...Campus.fromIcs(f.ics, from, new Date(+from + 15 * Docket.DAY))], t, 7);
+    const evs = Campus.list([...muEvents(f), ...Campus.fromIcs(f.ics, from, new Date(+from + 15 * Docket.DAY))], t, 7);
     localStorage.setItem('docket:saved-ev', JSON.stringify(q.get('saved') === '1' ? evs.slice(0, 2).map(Campus.savedCopy) : []));
   }
   // ?q=lab types "lab" into the search box (for screenshots).
@@ -63,7 +66,7 @@
       await wait(q.get('loadMs'));
       if (q.get('campus') === 'fail') throw new Error('HTTP 503');
       const t = new Date(Date.now() + skew), from = Docket.startOfDay(t), to = new Date(+from + 15 * Docket.DAY), f = DocketFixture.campus(t);
-      return { events: [...Campus.fromLocalist(f.localist), ...Campus.fromIcs(f.ics, from, to)], dates: Campus.dates(Campus.fromLocalist(f.provost), t), partial: '' };
+      return { events: [...muEvents(f), ...Campus.fromIcs(f.ics, from, to)], dates: Campus.dates(Campus.fromLocalist(f.provost), t), partial: '' };
     },
     setDone: async (it, done) => { saves.push({ id: it.id, done, overrideId: it.overrideId ?? null }); await wait(q.get('saveMs')); return it.overrideId || Date.now(); },
   }); } catch (e) { console.error(e); Docket.fail(host, '../src/docket.css'); }
