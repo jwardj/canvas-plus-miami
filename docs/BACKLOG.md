@@ -3,7 +3,6 @@
 Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size. `## Now` is Josh's bar (Dec 11): 2 to 4 times better than Canvas (`docs/RESEARCH.md`). One milestone per run. A trust bug in shipped work (wrong date, missing item, wrong done state, data leaving origin, another user's data) jumps the queue.
 
 ## Now (in order)
-- [ ] Trust sweep 2 (iter 24): readCache coerces ids/title/type (overrideId "1/../../users/self" reaches a PUT); campus cache checked (non-array freezes the panel, unchecked `javascript:` url); 12:00 AM timed campus events stay timed; surveys/wrappers/corrections aren't exams (S/M, review24 #1 #4 #5, qa24 #1 #3)
 - [ ] Campus times in Eastern: Miami Central floating times and Localist all-day dates read as America/New_York, list and .ics, on a laptop set to Chicago (M, qa24 #2)
 - [ ] Bet 6, campus part 2b: save events (local, "Saved" filter); Miami "Dates & deadlines" as events, research the API filter first (M; research 8)
 
@@ -33,6 +32,7 @@ Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size
 - [ ] Grade weight, not points, from `assignment_groups` (M, ux20 #2); item preview disclosure (M, ux20 #4); toolbar badge (M); j/k/x (S); custom Canvas domains (M); snooze; store listing; Gradescope (L)
 
 ## Shipped
+- [x] Iter 24: trust sweep 2: saved data checked; 12:00 AM campus events keep their time; surveys and wrappers aren't exams
 - [x] Iter 21-23: "Add to calendar" .ics on campus events; "Exam" tag + countdown; "Midterm 2 in 4 days." headline; "Heaviest" line; runway days jump to their items
 - [x] Iter 20: trust sweep: reminders off forgets everything; cache re-validated; points coerced; "Loading your Canvas work…"
 - [x] Iter 15-19: opt-in reminders 24 h/3 h; "1 of 8 done this week. 2 missing overall"; course filter headline
