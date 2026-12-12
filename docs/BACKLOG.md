@@ -31,6 +31,8 @@ Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size
 - [ ] Item preview disclosure (first 200 chars, DOMParser) (M, ux20 #4); toolbar badge (M); j/k/x (S); custom Canvas domains (M); snooze; store listing; Gradescope (L)
 
 ## Shipped
+- [x] Iter 21: "Exam" tag + countdown on quizzes/events named final/midterm/exam/test (not review/practice/solutions); "Heaviest: Wed 16, 2 things, 150 pts" under the day strip
+- [x] Iter 20: trust sweep: reminders off forgets everything; cache re-validated; points coerced; "Loading your Canvas work…"
 - [x] Iter 19: course filter headline "2 due in ENG 313 ... (8 in all courses) Show all"
 - [x] Iter 18: "1 of 8 done this week. 2 missing overall"; ticked rows stay struck through until the next load
 - [x] Iter 15-17: opt-in desktop reminders 24 h/3 h, open the item, tied to the Canvas user, 8 days, status line above campus

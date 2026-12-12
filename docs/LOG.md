@@ -1,0 +1,260 @@
+# Iteration log
+
+Newest at the bottom. One entry per run, written by the orchestrator.
+
+## Iteration 0: foundation (2026-12-11, set up interactively)
+- Why: starting point for the weekend agent team.
+- Shipped: MV3 extension that injects Docket into the Canvas dashboard; same-origin Canvas API (planner items, courses, colors); planner-override sync for mark done; dev page with fixtures; 6 node tests; headless screenshot script.
+- Checks: tests 6/6. Light, dark and narrow screenshots reviewed by hand.
+- Screens: docs/screens/iter-00-light.png, iter-00-dark.png
+- Next candidates: old missing work; harden normalize for real data shapes.
+
+## Iteration 1: announcements and calendar events never show as Overdue (2026-12-11 11:20)
+- Why: qa-expert #1 (trust bug: an announcement, a past lecture and an all-day event all landed in Overdue, "3 overdue."). Picked over the odd-N UX lean because wrong overdue state breaks trust. Verify round: ui-designer and qa-expert both flagged that events counted as "due" in the summary and runway, and that past events sat under Done with a checkbox that did nothing visible.
+- Shipped: announcements no longer appear at all; a lecture that already happened is never "overdue" and just drops off; all-day events (like a reading day) show "All day" and stay in their own day until it ends; events show in the list but no longer count toward "N due in the next 7 days", the runway, or next up.
+- Checks: tests 7/7 (also 7/7 under TZ=Pacific/Auckland per qa); slop score 2→2; no UI chrome added, a11y unchanged.
+- Screens: docs/screens/iter-01-light.png
+- Decided without Josh: past calendar events are dropped entirely (not shown under Done); events keep their mark-done checkbox (Canvas planner allows it); role agents ran as general-purpose agents told to read their role file rather than pasting the text; I folded the builder's `open`/`work` helpers into one `work` predicate and restored LF line endings the builder's edit tool had turned into CRLF. Not verified on live Canvas: all-day end-of-day uses the browser's timezone, which can shift a day if it differs from the Canvas profile timezone.
+- Next candidates: failed first load shows only the error, never "You're clear" (S); next-up highlights the first item due from now, not overdue work (S).
+
+## Miami direction (set interactively by Josh, 2026-12-11 10:48)
+- Why: Josh asked for Docket to feel like Miami, using One Stop Planner (Unofficial) as the reference; he liked that it looked integrated and not like AI slop, and asked for a big red button.
+- Shipped: official Miami palette (Miami Red band, Warm White panel, Black text, Medium Tan rules, Accent Red for overdue, Slate Blue focus, Corn Yellow highlighter); "Unofficial student tool. Your Canvas data stays in this tab." in the band; today marked in red on the runway.
+- Checks: tests 7/7; light and dark screenshots reviewed.
+- Screens: docs/screens/miami-light.png, docs/screens/miami-dark.png
+- Next candidates: big red button for next-up; Miami pass part 2 (palette and AA audit of every surface).
+
+## Iteration 2: dates you can trust (2026-12-11 11:07)
+- Why: even N leans robustness. qa-expert #2-#5 and code-reviewer #1 all found wrong-date bugs in `src/docket.js`: DST shifted Monday's work into "Tomorrow" and repeated a runway day in November, all-day events landed a day early west of the Canvas timezone, "next 7 days" counted an item listed under Later, and a bad date rendered "Invalid Date".
+- Shipped: due dates stay on the right day across daylight-saving changes; all-day events use the date Canvas gives them, so a Pacific-time laptop doesn't move them to the day before; "due in the next 7 days" now counts exactly what the list shows; an unreadable date files under "No due date".
+- Checks: tests 11/11 (4 new, each pinning TZ in a child node process: New York, Los Angeles); qa also passed under Auckland and Santiago. Slop score 2→2; no UI change, a11y unchanged. ui-designer and qa-expert: pass on all four checks.
+- Screens: docs/screens/iter-02-light.png
+- Decided without Josh: bundled four small date fixes as one S goal because they share one helper and one test file; all-day events without `all_day_date` keep the old timestamp path (still off by a day west of the profile timezone), and it's unverified on live Canvas that the planner payload includes `all_day_date`; role agents ran as general-purpose agents told to read their role file; reports reached the product-manager lightly condensed in a scratch file instead of pasted verbatim; manifest was already at 0.1.2, so left as is.
+- Next candidates: stale course filter hides every item (S, qa #1); failed first load also says "You're clear" (S).
+
+## Iteration 3: mark done you can trust (2026-12-11 11:33)
+- Why: a11y #1 (focus restored by index lands on another item's checkbox, so a second Space marks the wrong assignment done in Canvas), qa #1 and code-review #2 (a tick during "Updating…" un-ticks itself; a fast double toggle POSTs twice). Trust bug, so it beat the odd-N UX lean.
+- Shipped:
+  - Ticking an item saves it once. The box is locked until Canvas answers, and the tick sticks even if the list refreshes at the same moment.
+  - After you mark something done, keyboard focus moves to the next assignment's title, never to another checkbox, so a second Space can't tick the wrong thing.
+  - Refresh, the course filter and Show done keep focus, and clicking Refresh or a box no longer scrolls the page back to the top.
+- Checks: tests 13/13. Acceptance checks 1-4 pass in headless Edge, and all four fail against the old ui.js. QA's fix-round probes for save failure, group edge, course filter, outside focus, no scroll jump and save-before-load all pass. Slop score 2→2 (ui-designer gave this change 0/10). a11y: the saving state uses aria-disabled rather than disabled, so focus is never dropped.
+- Verify round: QA failed the first build with 3 findings: a scroll jump caused by `disabled` blurring the control, focus lost when the next group is collapsed, and a save that finishes before a running load getting undone. One fix round fixed all three. That added the `D.overlay` helper with a test and removed the `refocus` workaround.
+- Screens: docs/screens/iter-03-light.png (behavior-only change, so it looks the same as iter 2)
+- Decided without Josh:
+  - Role agents ran as general-purpose agents told to read their role file. The files are 50 KB+ together, too much to paste into every prompt.
+  - The saving state is a locked, checked box with no new styling.
+  - The dev page gained `?loadMs`, `?saveMs` and `?keep` for timing tests.
+  - Group-header focus after a refresh, and hover styles on a busy Refresh, were left for the backlog.
+- Next candidates: stale or whitespace course filter hides everything; wrong course labels from 4-digit codes
+
+## Iteration 4: data stays on this Canvas origin and with this login (2026-12-11 15:26)
+- Why: code-review #1 (the cached list sat in localStorage, so the next student on a shared PC saw the last one's list, even after a 401), #2 (a `javascript:` html_url survived `esc()`), #3 (a course color could inject CSS that loads an off-origin URL), #5 and qa #4 (paging followed an off-origin `next`; a null colors body failed the whole load). Even N, and these are privacy and origin trust bugs, so they beat the stale course filter (qa #1).
+- Shipped:
+  - Your list now lives only in this tab and disappears when you close it. If Canvas signs you out, the old list is wiped and Docket shows only the sign-in message, not "Nothing due".
+  - Titles only link to pages on your Canvas site. Odd course colors and off-site page links from Canvas are ignored.
+  - A missing or empty course-colors answer from Canvas no longer stops the list from loading.
+- Checks: tests 15/15 (2 new: normalize origin/color guards; stubbed-fetch paging and null colors). qa-expert: PASS on all 4 checks, plus probes for mixed-case and whitespace `javascript:`, `//evil`, `/\evil`, `data:`, and non-401 errors keeping the list. ui-designer: FAIL on the first build (the 401 state still said "Nothing due in the next 7 days." over an empty runway). One fix round hid the headline and runway when an error leaves no items; I verified it with a `fail=401` screenshot. Slop score 2→2 (the change itself scored 1/10). a11y unchanged.
+- Screens: docs/screens/iter-04-light.png (normal state looks the same as iter 3)
+- Decided without Josh:
+  - Role agents ran as general-purpose agents told to read their role file. Reports reached the product-manager lightly condensed in scratch files.
+  - Picked sessionStorage over keeping localStorage and rewording the band. That makes "Your Canvas data stays in this tab." true, at the cost of the instant cached paint in a new tab (the first paint in a fresh tab now waits for Canvas).
+  - The course filter (`docket:course`) and Show done stay in localStorage. They're preferences, not Canvas data. Reviewers flagged the course one as minor.
+  - The dev page now uses the real `docket:v1` key in sessionStorage and gained `?fail=<status>`. The old `localStorage['docket:dev']` key is left alone.
+  - The builder rewrote ui.js and dev/index.html with LF endings. I restored their CRLF so the diff stays small. The `.gitattributes` backlog item would end this.
+  - Hex check allows 3 to 8 digits, including invalid 5 and 7. They can't inject anything, so it stays.
+- Next candidates: stale or whitespace course filter hides everything (S, qa #1); no "Nothing due" before the first load succeeds (S, qa #2)
+
+## Iteration 5: Docket keeps up with the clock when the tab stays open (2026-12-11 15:41)
+- Why: qa-expert #1. If the dashboard stays open overnight, last night's work still sat under "Today", the headline count was wrong, the runway ringed yesterday, and the band said "Updated just now". The product-manager ranked this wrong-state bug above the odd-N UX lean (the big red button and the code-reviewer's signed-out cache leak come next).
+- Shipped:
+  - If you leave Canvas open, Docket redraws itself every minute: work moves into Overdue as soon as it's due, the week strip rolls over at midnight, and "Updated N min ago" keeps counting.
+  - When you come back to the tab after 30+ minutes, it fetches a fresh list; sooner than that it just redraws.
+  - The minute redraw skips while the course picker has focus, so it won't close a dropdown you're using.
+- Checks: tests 16/16 (1 new: 23:59 today goes Overdue after midnight, runway rolls, `stale()` at 29/31 min and at=0). The frontend-developer drove all 4 checks in headless Edge with a faked clock: rollover in ≤60 s, status at 1 then 2 min, hide/show at 2 min with no load and at 32 min with one refresh, focus kept on the same checkbox. ui-designer: PASS, slop 2→2; screenshots match iter 4 byte for byte (only timing changed). qa-expert: PASS on all 4. Both flagged the minute redraw closing an open course `<select>`, fixed in the fix round. a11y unchanged.
+- Screens: docs/screens/iter-05-light.png (looks the same as iter 4)
+- Decided without Josh:
+  - Role agents ran as general-purpose agents told to read their role file. The product-manager got the five reports in full.
+  - I applied the fix round's one-line `<select>` guard myself rather than relaunching frontend-developer, and re-ran tests and screenshots afterwards.
+  - Not fixed: the minute redraw still clears a text selection in the panel and can re-announce the status line. The proper fix is to update only the status text on a tick unless the day or the groups changed (S). It's added under Next candidates rather than the backlog, which is at 39 of its 40 lines.
+  - The builder flipped src/docket.js to CRLF. I restored LF so the diff stays small.
+  - `state.at` now uses the injectable clock. In production that's the same as Date.now().
+- Next candidates: signed out means gone (cache keyed by user, 401 on save, re-check cached links/colors) (S); the big red "Open next up" button (S); tick updates only the status text (S)
+
+## Iteration 6: next-up and course labels you can trust (2026-12-11 15:53)
+- Why: qa-expert #1 (the yellow next-up mark sat on a 2-day-overdue item, because `nextUp` ignored the clock it was given), #2 (a course missing from /courses showed its full Canvas name, e.g. "ECE 306 A FS26: Signals"), #3 (one course with a null code and name threw inside `loadCanvas` and failed the whole load). Even N, so robustness won the tie. The product-manager picked these over the signed-out cache item (needs a user-id lookup, riskier) and the code-reviewer's tick findings (queued next).
+- Shipped:
+  - The highlighted "next up" item is now the soonest thing you can still hand in on time. Overdue work stays in the red Overdue group, without the highlight.
+  - One odd course in Canvas (no code, no name) no longer stops your whole list from loading.
+  - If Canvas leaves a course out of its course list (ended or not started yet), its rows still read "ECE 306", not the full section name.
+- Checks: tests 16/16 (next-up test rewritten for the new rule; helpers test covers `shortCode(null)` and the missing-course label; the loadCanvas test now serves a null course). ui-designer: PASS on all 4 checks, slop 2→2. qa-expert: PASS on all 4, plus probes (an item due exactly now is next up and not overdue; null or empty context_name is "Personal"; only caller is ui.js:90). a11y unchanged.
+- Screens: docs/screens/iter-06-light.png
+- Decided without Josh:
+  - Role agents ran as general-purpose agents told to read their role file. The product-manager got the five reports in a scratch file, near-verbatim (the a11y, code-review and ux reports were lightly condensed).
+  - Next-up now means "not yet past due". The old test asserted the oldest overdue item, so I treated that as a product change and rewrote it. With a course filter where everything is overdue, nothing is highlighted; qa flagged this as a product call and I left it that way (the red Overdue group already says what to chase).
+  - Kept the builder's comma-expression `shortCode`; ui-designer called it a little clever but harmless.
+- Next candidates: signed out means gone (S); open tab stays fresh: tick refetches when stale, select guard only right after a pick (S)
+
+## Iteration 7: work due at midnight counts as the day before, plus the big red button (2026-12-11 16:11)
+- Why: qa-expert #1 (an assignment due Sat 00:00 showed under "Tomorrow" at "12:00 AM", so a student thinks they have Saturday when it's really due the end of Friday) plus Josh's big red button, which had waited 6 runs and was raised again by ui-designer #1 and ux-researcher #2 (next-up was only a thin yellow underline; Better Canvas flags due-soon work). Odd N leans to UX, and the PM paired the trust bug with the button because both are S and touch ui.js.
+- Shipped:
+  - Work due at exactly 12:00 AM now shows under the day it really ends ("Today", not "Tomorrow"), reads "Midnight", and lands on the right runway day and in the "next 7 days" count. It still turns overdue at the real deadline.
+  - A solid red "Open <next thing due>" button sits under the summary line and takes you straight to it. It hides when there's nothing next or no link.
+- Checks: tests 17/17 (new New York midnight test: 00:00:00 vs 00:00:01, runway, 7-day count, overdue at 23:59:59 vs 00:00:01, and now == that midnight). ui-designer: PASS on all 4 checks, slop 1→1. qa-expert: PASS on 1-3, FAIL on 4 (focus fell off the button on the minute re-render) plus an edge bug (at exactly midnight the item missed the runway). One fix round: `data-act="go"` keeps focus, `days()` clamps to day 0, `restore` no longer throws when the focused link vanishes. Fixes verified by code and tests, not in a live browser. a11y: white on Miami Red 6.0:1, hover 7.3:1; the button is a plain link with the shared focus ring.
+- Screens: docs/screens/iter-07-light.png
+- Decided without Josh:
+  - Role agents ran as general-purpose agents told to read their role file; the PM got the five reports lightly condensed in a scratch file. The ux-researcher's deep-dive this run was Better Canvas (source: github.com/UseBetterCanvas/bettercanvas js/content.js).
+  - The label is "Midnight", not QA's "11:59 PM", which would be wrong by a minute (PM call). Timed events or notes at exactly 00:00 also count as the day before; ui-designer flagged that this may surprise for events, and I left it.
+  - Button hover is the literal Accent Red #ad102a, because dark theme repoints `--bad` to a light pink that would fail with white text.
+  - Kept the yellow highlight alongside the button, though ui-designer notes next-up is now marked twice; dropping the highlight is a later call.
+  - Fixed the stale `--red` comment ("header band only") myself.
+- Next candidates: signed out means gone (S); tick doesn't wreck the page (S, now merged with the stale-refresh item)
+
+## Josh's redirect: big bets, campus events, miamioh.edu look (2026-12-11 20:25, main session, not a numbered run)
+- Why: Josh, Dec 11: features must be 2 to 4 times better than Canvas, "the new default for all students", based on what people complain about; add Miami's newsletters and events so getting involved is easy; look a lot cleaner and more like Miami's websites.
+- Shipped:
+  - On campus this week: a Light Tan band under the coursework with Miami's public events for the next 7 days (events.miamioh.edu plus Miami Central, where student orgs post). Day tabs with counts, and quick filters: Food provided, Meet people, Career, Arts, Sports, Wellness. Staff-only and invitation-only events are dropped. Titles open the event page to RSVP. Miami's Canvas only.
+  - Looks like miamioh.edu: Georgia headlines (Miami's own serif), Lato/Proxima body, square corners, white panel, Light Tan bands, and the big red button with Miami's offset outline.
+  - Days 2 to 6 merged into one "Coming up" group (each row says its weekday), so the list is about half as tall and the campus band is in view.
+- Research: docs/RESEARCH.md (8 complaint themes with sources and the measured "2 to 4 times" targets). VISION.md now has 6 big bets, and BACKLOG.md has a new `## Now` section, worked top-down.
+- Protocol: ITERATE.md gains lean runs (no review panel while `## Now` has work, except every 4th run) to spend the remaining weekly usage on features.
+- Checks: tests 21/21 (4 new in test/campus.test.js: .ics unfolding/escapes/UTC/all-day/sign-in places/https-only links, staff and invitation-only filtering, window and repeat rules, one calendar failing). Live check: both real calendars load through `Campus.load(fetch)` in node. Not yet run inside real Chrome (needs the unpacked extension and a Canvas login).
+- Screens: docs/screens/miami-web-light.png, -dark.png, -narrow.png
+- Decided without Josh: the email newsletters themselves can't be read by an extension, so Docket reads the public calendars they're built from. The service worker fetches them because Miami Central's .ics has no CORS header; this adds host permissions for events.miamioh.edu, miamicentral.miamioh.edu and campusgroups.com (Chrome will show them). Version 0.2.0.
+
+## Iteration 8: nothing drops off, Overdue says how late (2026-12-11 20:36)
+- Why: top `## Now` item, Bet 1 (research themes 1-2: the To Do list misses work, missing work hides in Grades). Lean run, no review panel.
+- Shipped:
+  - Missing work from any time this term shows in Overdue, even when it's older than the 3 weeks the planner looks back. Each assignment shows once.
+  - Overdue rows say how late: "40 days late", "1 day late", "3 h late". Work due in the next 6 hours counts down: "in 3 h". Hover shows the full date, and screen readers hear it.
+- Checks: tests 23/23 (new: merge/dedupe incl. quiz assignment_id and string vs number ids; relative labels incl. calendar days, midnight, "due now"); slop score 1→1 (ui-designer); qa-expert pass on all 4 checks, no blockers. One fix round (done by me, small): countdown only inside 6 h so tomorrow's quiz keeps "9:00 AM" (ui-designer), under 24 h late reads in hours not "1 day late" (qa #2), "due now" (qa #3), sr-only absolute date (ui-designer).
+- Screens: docs/screens/iter-08-light.png
+- Decided without Josh: lateness counts calendar days once 24 h+ late (due Wed reads "2 days late" on Fri), not 24 h blocks; countdown window 6 h instead of the backlog's 24 h; version 0.2.1, not 0.1.8, because the main session already moved to 0.2.0; the fix round was a 4-line change so I made it instead of relaunching frontend-developer. Missing items from courses outside the active list say "Personal" for now (backlog).
+- Next candidates: Bet 2a since you last looked; Bet 2b feedback and replies.
+
+## Iteration 9: since you last looked (2026-12-11 20:54)
+- Why: top `## Now` item, Bet 2a (research theme 3: changes arrive as an email pile, or not at all). Lean run, no review panel.
+- Shipped:
+  - One line under the headline says what changed since you last looked: "Since Tue: 2 new (Quiz 9, Final project report), 1 moved (Lab 11 report is now Tue, Dec 15 11:59 PM), 1 graded (Problem set 12)". Every title opens the item.
+  - Dismiss clears it and starts counting from now. It covers every course, even when the course filter is on.
+  - What Docket remembers is only item ids, due times and graded yes/no, per Canvas user, in this browser. No titles.
+- Checks: tests 25/25 (new: snapshot/since diff covering new, moved, graded, gone, unchanged, new-but-done, undated, announcements; invalid due stored as null); slop score 1→1 (ui-designer); qa-expert pass on all 4 checks, no blockers; ui-designer failed check 1 at 500px (line cut off with an ellipsis). One fix round through frontend-developer: line wraps, every title is the link, Dismiss aria-label "Dismiss changes since Tue", corrupt/future snapshot resets, moved dates always show the date, diff ignores the course filter, user id read each load. Re-verified by me in light, dark and 500px.
+- Screens: docs/screens/iter-09-light.png
+- Decided without Josh: dropped the backlog's 7-day auto-reset (qa: it hides changes exactly when you've been away longest); the baseline moves only on Dismiss, and the label becomes a date ("Since Dec 4") once it's 6+ days old. Titles are cut at the first colon to keep the line short. The line sits between the headline and the big red button. Version 0.2.2 (following iter 8's numbering, not 0.1.9). The builder flipped line endings on three files; I restored them so the diff holds only the change. Not verified against live Canvas `/api/v1/users/self` (no login here).
+- Next candidates: Bet 2b feedback and replies; Bet 3 search.
+
+## Iteration 10: feedback and replies (2026-12-11 21:05)
+- Why: top `## Now` item, Bet 2b (research theme 3: feedback and replies get lost in the notification pile). Lean run, no review panel.
+- Shipped:
+  - Rows show "New feedback" when a teacher left comments you haven't opened yet, even on work that's done and graded (Show done). Discussions show "3 new replies".
+  - The "Since" line adds "1 new feedback (Problem set 12)". If the item is also new or just graded, it reads "1 graded (Problem set 12 with feedback)", so each title appears once.
+  - Dismiss clears it too. Docket remembers only a yes/no for feedback, next to the ids and due times it already kept.
+- Checks: tests 26/26 (new: normalize reads `new_activity`, `has_feedback`, `unread_count` and treats odd shapes as false/0; since covers feedback on open, done, new and just-graded items, plus Dismiss clearing it); slop score 1→1 (ui-designer, pass on all checks); qa-expert failed check 3, a blocker: Dismiss couldn't clear feedback because the snapshot didn't store it. Also minor: new items were listed twice. One fix round, made by me (about 4 lines): the snapshot stores `fb`, feedback is reported only when it's new since the snapshot, and new or just-graded items get "with feedback" inline. Re-tested and re-shot by me.
+- Screens: docs/screens/iter-10-light.png
+- Decided without Josh: no "Graded 18/20" score, because planner submissions carry no score (it would need a submissions fetch per course, so it can wait). Feedback means `has_feedback && new_activity`, strictly `=== true`. Snapshots from before this change have no `fb`, so the first load after the update reports current feedback once. The fix round was small, so I made it instead of relaunching frontend-developer. Left the 1280px wrap of "with feedback" for later (backlog). Version 0.2.3. Not verified against live Canvas field names (no login). My log-writing script hit an encoding error and the iter 10 commit emptied LOG.md; restored from the previous commit in a follow-up commit.
+- Next candidates: Bet 3 search; Bet 4 reminders.
+
+## Iteration 11: find anything due (2026-12-11 21:22)
+- Why: top `## Now` item, Bet 3 (research theme 5: Canvas has no way to search what's due across courses). Lean run, no review panel.
+- Shipped:
+  - A search box in the red header: type "lab" or "ece 287" and the list narrows to matching titles and courses in every group, including Later and No due date, which open while you search. A search with no results says Nothing matches "zzz".
+  - Press `/` anywhere on the dashboard to jump to the box (not while you're typing in another field). Esc clears it, and the groups you had closed close again.
+- Checks: tests 27/27 (new: `D.search` blank query, any case, course matches in Later and No due date, no match); slop score 1→1 (ui-designer: pass on all 4 checks); qa-expert: pass on all 4 checks, query escaped in the value and the empty line, caret survives the minute re-render. One fix round, made by me (1 line): `/` now works while a row checkbox or Show done has focus (both reviewers flagged it).
+- Screens: docs/screens/iter-11-light.png (search shown in docs/screens/iter-11-search.png)
+- Decided without Josh: search narrows the list only; the headline, runway and red button still follow the course filter. It matches the course code (e.g. ECE 287), not full course names, since items don't carry them. The browser's clear-X is hidden, since it's an icon-only control; Esc clears. At 1280px the header now wraps to two rows; I tried a narrower box (10.5em), it still wrapped and cut off the placeholder, so I kept 13em and backlogged moving "Updated" to free the room (ui-designer disagreed with leaving it). The builder saved three files with CRLF endings; I restored each file's original endings so the diff stays 40 lines. Version 0.2.4 (the repo uses 0.2.x, not 0.1.N). `dev/index.html` takes `?q=` to prefill the search for screenshots.
+- Next candidates: Bet 4 reminders; Bet 5 big weeks.
+
+## Iteration 12: stored state can't hide work or show another user's list (2026-12-11 21:40)
+- Why: full review panel (N=12). code-reviewer #2: the session item cache wasn't tied to a user, so a shared lab PC or "Act as" painted the previous student's titles and Missing items. qa-expert #1: a saved course filter from last term hid everything ("You're clear") while the dropdown said All courses. Trust bugs in shipped work beat the Now features; even N favors QA/review.
+- Shipped:
+  - Docket only shows the remembered list to the Canvas user who saved it; anyone else waits for their own load.
+  - A saved course that isn't one of your courses any more goes back to All courses instead of hiding your work.
+  - Fix round: a cached paint arriving after a fresh load can no longer overwrite it (qa verify); course options carry `value` so names with odd spacing still filter.
+- Checks: tests 29/29 (readCache, courseFilter added); slop score 1→0 (ui-designer); qa-expert pass on all 4 checks after fix round. Dev page: `?cacheuid=other|dev&loadMs=10000`, `?course=XYZ%20999`.
+- Screens: docs/screens/iter-12-light.png
+- Decided without Josh: role files passed by path (agents read them) rather than pasted, to save usage; I made the two one-line fix-round edits myself instead of another frontend-developer launch; manifest was already 0.2.4 so bumped to 0.2.5, not 0.1.12 (would go backwards); restored src/docket.js to LF after the builder converted it to CRLF.
+- Next candidates: Trust B (missing_submissions failure shows a note; missing-only items get their course name); Never vanish (mount only on #dashboard, visible "couldn't load"). Also seen: false "Nothing due" while the first load is pending (ui-designer verify).
+
+## Iteration 13: missing work you can see (2026-12-11 21:49)
+- Why: top `## Now` item (Trust B, from qa12 #2 #3 and qa8 #1). Lean run (N=13, not a multiple of 4): no review panel, goal taken from the backlog.
+- Shipped:
+  - If Canvas's missing-work list fails to load, a quiet line under the headline says "Some overdue work couldn't load. Refresh to try again." instead of silently dropping overdue items. It clears on the next good load.
+  - Missing work from a course that's no longer active shows its course code (e.g. "MTH 151"), not "Personal".
+- Checks: tests 30/30 (merge course fallback, partial flag with stubbed fetch, cache round trip); ui-designer pass on all checks, slop 1/10 for the note (reuses `.note`, no new style); qa-expert pass 4/4, no regressions. Dev page: `?missing=fail`.
+- Screens: docs/screens/iter-13-light.png (note state: docs/screens/iter-13-missing-light.png)
+- Decided without Josh: the flag lives in the session cache, so a cached paint is honest too; a planner-call failure keeps the last flag (the old list is still on screen); role files passed by path, not pasted; I split one run-on comment (qa nit) myself; manifest bumped 0.2.5 → 0.2.6 (0.1.13 would go backwards).
+- Next candidates: Never vanish (mount only on #dashboard, visible "couldn't load"); Bet 4 reminders.
+
+## Iteration 14: never vanish (2026-12-11 22:05)
+- Why: top `## Now` item (ux12 #2: Tasks for Canvas broke silently). Lean run (N=14, not a multiple of 4): no review panel, goal taken from the backlog.
+- Shipped:
+  - Docket only appears on the real Canvas dashboard (the page must have `#dashboard`), not on other pages that happen to live at `/`.
+  - If Docket crashes while starting, you see its red header with "Docket couldn't load. Refresh the page to try again." and a Refresh button, instead of nothing.
+  - If the first load from Canvas fails and there's no saved list, it says "Docket couldn't load your Canvas work (reason). Refresh to try again." instead of falsely claiming it's showing a saved list.
+- Checks: tests 31/31 (new `loadError` test); ui-designer pass 4/4, slop 1/10; qa-expert pass 4/4 with one must-fix (a cached list landing after the failed load left the no-list wording up), fixed in the fix round and re-tested. Dev page: `?mount=fail`, `?fail=500`.
+- Screens: docs/screens/iter-14-light.png (fallback: iter-14-fail-light.png, iter-14-fail-dark.png; no list: iter-14-nolist-light.png)
+- Decided without Josh: I made the 3-line fix-round edit myself instead of another frontend-developer launch (to save usage); restored src/ui.js to CRLF after the builder converted it to LF; role files passed by path; manifest 0.2.6 → 0.2.7 (0.1.14 would go backwards); left the orphaned timers after a failed mount (console noise only, nothing on screen) as a backlog item.
+- Next candidates: Bet 4 reminders; week progress ("6 of 11 done this week").
+
+## Iteration 15 (recovered): reminders (2026-12-12 01:25)
+- Why: top `## Now` item (Bet 4, research 7). The run died after building and screenshotting, before it logged or committed; recovered by the next run.
+- Shipped:
+  - A "Remind me" box in the header. Tick it and you get a desktop notification 24 hours and 3 hours before anything you haven't submitted is due (only the 3-hour one if you first see it closer than that). Clicking the notification opens the assignment.
+  - Ticking an item done, or submitting it, stops its reminders. If a due date moves, you get reminded for the new time.
+- Checks: tests 33/33 (new `remindList` and `reminders` tests); screenshots retaken and read (light, dark, narrow): the checkbox sits with "Show done", no layout breaks. No review round (the dead run's verify step can't be told apart from a skipped one).
+- Screens: docs/screens/iter-15-light.png
+- Decided without Josh: the dead run used required `alarms`/`notifications`/`storage` permissions instead of the backlog's `chrome.permissions.request` (Chrome shows a "display notifications" line at install); kept, since nothing fires until the box is ticked. Check runs every 15 min, not 30. Notification clicks open only https `*.instructure.com` links. Committed the uncommitted `docs/ITERATE.md` edit (recovery wording, saved 01:12 today, before this run) as found. Manifest 0.2.7 → 0.2.8.
+- Next candidates: week progress ("6 of 11 done this week"); big weeks (exams flagged, heaviest day).
+
+## Iteration 16: reminders you can trust (2026-12-12 02:05)
+- Why: full review panel (N=16). code-reviewer #1 and qa #1 found on their own that clicking a reminder opened nothing on real Canvas (relative links). code-reviewer #2 and qa #6: the reminder list wasn't tied to the Canvas user, so on a shared computer the previous student's titles could pop up. Trust bugs in shipped work beat features; even N favors QA/review. Folded in qa #2 (25 h window missed weekend work), qa #4 (midnight wording), qa #5 (double notice), code-reviewer #3 and #4 (honest copy, clean opt-out).
+- Shipped:
+  - Clicking a reminder now opens the assignment.
+  - Reminders belong to whoever is signed in to Canvas. Signing out, or another student loading the dashboard, replaces the list, so nobody sees someone else's work.
+  - Work due later in the week still gets its 24 h and 3 h reminders, even if you don't open Canvas in between. Work you first see less than 6 h before it's due gets one reminder, not two in a row. Work due at midnight reads "Sat 11:59 PM", the same day as the list. Turning reminders off forgets the list and stops the timer.
+- Checks: tests 39/39 (new test/bg.test.js runs the real service worker with a fake `chrome`; new remindSave and dueText tests; relative-link case). qa-expert verify: pass 4/4, with one must-fix (a failed user-id lookup reset the sent notices and repeated them), fixed in the fix round; also guarded the turn-off race in check(). ui-designer verify: pass, slop 1→1; "Desktop reminder" made plural. Screens are pixel-identical to before (logic-only change). a11y: checkbox name unchanged apart from the honest wording.
+- Screens: docs/screens/iter-16-light.png
+- Decided without Josh: list window widened from 25 h to 8 days (still only this device's `chrome.storage.local`, now kept with the Canvas user id; CLAUDE.md rule updated to match). Load OK but user id unknown: no push, keep the last list. I made the fix-round edits myself (3 lines) instead of another frontend-developer launch, to save usage; restored src/ui.js to CRLF after Git Bash sed turned it to LF. Re-checking work submitted outside the dashboard (qa #3, M) went to the backlog instead; the checkbox text now says reminders go by what was submitted when you last opened Canvas. Manifest 0.2.8 → 0.2.9.
+- Next candidates: reminders, visible (move the box out of the header, on/off/error status, "Next reminder: ..."); filter honesty ("2 due in ENG 313 (9 in all courses)").
+
+## Iteration 17: reminders, visible (2026-12-12 01:36)
+- Why: lean run (N=17, not a multiple of 4): top unchecked `## Now` item after iter 16 (ui16 #1, a11y16 #1, ux16 #3, review16 #5). Iter 16 had shipped but was still listed under Now; moved it to Shipped.
+- Shipped:
+  - The reminder switch is no longer squeezed into the red header. It's a quiet line just above "On campus this week": "Desktop reminders, 24 h and 3 h before unsubmitted work is due".
+  - When it's on, it tells you what's next: "Next: Today 9:00 AM, Quiz 9: MOSFET small-signal model", or "No more reminders scheduled" / "Nothing due in the next 8 days". If turning it on or off fails, it says so ("Couldn't turn reminders on (...)") and the box flips back.
+- Checks: tests 41/41 (new nextReminder test; new bg test: a notification click opens only https *.instructure.com links). ui-designer verify: pass 4/4, slop 2→1; must-fix: a bare weekday was ambiguous a week out, now "Today"/"Tomorrow"/"Sat, Dec 19". qa-expert verify: pass 4/4; must-fix: two fast toggles reported the wrong outcome (checkbox read after the await), and "Nothing due" showed when work was due but both notices had passed. All three fixed in the fix round. a11y: status is aria-live polite, but it's re-created on every render (known; "Render header once" in Next covers it).
+- Screens: docs/screens/iter-17-light.png
+- Decided without Josh: the status counts every course even with a course filter on, because the worker reminds across all courses. "Next" is worked out from the page's list and doesn't know which notices the worker already sent. Gave the checkbox the ink accent colour (the browser's blue didn't match the rows). I made the fix-round edits myself (about 6 lines) instead of launching frontend-developer again, to save usage. Kept the 0.2.x version line from earlier runs (0.2.9 → 0.2.10) instead of ITERATE's 0.1.N, so the version never goes backwards. The stubbed-chrome test for check() was already in test/bg.test.js (iter 16), so only the click test was added.
+- Next candidates: week progress ("6 of 11 done this week, 2 missing"); filter honesty ("2 due in ENG 313 (9 in all courses)").
+
+## Iteration 18: week progress (2026-12-12 01:51)
+- Why: top `## Now` item (research 6, ux12 #1, ux16 #2: Canvas's new dashboard counts progress). Lean run, so no review panel.
+- Shipped: a quiet line under the headline, "1 of 8 done this week. 2 missing overall", following the course filter; a row you tick stays put, struck through, until the next load instead of jumping into the hidden Done group.
+- Checks: tests 43/43 (2 new: `D.progress`, `keep` in `groups`). ui-designer: logic, contrast and slop pass, slop 1→1; copy failed first ("2 missing" read as this week only), fixed to "missing overall". qa-expert: all 3 checks pass; bug fixed in the fix round: a tick saved while a load was in flight lost its strike-through (now refresh keeps ids saved after the load started). AA: `--ink-2` line 5.7:1, `--bad` passes in both themes.
+- Screens: docs/screens/iter-18-light.png
+- Decided without Josh: "this week" = the headline's window (today through day 6); only pointed Canvas work counts; missing counts any date. A failed refresh leaves ticked rows struck through, and a ticked overdue row stays under the red Overdue header: both go to the backlog (qa18 #1 #2). The headline's "8 due" counts 0-point work while "of 8" doesn't, so they match only by chance: backlog. I made the 2-line fix round myself instead of launching frontend-developer again, to save usage. I restored the LF/CRLF endings the builder and my own edits had flipped. Screenshots taken with `&course=`, because the shot browser profile had ENG 313 saved as the filter. Manifest 0.2.10 → 0.2.11 (0.1.18 would go backwards).
+- Next candidates: Filter honesty ("2 due in ENG 313 (9 in all courses)"); Bet 5, big weeks.
+
+## Iteration 19: filter honesty (2026-12-12 02:04)
+- Why: top `## Now` item (ux16 #1: with a course filter on, the headline hid how much was due elsewhere). Lean run, so no review panel.
+- Shipped: with a course picked, the headline says "2 due in ENG 313 in the next 7 days, worth 50 points." then a quiet "(8 in all courses)" and a "Show all" link-style button that clears the filter and puts focus on the course picker. No filter: headline unchanged.
+- Checks: tests 43/43 (UI-only change in `render()`, no logic in docket.js, so no new test). ui-designer: 4/4 pass, slop 1→1. qa-expert: 4/4 pass, course name escaped, no regressions. Show all is a native button (Enter/Space work).
+- Screens: docs/screens/iter-19-light.png (filtered: docs/screens/iter-19-filter-light.png, docs/screens/iter-19-filter-dark-narrow.png)
+- Decided without Josh: the parenthetical is left out when the course has everything due this week (counts equal); "Show all" still shows. The "Since" line and reminder status stay all-courses on purpose (they already were). Suffix stays in the headline's Georgia at 15px rather than switching to sans. Manifest 0.2.11 → 0.2.12 (0.1.19 would go backwards). Last shot run with `&course=` so the shot profile isn't left filtered.
+- Next candidates: Bet 5, big weeks (exam countdown, heaviest day); Bet 6, campus part 2.
+
+## Iteration 20: trust sweep, nothing left behind, no false empties (2026-12-12 02:27)
+- Why: full review panel (N=20). Code-reviewer #1 (turning reminders off during a push left titles in storage and the alarm running; breaks iter-16 check 4) and #2 (cached list skipped the origin/colour checks; headline points went raw into innerHTML); QA #1 (first load said "Nothing due" before checking), #3 (0.30000000000000004 points, "1 points", string points concatenated), #6 (one null entry blanked the whole list). Even N, so robustness won over Bet 5; product-manager judged it a trust bug in shipped work.
+- Shipped: turning reminders off now always forgets the list and the alarm, even mid-update; a new tab says "Loading your Canvas work…" instead of "Nothing due", with no empty day strip and no reminder claim until a list has loaded (also after a failed first load); points read "worth 1 point" / "0.3 points" and the clause drops at 0; one broken Canvas entry is skipped instead of hiding everything; work from a course Docket doesn't know says "Unknown course", not "Personal".
+- Checks: tests 48/48 (5 new; both new bg tests fail on the old bg.js). ui-designer: 4/4 pass, slop 2→0 on this diff. qa-expert: 4/4 pass, race forced at all 24 await points in a scratch harness; should-fix (failed first load still said "Nothing due in the next 8 days") fixed in the fix round. No a11y change.
+- Screens: docs/screens/iter-20-light.png (loading: docs/screens/iter-20-loading-light.png)
+- Decided without Josh: role files were given to the panel as "read this file and adopt it" rather than pasted, to save usage. I made the 3-line fix round myself (`!state.at` hides the reminder status and the runway until a list has loaded) instead of relaunching frontend-developer. Restored per-file LF/CRLF endings the builder flipped. Manifest 0.2.12 → 0.2.13 (0.1.20 would go backwards). Dev page gained `?slow=1` (first load never finishes).
+- Next candidates: Bet 5, big weeks (exam tag + countdown, heaviest day); Focus survives re-render (a11y20 #1).
+
+## Iteration 21: big weeks, exams and the heaviest day (2026-12-12 02:36)
+- Why: top `## Now` item, Bet 5 (ux20 #1 #5, ux12 #4, ux16 #5): Canvas buries exams among homework and never says which day is the crunch. Lean run (N=21), so no review panel.
+- Shipped: quizzes and calendar events named like an exam ("Midterm 2: ...", "Unit 3 Test", "ECE 287 Final, Benton 102") get an "Exam" tag and "in 4 days" / "tomorrow" / "today" next to the course; review sessions, practice quizzes, solutions and grade posts don't; a discussion called "Final exam reflection post" doesn't. Under the day strip a quiet line names the crunch day: "Heaviest: Wed 16, 2 things, 150 pts", shown only when one day clearly stands out.
+- Checks: tests 51/51 (3 new: isExam, countdown, heaviest; 2 fixture totals moved for the new midterm). ui-designer: 4/4 pass, slop 1 (the -6px nudge, "things"). qa-expert: check 1 failed first ("Exam review session", "Midterm grades posted", "Final exam prep quiz" were tagged), fixed in the fix round with an exclusion word list; heaviest now stays quiet when a lone day outweighs it; countdown guards an invalid date. Line uses `--ink-2` (5.4:1 light, AA dark); tag reuses `.tag`.
+- Screens: docs/screens/iter-21-light.png
+- Decided without Josh: the Iter 20 trust-sweep item was shipped but still unchecked at the top of `## Now`; I moved it to Shipped and took Bet 5. Bet 5 split: this run did the tag, countdown and heaviest line; runway-day jump and hyphen cases went to part 2. Exams = quizzes and calendar events only; "final"/"test" count only when no word follows them, "exam"/"midterm" always, minus review/practice/prep/solutions/grades/makeup/sign-up/study/mock. Heaviest = most points among days with 2+ open items, no line on a tie or when a single-item day has more points. I made the fix round myself instead of relaunching frontend-developer, to save usage. Manifest 0.2.13 → 0.2.14 (0.1.21 would go backwards). My first log write crashed on an encoding error after the iter 21 commit and left LOG.md empty in it; restored from iter 20 in a follow-up commit.
+- Next candidates: Bet 6, campus part 2; Bet 5 part 2 (runway days jump to their group).
