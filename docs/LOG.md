@@ -234,3 +234,11 @@ Newest at the bottom. One entry per run, written by the orchestrator.
 - Screens: docs/screens/iter-18-light.png
 - Decided without Josh: "this week" = the headline's window (today through day 6); only pointed Canvas work counts; missing counts any date. A failed refresh leaves ticked rows struck through, and a ticked overdue row stays under the red Overdue header: both go to the backlog (qa18 #1 #2). The headline's "8 due" counts 0-point work while "of 8" doesn't, so they match only by chance: backlog. I made the 2-line fix round myself instead of launching frontend-developer again, to save usage. I restored the LF/CRLF endings the builder and my own edits had flipped. Screenshots taken with `&course=`, because the shot browser profile had ENG 313 saved as the filter. Manifest 0.2.10 → 0.2.11 (0.1.18 would go backwards).
 - Next candidates: Filter honesty ("2 due in ENG 313 (9 in all courses)"); Bet 5, big weeks.
+
+## Iteration 19: filter honesty (2026-12-12 02:04)
+- Why: top `## Now` item (ux16 #1: with a course filter on, the headline hid how much was due elsewhere). Lean run, so no review panel.
+- Shipped: with a course picked, the headline says "2 due in ENG 313 in the next 7 days, worth 50 points." then a quiet "(8 in all courses)" and a "Show all" link-style button that clears the filter and puts focus on the course picker. No filter: headline unchanged.
+- Checks: tests 43/43 (UI-only change in `render()`, no logic in docket.js, so no new test). ui-designer: 4/4 pass, slop 1→1. qa-expert: 4/4 pass, course name escaped, no regressions. Show all is a native button (Enter/Space work).
+- Screens: docs/screens/iter-19-light.png (filtered: docs/screens/iter-19-filter-light.png, docs/screens/iter-19-filter-dark-narrow.png)
+- Decided without Josh: the parenthetical is left out when the course has everything due this week (counts equal); "Show all" still shows. The "Since" line and reminder status stay all-courses on purpose (they already were). Suffix stays in the headline's Georgia at 15px rather than switching to sans. Manifest 0.2.11 → 0.2.12 (0.1.19 would go backwards). Last shot run with `&course=` so the shot profile isn't left filtered.
+- Next candidates: Bet 5, big weeks (exam countdown, heaviest day); Bet 6, campus part 2.

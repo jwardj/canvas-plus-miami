@@ -56,6 +56,8 @@ header :focus-visible { outline-color: #fff; }
 
 /* The headline: Georgia, as miamioh.edu sets its section heads. The largest text in the panel. */
 .sum { margin: 22px 0 16px; font: 400 27px/1.25 var(--serif); max-width: 30em; }
+.sum .all { font-size: 15px; color: var(--ink-2); white-space: nowrap; }
+.sum .all button { border: 0; padding: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 /* The one big red button: open the next-up item. White on Miami Red is 6.0:1. The offset outline is Miami's. */
 .go-wrap { position: relative; display: inline-block; max-width: calc(100% - 8px); margin: 0 0 24px; }
 .go-wrap::after { content: ""; position: absolute; inset: 6px -6px -6px 6px; border: 2px solid var(--red); pointer-events: none; }

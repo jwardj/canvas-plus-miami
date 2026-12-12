@@ -204,10 +204,11 @@
       const s = D.summary(items, t);
       const next = D.nextUp(items, t);
       const gs = D.groups(D.search(items, state.q), t, { showDone: state.showDone, keep: state.keep }); // search narrows the list only, not the headline or runway
+      const where = state.course ? ` in ${esc(state.course)}` : '', all = D.summary(state.items, t).week;
       const sentence = [
         s.overdue ? `<span class="bad">${s.overdue} overdue.</span>` : '',
-        s.week ? `${s.week} due in the next 7 days, worth ${s.points} points.` : 'Nothing due in the next 7 days.',
-      ].join(' ');
+        s.week ? `${s.week} due${where} in the next 7 days, worth ${s.points} points.` : `Nothing due${where} in the next 7 days.`,
+      ].join(' ') + (state.course ? ` <span class="all">${all !== s.week ? `(${all} in all courses) ` : ''}<button type="button" data-act="all">Show all</button></span>` : '');
       const p = D.progress(items, t);
       const prog = p.total ? `<p class="prog">${p.done} of ${p.total} done this week${p.missing ? `. <span class="bad">${p.missing} missing overall</span>` : ''}</p>` : '';
       const status = state.loading ? 'Updating…' : state.at ? `Updated ${ago(t - state.at)}` : '';
@@ -305,6 +306,7 @@
       if (act === 'refresh') { refresh(); refreshCampus(true); }
       if (act.startsWith('cday-')) { state.cday = +act.slice(5); state.call = false; render(); }
       if (act.startsWith('kind-')) { const k = act.slice(5); state.kind = state.kind === k ? '' : k; state.cday = null; state.call = false; localStorage.setItem('docket:kind', state.kind); render(); }
+      if (act === 'all') { state.course = ''; localStorage.removeItem('docket:course'); render(); shadow.querySelector('[data-act="course"]').focus(); }
       if (act === 'call') { state.call = true; render(); }
       if (act === 'dismiss') { seenReset(); render(); (shadow.querySelector('[data-act="go"]') || shadow.querySelector('[data-act="refresh"]')).focus(); }
     });

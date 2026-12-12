@@ -3,7 +3,6 @@
 Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size. `## Now` is Josh's bar (Dec 11): 2 to 4 times better than Canvas (`docs/RESEARCH.md`). One milestone per run. A trust bug in shipped work (wrong date, missing item, wrong done state, data leaving origin, another user's data) jumps the queue.
 
 ## Now (in order)
-- [ ] Filter honesty: with a course filter the headline says "2 due in ENG 313 (9 in all courses)" + "Show all" (S, ux16 #1)
 - [ ] Bet 5, big weeks: exams flagged with countdown (not "test cases"); runway names the heaviest day ("Tue: 3 things, 90 pts"); runway days link to their group (S/M, ux12 #4, ux7 #3, ux16 #5)
 - [ ] Bet 6, campus part 2: save events (local); "Add to calendar" .ics; Miami "Dates & deadlines" as events; research the API filter first (M; research 8)
 
@@ -31,6 +30,7 @@ Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size
 - [ ] Toolbar popup/badge (M); keyboard j/k/x (S); per-item effort (M); custom Canvas domains (M); nicknames; snooze; store listing (S each); Gradescope (L)
 
 ## Shipped
+- [x] Iter 19: with a course filter the headline says "2 due in ENG 313 in the next 7 days ... (8 in all courses) Show all"
 - [x] Iter 18: "1 of 8 done this week. 2 missing overall" under the headline; ticked rows stay struck through in place until the next load
 - [x] Iter 17: reminder switch moved out of the header to a line above campus, says "Next: Today 9:00 AM, Quiz 9" or why it failed
 - [x] Iter 16: reminders open the item, belong to one Canvas user, cover 8 days, clean opt-out
