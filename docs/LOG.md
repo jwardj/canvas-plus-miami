@@ -488,3 +488,18 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - An old stored course filter (a code string) falls back to All courses once. Fixture adds ECE 306 L with a lab prelab due 6 AM today (a fixed time, so screenshots before 6 AM show it under Today).
   - Not fixed, logged for next time: instructor-only blocks and reminder notices still say "ECE 306" without the section; when Canvas sends no section both picker options read "ECE 306" (filter still correct); ticking an overdue item grows the week total. The panel reports were passed to the PM lightly condensed, not word for word. Manifest 0.2.29 → 0.2.30.
 - Next candidates: Finals week mode; Calm pass leftovers.
+
+## Iteration 38: finals week mode (2026-12-12 17:55)
+- Why: iteration 37 shipped the only `## Now` item but left it unchecked; its product-manager had already named Finals week mode (ux37 #2, ux35 #3, ux33 #4) as the next sweeping candidate, so it moved up to Now. Rider from iter 37's log: section labels missing in instructor-only blocks and reminder notices.
+- Shipped:
+  - In exam week, or with 2 or more exams in the next 10 days, the 14-day runway becomes a "Finals" strip: one group per exam day, each exam with its course colour, time (end time for open windows), room, and "In 4 days" / "Open now".
+  - Under each exam: "Due before it: 1 item, 15 pts" with up to 3 linked titles, the days you planned that work for, and a short grade line once per course ("Now 91.2% (A-), 11.2 above a B").
+  - Lecture and lab sections with the same code keep their section in instructor-only blocks and reminder notices too.
+- Checks: tests 101→107/107, also with TZ=America/Los_Angeles. ui-designer: 3/3 pass, slop 2 (was 2-3); two copy fixes (end time said twice, comma style in day headings) done in the fix round. qa-expert: 5/5 pass; two bugs (an all-day exam today said "Starts in 3 h" and counted same-day work; "Planned" listed plans for work due after the exam) fixed in the fix round with a new test. a11y: section + h3, ordered list of days with h4, links use the global focus outline; no contrast tool was run, existing ink tokens only.
+- Screens: docs/screens/iter-38-light.png
+- Decided without Josh:
+  - Moved Finals week mode to Now and skipped the review panel (N=38, not a multiple of 5). Now had only a shipped-but-unchecked item, and the iter 37 PM had already picked the next goal.
+  - Overdue work is left out of "Due before it", because it's already in Overdue. Personal finals (no course) show as "Personal" with no work or grade line. The trigger follows the course filter, the same as the runway. Day 10 counts as inside the window. The exam-week trigger reads Miami's all-day "Final Exam Week" date.
+  - Not done from the item: exam markers on runway bars, `.stack` 40px, and "Window opens" rows saying "open until ...". They stay in Next. The runway-only state wasn't screenshotted, because the fixtures always turn finals mode on (code path unchanged).
+  - Line endings kept as in HEAD (docket.js CRLF, docket.css LF) after the build flipped both. Manifest 0.2.30 → 0.2.31.
+- Next candidates: Calm pass leftovers; One-next-thing follow-ups.

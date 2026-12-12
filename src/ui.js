@@ -54,7 +54,10 @@
     });
     // Reminders are off until the stored choice says otherwise; the service worker gets only remindList records.
     // Every push carries the Canvas user id: the worker never fires another user's list. Signed out pushes an empty list.
-    const pushRemind = () => { if (remind && state.remind && state.uid) remind.push(D.remindList(state.items, now(), location.origin), state.uid); };
+    // Course labels as the picker shows them: "ECE 306 L" when two courses share a code, instructor-only courses included.
+    const courseLabels = () => new Map(D.courseOpts(state.items.concat(state.people.map((c) => ({ courseId: c.id, course: c.code, section: c.section ?? null })))).map((c) => [c.key, c.label]));
+    const pushRemind = () => { if (!remind || !state.remind || !state.uid) return; const l = courseLabels();
+      remind.push(D.remindList(state.items, now(), location.origin, (i) => l.get(D.courseKey(i)) ?? i.course), state.uid); };
     remind?.get().then((on) => { state.remind = !!on; render(); }, () => {});
     state.sev = C ? C.fromSaved(localStorage.getItem('docket:saved-ev'), now()) : []; // saved campus events, pruned on load
     const keepSaved = () => localStorage.setItem('docket:saved-ev', JSON.stringify(state.sev));
@@ -219,6 +222,30 @@
         load.some((d) => d.items.length) ? 'Outlined: planned. Solid: due.' : ''].filter(Boolean).map((l) => `<p class="heavy${l.endsWith('?') ? ' over' : ''}">${esc(l)}</p>`).join('')}`;
     }
 
+    // Finals: one group per exam day. Each exam: course rule and code, name (linked), time and room, countdown; then the open work
+    // in that course due before it, the days that course's work is planned, and once per course where its grade stands.
+    function finalsHtml(f, t, ew) {
+      const seen = new Set();
+      const head = (s) => { const d = D.ymdDate(s), i = Math.round((d - D.startOfDay(t)) / D.DAY), md = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+        return i === 0 ? `Today, ${md}` : i === 1 ? `Tomorrow, ${md}` : `${wdFmt.format(d)}, ${md}`; };
+      const exam = ({ exam: e, before, points, planned }) => {
+        const ev = e.type === 'calendar_event', rel = D.relative(e.due, t), cd = D.countdown(e.due, t, e.end, ev);
+        const left = e.due < t ? 'open now' : cd === 'today' && rel && !e.allDay ? `starts ${rel}` : cd; // the time already shows a window's end
+        const at = e.end && e.end > e.due ? D.examWhere(e) : [e.allDay ? 'All day' : time(e.due, ev), e.location].filter(Boolean).join(', ');
+        const stake = e.courseId != null && e.score != null && !seen.has(e.courseId) && seen.add(e.courseId) ? `Now ${D.gradeLine(e.score, e.grade, state.target)}` : '';
+        const more = before.length - 3;
+        return `<li class="fx" style="--c:${esc(colorOf(e))}">
+          <p class="fh"><b>${esc(labels.get(D.courseKey(e)) ?? e.course)}</b> ${e.url ? `<a href="${esc(e.url)}">${esc(D.examName(e))}</a>` : esc(D.examName(e))}</p>
+          <p>${esc(`${at ? `${at}. ` : ''}${left[0].toUpperCase()}${left.slice(1)}`)}</p>
+          ${before.length ? `<p>${esc(`Due before it: ${before.length} item${before.length === 1 ? '' : 's'}${points ? `, ${points} pts` : ''}.`)} ${before.slice(0, 3).map(short).join(', ')}${more > 0 ? esc(` and ${more} more`) : ''}</p>` : ''}
+          ${planned.length ? `<p>${esc(`Planned: ${planned.map((d) => dayLabel(d, t)).join(', ')}`)}</p>` : ''}
+          ${stake ? `<p>${esc(stake)}</p>` : ''}</li>`;
+      };
+      return `<section class="finals" aria-labelledby="dk-finals"><div class="sec-head"><h3 id="dk-finals">Finals</h3>
+        <p class="src">${esc(`${ew ? 'Final exam week. ' : ''}${f.count} exam${f.count === 1 ? '' : 's'} in the next 10 days.`)}</p></div>
+        <ol>${f.days.map((d) => `<li><h4>${esc(head(d.day))}</h4><ul>${d.exams.map(exam).join('')}</ul></li>`).join('')}</ol></section>`;
+    }
+
     const clock = (d) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
     function campusHtml(t) {
       if (!campus || !C) return '';
@@ -321,7 +348,7 @@
 
     function render() {
       const t = now();
-      const courses = D.courseOpts(state.items); labels = new Map(courses.map((c) => [c.key, c.label]));
+      const courses = D.courseOpts(state.items); labels = courseLabels();
       // A saved course that's gone (or blank, or an old short-code string) is All courses. Wait for a list before judging, so loading doesn't wipe it.
       if (state.course && (state.at || !state.course.trim()) && D.courseFilter(state.course, [...labels.keys()]) !== state.course) { state.course = ''; localStorage.removeItem('docket:course'); }
       const items = state.course ? state.items.filter((i) => D.courseKey(i) === state.course) : state.items;
@@ -354,9 +381,12 @@
       // The 14-day runway heads the right column, so the list starts right under the one next thing.
       const listed = state.at && !(state.error && !state.items.length);
       const pc = listed ? D.perCourse(ticking(state.items), t, state.target).map((c) => ({ ...c, code: labels.get(String(c.id)) ?? c.code })) : [], inList = new Set(pc.map((c) => String(c.id)));
-      const cs = pc.concat(listed ? state.people.filter((c) => !inList.has(String(c.id))).map((c) => ({ id: c.id, code: c.code, score: null })) : [])
+      const cs = pc.concat(listed ? state.people.filter((c) => !inList.has(String(c.id))).map((c) => ({ id: c.id, code: labels.get(String(c.id)) ?? c.code, score: null })) : [])
         .map((c) => ({ ...c, color: colorOf(c.first || { courseId: c.id }) })); // instructors but nothing listed: a block with just the fold, no filter
-      const side = coursesHtml(cs, t) + (listed ? `<div class="ahead">${runway(items, t)}</div>` : '') + campusHtml(t);
+      // Finals week: Miami's exam week is on today, or 2+ exams in 10 days. Then the runway's slot shows the exam days instead.
+      const ew = !!C && C.dates(state.cdates, t).some((d) => d.allDay && /\b(final )?exam week\b|\bfinals week\b/i.test(d.title) && +D.startOfDay(new Date(d.start)) <= +t && +t < +D.startOfDay(new Date(d.end || d.start)) + D.DAY);
+      const fin = listed && D.finals(items, t, { plans, examWeek: ew });
+      const side = coursesHtml(cs, t) + (listed ? `<div class="ahead">${fin ? finalsHtml(fin, t, ew) : runway(items, t)}</div>` : '') + campusHtml(t);
       app.innerHTML = `<section class="docket" aria-label="Docket: everything due">
         <header>
           <div><h2 class="mark">Docket</h2><div class="who">Unofficial student tool. Your Canvas data stays in this browser.</div></div>
@@ -365,7 +395,7 @@
               <input type="search" data-act="q" value="${esc(state.q)}" placeholder="Search title or course" autocomplete="off" spellcheck="false">
             </label>
             <label class="sel"><span class="sr">Course</span>
-              <select data-act="course"><option value="">All courses</option>${courses.map((c) => `<option value="${esc(c.key)}" ${c.key === state.course ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select>
+              <select data-act="course"><option value="">All courses</option>${courses.map((c) => `<option value="${esc(c.key)}" ${c.key === state.course ? 'selected' : ''}>${esc(labels.get(c.key) ?? c.label)}</option>`).join('')}</select>
             </label>
           </div>
         </header>

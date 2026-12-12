@@ -201,6 +201,26 @@
     return e ? `${examName(e)} ${countdown(e.due, now, e.end, isEv(e))}` : '';
   };
 
+  // ---- Finals week: in exam week (Miami's dates, decided in ui) or with 2+ exams in the next 10 days, the runway becomes one group per exam day ----
+  // Exams: open, not over, through day 10; a quiz replaces a calendar event for the same course on the same day. A running window files under today.
+  // Each exam: open work in its course (by courseId) due from now until it starts (a running window: until it closes; all day: that day's start),
+  // its points, and the days ('yyyy-mm-dd') that work is planned on, through the exam day. null when finals mode is off.
+  function finals(items, now = new Date(), { plans = {}, examWeek = false } = {}) {
+    const all = items.filter((i) => !i.done && isExam(i) && countdown(i.due, now, i.end, isEv(i)) && dayDiff(i.due, now, isEv(i)) <= 10).sort(byDue);
+    const day = (e) => ymd(e.due < now ? now : dueDay(e.due, isEv(e)));
+    const exams = all.filter((e) => !(isEv(e) && e.courseId != null && all.some((q) => !isEv(q) && q.courseId === e.courseId && day(q) === day(e))));
+    if (!exams.length || (!examWeek && exams.length < 2)) return null;
+    const out = new Map(), today = ymd(now);
+    for (const e of exams) {
+      const cut = e.due < now ? e.end : e.allDay ? startOfDay(e.due) : e.due, d = day(e), mine = (i) => e.courseId != null && i.courseId === e.courseId && work(i);
+      const before = items.filter((i) => mine(i) && !isExam(i) && i.due && i.due >= now && i.due < cut).sort(byDue);
+      const planned = [...new Set(before.filter((i) => Object.hasOwn(plans, i.id) && plans[i.id] >= today && plans[i.id] <= d).map((i) => plans[i.id]))].sort();
+      if (!out.has(d)) out.set(d, { day: d, exams: [] });
+      out.get(d).exams.push({ exam: e, before, points: Math.round(before.reduce((s, i) => s + (num(i.points) || 0), 0) * 100) / 100, planned });
+    }
+    return { days: [...out.values()], count: exams.length };
+  }
+
   // ---- Study first: where each upcoming exam's course stands against a target letter, from Canvas's own current score ----
   // Never a grade calculator: Canvas doesn't say what the final is worth, so Docket never says what it needs.
   // ponytail: plain 90/80/70/60 lines; Canvas doesn't expose the course's grading scheme on /courses.
@@ -340,8 +360,9 @@
   // Reminders: open, unsubmitted work due in the next 8 days, as minimal records for the service worker (no done/event/announcement).
   // Canvas links can be relative (/courses/1/assignments/1): made absolute against the Canvas origin so the worker can open them.
   const absUrl = (u, origin) => { try { return u ? new URL(u, origin).href : null; } catch { return null; } };
-  const remindList = (items, now, origin) => items.filter((i) => work(i) && !i.submitted && i.due && i.due > now && i.due - now <= 8 * DAY)
-    .map((i) => ({ id: i.id, title: i.title, course: i.course, url: absUrl(i.url, origin), due: +i.due }));
+  // label: the course as the picker shows it ("ECE 306 L" on a code collision).
+  const remindList = (items, now, origin, label = (i) => i.course) => items.filter((i) => work(i) && !i.submitted && i.due && i.due > now && i.due - now <= 8 * DAY)
+    .map((i) => ({ id: i.id, title: i.title, course: label(i), url: absUrl(i.url, origin), due: +i.due }));
   // The stored list belongs to one Canvas user: a push from another user (or signed out, uid null) replaces it and forgets sent notices.
   const remindSave = (stored, uid, items) => ({ rlist: items, ruid: uid ?? null, rsent: (stored.ruid ?? null) === (uid ?? null) ? stored.rsent || {} : {} });
   // Which notices are due now: one 24 h notice, one 3 h notice, keyed by id@due so a moved due date fires again.
@@ -467,7 +488,7 @@
         email: EMAIL.test(u.email || '') ? u.email.toLowerCase() : syllabusEmail(name, syllabus, us.filter((o) => o !== u).map((o) => o.name)) };
     }).sort((a, b) => (a.role === 'ta') - (b.role === 'ta'));
   }
-  const fixCourse = (c) => ({ id: num(c.id), code: String(c.code ?? ''), people: (Array.isArray(c.people) ? c.people : []).filter((p) => isObj(p) && num(p.id) != null)
+  const fixCourse = (c) => ({ id: num(c.id), code: String(c.code ?? ''), ...(c.section ? { section: String(c.section) } : {}), people: (Array.isArray(c.people) ? c.people : []).filter((p) => isObj(p) && num(p.id) != null)
     .map((p) => ({ id: num(p.id), name: String(p.name ?? ''), role: p.role === 'ta' ? 'ta' : 'teacher', email: EMAIL.test(p.email || '') ? p.email : null })) });
   // "Ask" on a row: [[role, addresses]] for roles with an address, the default first (professor for exams, TAs otherwise).
   function ask(it, course) {
@@ -487,7 +508,7 @@
     const out = await Promise.all(courses.map(async (c) => {
       const users = await getAll(`/api/v1/courses/${num(c.id)}/users?enrollment_type[]=teacher&enrollment_type[]=ta&include[]=email&include[]=enrollments&per_page=100`).catch(() => []);
       const syl = users.some((u) => !EMAIL.test(u?.email || '')) ? await getJSON(`/api/v1/courses/${num(c.id)}?include[]=syllabus_body`).then((r) => r.data?.syllabus_body || '', () => '') : '';
-      return { id: num(c.id), code: shortCode(c.course_code || c.name), people: people(users, syl) };
+      return { id: num(c.id), code: shortCode(c.course_code || c.name), section: section(c.course_code), people: people(users, syl) };
     }));
     return out.filter((c) => c.people.length).sort((a, b) => a.code.localeCompare(b.code));
   }
@@ -510,7 +531,7 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, planLoad, overloaded, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, nextUp, examNow, queue, examsOpen, dayAt, why, examName, standing, scoreText, gradeLine, studyFirst, target, courseMap, old, closed, stamp, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, reminders, nextReminder, dueText };
+  const api = { finals, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, planLoad, overloaded, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, nextUp, examNow, queue, examsOpen, dayAt, why, examName, standing, scoreText, gradeLine, studyFirst, target, courseMap, old, closed, stamp, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);
