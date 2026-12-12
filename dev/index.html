@@ -33,6 +33,7 @@
     s.items[id('Problem set 12')].graded = false;
     localStorage.setItem('docket:seen:dev', JSON.stringify(s));
   }
+  // ?q=lab types "lab" into the search box (for screenshots).
   Docket.mount(host, {
     user: async () => (q.get('seen') === 'off' ? null : 'dev'),
     css: '../src/docket.css',
@@ -46,5 +47,6 @@
     },
     setDone: async (it, done) => { saves.push({ id: it.id, done, overrideId: it.overrideId ?? null }); await wait(q.get('saveMs')); return it.overrideId || Date.now(); },
   });
+  if (q.get('q')) { const box = host.shadowRoot.querySelector('[data-act="q"]'); box.value = q.get('q'); box.dispatchEvent(new Event('input', { bubbles: true })); }
 </script>
 </html>

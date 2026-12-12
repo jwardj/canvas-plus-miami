@@ -287,3 +287,13 @@ test('snapshot stores an unparseable due as null', () => {
   const snap = D.snapshot([{ id: 'a:1', type: 'assignment', title: 'X', due: new Date('nope'), graded: false }], new Date(1));
   assert.deepEqual(snap.items['a:1'], { due: null, graded: false, fb: false });
 });
+
+test('search matches title or course, any case, across every group', () => {
+  const t = (q) => D.search(items, q).map((i) => i.title);
+  assert.equal(D.search(items, '  ').length, items.length);
+  assert.deepEqual(t('LAB 1'), ['Lab 10 prelab: UART receiver', 'Lab 11 report: Common-source amplifier', 'Lab 11 room change']); // groups() drops the announcement
+  assert.ok(t('ece 287').includes('Optional: FPGA timing bonus challenge')); // undated, matched by course
+  assert.ok(t('ece 287').includes('Final project report')); // later
+  assert.ok(D.search(items, 'ece 287').every((i) => i.course === 'ECE 287'));
+  assert.deepEqual(t('<b>'), []);
+});

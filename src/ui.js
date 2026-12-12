@@ -33,7 +33,7 @@
     shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><div class="app"></div>`; // link added once: no restyle flash per render
     const app = shadow.querySelector('.app');
     const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', showDone: localStorage.getItem('docket:done') === '1', at: 0, error: '', loading: true, saving: {}, saved: {},
-      cev: [], cat: 0, cerr: '', cpartial: '', cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false };
+      cev: [], cat: 0, cerr: '', cpartial: '', cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '' };
     const colorOf = (it) => it.color || FALLBACK[Math.abs(String(it.courseId ?? it.course).split('').reduce((h, c) => h * 31 + c.charCodeAt(0), 7)) % FALLBACK.length];
 
     localStorage.removeItem('docket:v1'); // the item cache used to live here; it now ends with the tab
@@ -178,7 +178,7 @@
       const items = state.course ? state.items.filter((i) => i.course === state.course) : state.items;
       const s = D.summary(items, t);
       const next = D.nextUp(items, t);
-      const gs = D.groups(items, t, { showDone: state.showDone });
+      const gs = D.groups(D.search(items, state.q), t, { showDone: state.showDone }); // search narrows the list only, not the headline or runway
       const sentence = [
         s.overdue ? `<span class="bad">${s.overdue} overdue.</span>` : '',
         s.week ? `${s.week} due in the next 7 days, worth ${s.points} points.` : 'Nothing due in the next 7 days.',
@@ -190,6 +190,9 @@
         <header>
           <div><h2 class="mark">Docket</h2><div class="who">Unofficial student tool. Your Canvas data stays in this tab.</div></div>
           <div class="controls">
+            <label class="find"><span class="sr">Search title or course</span>
+              <input type="search" data-act="q" value="${esc(state.q)}" placeholder="Search title or course" autocomplete="off" spellcheck="false">
+            </label>
             <label class="sel"><span class="sr">Course</span>
               <select data-act="course"><option value="">All courses</option>${courses.map((c) => `<option ${c === state.course ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
             </label>
@@ -203,10 +206,10 @@
         ${sinceHtml(t)}
         ${next?.url ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(next.url)}">Open ${esc(next.title)}</a></span>` : ''}
         ${runway(items, t)}`}
-        ${gs.length ? gs.map((g) => `<details class="group g-${g.key}" data-key="${g.key}" ${state.open[g.key] ?? !['later', 'undated', 'done'].includes(g.key) ? 'open' : ''}>
+        ${gs.length ? gs.map((g) => `<details class="group g-${g.key}" data-key="${g.key}" ${state.q.trim() || (state.open[g.key] ?? !['later', 'undated', 'done'].includes(g.key)) ? 'open' : ''}>
           <summary><span>${esc(g.label)}</span><span class="n">${g.items.length}</span></summary>
           <ul>${g.items.map((it) => row(it, g.key, next && it.id === next.id, t)).join('')}</ul>
-        </details>`).join('') : state.loading || state.error ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
+        </details>`).join('') : state.q.trim() ? `<p class="empty">Nothing matches "${esc(state.q.trim())}".</p>` : state.loading || state.error ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
         ${campusHtml(t)}
       </section>`;
       restore(key);
@@ -216,7 +219,7 @@
     const box = (id) => [...shadow.querySelectorAll('input[data-id]')].find((b) => b.dataset.id === id);
     const link = (id) => box(id)?.closest('.row').querySelector('a.title');
     function keyOf(el) {
-      if (el.dataset.act) return { act: el.dataset.act };
+      if (el.dataset.act) return { act: el.dataset.act, sel: el.dataset.act === 'q' ? [el.selectionStart, el.selectionEnd] : null };
       if (el.dataset.ev) return { ev: el.dataset.ev };
       const id = el.closest('.row')?.querySelector('input[data-id]').dataset.id;
       return id ? { id, link: el.tagName === 'A', near: D.neighbors([...shadow.querySelectorAll('input[data-id]')].map((b) => b.dataset.id), id) } : null;
@@ -225,6 +228,7 @@
       if (!key) return;
       // A row that left the list hands focus to the nearest focusable row title link (not in a closed group), never a checkbox.
       const el = key.act ? shadow.querySelector(`[data-act="${key.act}"]`) : key.ev ? [...shadow.querySelectorAll('[data-ev]')].find((a) => a.dataset.ev === key.ev) : key.link ? link(key.id) : box(key.id);
+      if (el && key.sel) { el.focus({ preventScroll: true }); el.setSelectionRange(...key.sel); return; } // search box keeps its caret
       for (const e of el ? [el] : key.near?.map(link) ?? []) { e?.focus({ preventScroll: true }); if (e && shadow.activeElement === e) break; }
     }
 
@@ -249,7 +253,16 @@
         state.error = `Couldn't save that to Canvas (${err.message}). Try again.`; render();
       }
     });
-    shadow.addEventListener('toggle', (e) => { if (e.target.dataset?.key) state.open[e.target.dataset.key] = e.target.open; }, true);
+    for (const ev of ['input', 'compositionend']) shadow.addEventListener(ev, (e) => { if (e.target.dataset.act === 'q' && !e.isComposing) { state.q = e.target.value; render(); } }); // no re-render mid-IME
+    shadow.addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.dataset.act === 'q' && state.q) { e.preventDefault(); state.q = ''; render(); } });
+    // "/" jumps to search unless the student is already typing somewhere (events from our shadow arrive retargeted to the host).
+    document.addEventListener('keydown', (e) => {
+      const el = e.composedPath()[0];
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || el.isContentEditable || /^(TEXTAREA|SELECT)$/.test(el.tagName) || (el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit)$/.test(el.type))) return; // a focused checkbox isn't typing
+      e.preventDefault(); shadow.querySelector('[data-act="q"]').focus();
+    });
+    // While searching every group is forced open; don't let that overwrite the student's own open/closed choice.
+    shadow.addEventListener('toggle', (e) => { if (e.target.dataset?.key && !state.q.trim()) state.open[e.target.dataset.key] = e.target.open; }, true);
     shadow.addEventListener('click', (e) => {
       if (e.target.getAttribute?.('aria-disabled') === 'true') return e.preventDefault(); // saving checkbox, or Refresh while loading
       const act = e.target.closest?.('[data-act]')?.dataset.act || '';

@@ -153,3 +153,13 @@ Newest at the bottom. One entry per run, written by the orchestrator.
 - Screens: docs/screens/iter-10-light.png
 - Decided without Josh: no "Graded 18/20" score, because planner submissions carry no score (it would need a submissions fetch per course, so it can wait). Feedback means `has_feedback && new_activity`, strictly `=== true`. Snapshots from before this change have no `fb`, so the first load after the update reports current feedback once. The fix round was small, so I made it instead of relaunching frontend-developer. Left the 1280px wrap of "with feedback" for later (backlog). Version 0.2.3. Not verified against live Canvas field names (no login). My log-writing script hit an encoding error and the iter 10 commit emptied LOG.md; restored from the previous commit in a follow-up commit.
 - Next candidates: Bet 3 search; Bet 4 reminders.
+
+## Iteration 11: find anything due (2026-12-11 21:22)
+- Why: top `## Now` item, Bet 3 (research theme 5: Canvas has no way to search what's due across courses). Lean run, no review panel.
+- Shipped:
+  - A search box in the red header: type "lab" or "ece 287" and the list narrows to matching titles and courses in every group, including Later and No due date, which open while you search. A search with no results says Nothing matches "zzz".
+  - Press `/` anywhere on the dashboard to jump to the box (not while you're typing in another field). Esc clears it, and the groups you had closed close again.
+- Checks: tests 27/27 (new: `D.search` blank query, any case, course matches in Later and No due date, no match); slop score 1→1 (ui-designer: pass on all 4 checks); qa-expert: pass on all 4 checks, query escaped in the value and the empty line, caret survives the minute re-render. One fix round, made by me (1 line): `/` now works while a row checkbox or Show done has focus (both reviewers flagged it).
+- Screens: docs/screens/iter-11-light.png (search shown in docs/screens/iter-11-search.png)
+- Decided without Josh: search narrows the list only; the headline, runway and red button still follow the course filter. It matches the course code (e.g. ECE 287), not full course names, since items don't carry them. The browser's clear-X is hidden, since it's an icon-only control; Esc clears. At 1280px the header now wraps to two rows; I tried a narrower box (10.5em), it still wrapped and cut off the placeholder, so I kept 13em and backlogged moving "Updated" to free the room (ui-designer disagreed with leaving it). The builder saved three files with CRLF endings; I restored each file's original endings so the diff stays 40 lines. Version 0.2.4 (the repo uses 0.2.x, not 0.1.N). `dev/index.html` takes `?q=` to prefill the search for screenshots.
+- Next candidates: Bet 4 reminders; Bet 5 big weeks.

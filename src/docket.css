@@ -35,7 +35,7 @@ h2, h3, h4 { margin: 0; font-weight: 400; }
 header { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin: 0 -25px; padding: 14px 25px; background: var(--red); color: #fff; }
 .mark { font: 400 24px/1.1 var(--serif); }
 .who { font-size: 12.5px; margin-top: 2px; }
-.controls { display: flex; align-items: center; gap: 12px; margin-left: auto; font-size: 13px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-left: auto; font-size: 13px; }
 select, button {
   font: inherit; color: var(--ink); background: transparent; cursor: pointer;
   border: 1px solid var(--rule); border-radius: 0; padding: 5px 10px;
@@ -46,6 +46,10 @@ header input { accent-color: #fff; }
 button:hover:not([aria-disabled="true"]), select:hover { border-color: var(--ink); }
 header :is(button:hover:not([aria-disabled="true"]), select:hover) { background: #fff; color: var(--red); border-color: #fff; }
 button[aria-disabled="true"] { opacity: 0.6; cursor: default; }
+/* Search: a white field in the red band, as miamioh.edu's own search box. */
+.find input { width: 13em; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: 0; padding: 5px 8px; }
+.find input::placeholder { color: var(--ink-2); opacity: 1; }
+.find input::-webkit-search-cancel-button { display: none; } /* Esc clears; no icon-only control */
 .chk { display: flex; align-items: center; gap: 6px; }
 :is(a, button, select, input, summary):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 header :focus-visible { outline-color: #fff; }
