@@ -5,15 +5,17 @@
   const TYPE = { quiz: 'Quiz', discussion_topic: 'Discussion', wiki_page: 'Page', calendar_event: 'Event', planner_note: 'Note', assessment_request: 'Peer review' };
   const FALLBACK = ['#2F6FB3', '#7A4FA0', '#2E8A6A', '#B5651D', '#A3366B', '#4F6B7A'];
 
-  const time = (d) => (D.dueDay(d) === d ? d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : 'Midnight');
-  const date = (d) => D.dueDay(d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); // midnight: the day it ends
-  const wday = (d) => D.dueDay(d).toLocaleDateString(undefined, { weekday: 'short' });
+  // ev: a calendar event's midnight is the start of its day (12:00 AM), not the end of the one before.
+  const time = (d, ev) => (D.dueDay(d, ev) === d ? d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : 'Midnight');
+  const date = (d, ev) => D.dueDay(d, ev).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); // midnight: the day it ends
+  const wday = (d, ev) => D.dueDay(d, ev).toLocaleDateString(undefined, { weekday: 'short' });
   function when(it, group) {
     if (!it.due) return '';
-    if (group === 'week') return `${wday(it.due)}, ${it.allDay ? 'All day' : time(it.due)}`;
-    if (it.allDay) return group === 'later' || group === 'overdue' || group === 'done' ? `${date(it.due)}, All day` : 'All day';
-    if (group === 'later' || group === 'overdue' || group === 'done') return `${date(it.due)}, ${time(it.due)}`;
-    return time(it.due);
+    const ev = it.type === 'calendar_event';
+    if (group === 'week') return `${wday(it.due, ev)}, ${it.allDay ? 'All day' : time(it.due, ev)}`;
+    if (it.allDay) return group === 'later' || group === 'overdue' || group === 'done' ? `${date(it.due, ev)}, All day` : 'All day';
+    if (group === 'later' || group === 'overdue' || group === 'done') return `${date(it.due, ev)}, ${time(it.due, ev)}`;
+    return time(it.due, ev);
   }
   // Overdue says how late; open work due within 6 h counts down. The absolute date goes in title and screen-reader text.
   function whenSpan(it, group, t) {
@@ -27,20 +29,23 @@
   }
 
   function mount(host, opts) {
-    const { load, setDone = async () => null, css, cacheKey = 'docket:v1', now = () => new Date(), campus = null, user = null, remind = null } = opts;
+    const { load, setDone = async () => null, css, cacheKey = 'docket:v1', now = () => new Date(), campus = null, user = null, remind = null, people = null } = opts;
     const C = root.Campus;
     const shadow = host.attachShadow({ mode: 'open' });
-    shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><div class="app"></div>`; // link added once: no restyle flash per render
-    const app = shadow.querySelector('.app');
+    // link added once: no restyle flash per render. The status span lives outside .app so re-renders never replace it (and re-announce).
+    shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><div class="app"></div><span class="sr" role="status" aria-live="polite"></span>`;
+    const app = shadow.querySelector('.app'), say = (m) => { shadow.querySelector('[role="status"]').textContent = m; };
     const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', showDone: localStorage.getItem('docket:done') === '1', at: 0, error: '', loading: true, saving: {}, saved: {},
-      cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', remind: false, keep: new Set(), badPh: new Set() };
+      cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', remind: false, keep: new Set(), badPh: new Set(), people: [], pat: 0, popen: {}, copied: '' };
     const colorOf = (it) => it.color || FALLBACK[Math.abs(String(it.courseId ?? it.course).split('').reduce((h, c) => h * 31 + c.charCodeAt(0), 7)) % FALLBACK.length];
 
     localStorage.removeItem('docket:v1'); // the item cache used to live here; it now ends with the tab
     // Stale-while-revalidate, but only for the same Canvas user: the cache waits for user() and is dropped on any mismatch.
-    const raw = sessionStorage.getItem(cacheKey);
-    if (raw) (user ? user().catch(() => null) : Promise.resolve(null)).then((id) => {
-      if (state.at || sessionStorage.getItem(cacheKey) !== raw) return; // a load (or sign-out) already landed or replaced it
+    const raw = sessionStorage.getItem(cacheKey), praw = people && sessionStorage.getItem('docket:people');
+    if (raw || praw) (user ? user().catch(() => null) : Promise.resolve(null)).then((id) => {
+      const pc = !state.pat && praw && D.readCache(praw, id, +now(), D.fixCourse); // instructors: same per-user rule as the work list
+      if (pc) { state.people = pc.items; state.pat = pc.at; state.puid = id; render(); }
+      if (!raw || state.at || sessionStorage.getItem(cacheKey) !== raw) return; // a load (or sign-out) already landed or replaced it
       const c = D.readCache(raw, id, +now());
       if (!c) return sessionStorage.removeItem(cacheKey);
       state.uid = id; state.items = c.items; state.at = c.at; state.mpartial = c.partial;
@@ -71,6 +76,16 @@
       state.cloading = false; render();
     }
 
+    // Instructors: refetched after a load at most every 6 h per user. A failure keeps what's shown and says nothing.
+    async function refreshPeople() {
+      if (!people || !state.uid || (state.puid === state.uid && +now() - state.pat < 6 * 36e5)) return;
+      try {
+        state.people = await people(); state.pat = +now(); state.puid = state.uid;
+        sessionStorage.setItem('docket:people', JSON.stringify({ uid: state.uid, at: state.pat, items: state.people }));
+        render();
+      } catch { /* quiet: the work list never depends on this */ }
+    }
+
     async function refresh() {
       state.loading = true; state.error = ''; state.loadErr = null; render();
       try {
@@ -83,8 +98,9 @@
         sessionStorage.setItem(cacheKey, JSON.stringify({ uid: state.uid, at: state.at, items: state.items, partial: state.mpartial }));
         await seenBaseline().catch(() => {}); // storage full or blocked: just no "since" line
         pushRemind();
+        refreshPeople();
       } catch (e) {
-        if (e.status === 401) { sessionStorage.removeItem(cacheKey); state.items = []; state.at = 0; state.uid = null; if (state.remind) remind?.push([], null); } // signed out: drop the old login's list and reminders
+        if (e.status === 401) { sessionStorage.removeItem(cacheKey); sessionStorage.removeItem('docket:people'); state.people = []; state.pat = 0; state.items = []; state.at = 0; state.uid = null; if (state.remind) remind?.push([], null); } // signed out: drop the old login's list and reminders
         state.loadErr = e; state.error = D.loadError(e, state.items.length > 0);
       }
       state.loading = false; render();
@@ -121,20 +137,23 @@
     function row(it, group, next, t) {
       const tags = [
         TYPE[it.type],
-        D.isExam(it) ? `<span><b class="tag">Exam</b>${it.done ? '' : ` ${esc(D.countdown(it.due, t, it.end))}`}</span>` : '',
+        D.isExam(it) ? `<span><b class="tag">Exam</b>${it.done ? '' : ` ${esc(D.countdown(it.due, t, it.end, it.type === 'calendar_event'))}`}</span>` : '',
         it.missing && !it.done ? '<b class="tag bad">Missing</b>' : '',
         it.late ? '<b class="tag">Late</b>' : '',
         it.done && it.graded ? '<b class="tag">Graded</b>' : it.done && it.submitted ? '<b class="tag">Submitted</b>' : '',
         it.newFeedback ? '<b class="tag">New feedback</b>' : '',
         it.unread ? `<b class="tag">${it.unread} new repl${it.unread === 1 ? 'y' : 'ies'}</b>` : '',
       ].filter(Boolean).join(' ');
+      // Ask: mailto links to the course's TAs or professor, shown on hover/focus; default role first.
+      const asks = D.ask(it, byCourse.get(String(it.courseId))).map(([r, to]) => { const who = r === 'ta' ? (to.length > 1 ? 'TAs' : 'TA') : 'professor';
+        return `<a class="ask" data-k="${esc(`ask:${it.id}:${r}`)}" href="${esc(D.askMail(it, to, location.origin))}" aria-label="${esc(`Ask ${who} about ${it.title}, by email`)}">Ask ${who}</a>`; }).join('');
       const saving = it.id in state.saving, done = saving ? state.saving[it.id] : it.done; // a pending save wins over a refresh
       return `<li class="row${done ? ' done' : ''}${next ? ' next' : ''}" style="--c:${esc(colorOf(it))}">
         <input type="checkbox" data-id="${esc(it.id)}" ${done ? 'checked' : ''} ${saving ? 'aria-disabled="true"' : ''} aria-label="Mark ${esc(it.title)} ${done ? 'not done' : 'done'}">
         <span class="rule" aria-hidden="true"></span>
         <span class="main">
           ${it.url ? `<a class="title" href="${esc(it.url)}">${esc(it.title)}</a>` : `<span class="title">${esc(it.title)}</span>`}
-          <span class="meta"><span class="course">${esc(it.course)}</span> ${tags}</span>
+          <span class="meta"><span class="course">${esc(it.course)}</span> ${tags}${asks ? `<span class="asks">${asks}</span>` : ''}</span>
         </span>
         ${whenSpan(it, group, t)}
         <span class="pts">${it.points ? `${+it.points} pts` : ''}</span>
@@ -200,6 +219,22 @@
       </section>`;
     }
 
+    // Your instructors: one collapsed line per course; open, professor then TAs, each with Email, Copy and Message in Canvas.
+    // No address (Canvas hid it and the syllabus didn't have it): Message in Canvas only.
+    let byCourse = new Map();
+    function peopleHtml() {
+      if (!state.people.length) return '';
+      const person = (c, p) => { const k = `${c.id}:${p.id}`, copied = state.copied.startsWith(`${k}|`) && state.copied.slice(k.length + 1);
+        return `<li><span class="pn">${esc(p.name)}</span> <span class="role">${p.role === 'ta' ? 'TA' : 'Professor'}</span>
+          <span class="acts">${p.email ? `<a class="ics" data-k="${esc(`mail:${k}`)}" href="${esc(`mailto:${p.email}`)}" aria-label="${esc(`Email ${p.name}, ${p.email}`)}">Email</a><button type="button" class="ics" data-k="${esc(`copy:${k}`)}" data-copy="${esc(p.email)}" aria-label="${esc(`Copy ${p.email}`)}">${esc(copied || 'Copy')}</button>` : ''}<a class="ics" data-k="${esc(`msg:${k}`)}" href="${esc(D.inboxUrl(c.id, p))}" aria-label="${esc(`Message ${p.name} in Canvas`)}">Message in Canvas</a></span></li>`; };
+      const line = (c) => { const prof = c.people.filter((p) => p.role !== 'ta'), tas = c.people.length - prof.length;
+        return [prof.map((p) => p.name).join(', '), tas ? `${tas} TA${tas === 1 ? '' : 's'}` : ''].filter(Boolean).join(', '); };
+      return `<section class="people" aria-labelledby="dk-people"><h3 id="dk-people">Your instructors</h3>
+        ${state.people.map((c) => `<details data-pc="${esc(c.id)}" ${state.popen[c.id] ? 'open' : ''}><summary data-k="${esc(`pc:${c.id}`)}"><span>${esc(c.code)}</span><span class="n">${esc(line(c))}</span></summary>
+          <ul>${c.people.map((p) => person(c, p)).join('')}</ul></details>`).join('')}
+      </section>`;
+    }
+
     // One quiet line above campus: the opt-in, and what's true (next notice, nothing coming, or why it failed).
     function remindHtml(t) {
       if (!remind) return '';
@@ -227,11 +262,14 @@
         state.loading && !state.at ? 'Loading your Canvas work…' : D.headline(s, where), // no list yet: not an empty week
         (exam = D.nextExam(items, t)) ? `<span class="exam">${esc(`${exam}.`)}</span>` : '',
       ].filter(Boolean).join(' ') + (state.course ? ` <span class="all">${all !== s.week ? `(${all} in all courses) ` : ''}<button type="button" data-act="all">Show all</button></span>` : '');
+      byCourse = new Map(state.people.map((c) => [String(c.id), c]));
       const p = D.progress(items, t);
       const prog = p.total ? `<p class="prog">${p.done} of ${p.total} done this week${p.missing ? `. <span class="bad">${p.missing} missing overall</span>` : ''}</p>` : '';
       const status = state.loading ? 'Updating…' : state.at ? `Updated ${ago(t - state.at)}` : '';
 
       const key = shadow.activeElement && keyOf(shadow.activeElement); // only move focus that was already in the panel
+      const tops = ['.side', '.campus'].map((q) => shadow.querySelector(q)?.scrollTop || 0); // the right column keeps its scroll
+      const side = peopleHtml() + campusHtml(t);
       app.innerHTML = `<section class="docket" aria-label="Docket: everything due">
         <header>
           <div><h2 class="mark">Docket</h2><div class="who">Unofficial student tool. Your Canvas data stays in this browser.</div></div>
@@ -259,9 +297,12 @@
           <ul>${g.items.map((it) => row(it, g.key, next && it.id === next.id, t)).join('')}</ul>
         </details>`).join('') : state.q.trim() ? `<p class="empty">Nothing matches "${esc(state.q.trim())}".</p>` : state.loading || state.error || state.mpartial ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
         ${remindHtml(t)}
-        </div>${campusHtml(t)}</div>
+        </div>${side ? `<div class="side">${side}</div>` : ''}</div>
       </section>`;
+      ['.side', '.campus'].forEach((q, i) => { const el = shadow.querySelector(q); if (el) el.scrollTop = tops[i]; });
       restore(key);
+      const f = shadow.activeElement;
+      if (f?.closest('.side')) f.scrollIntoView({ block: 'nearest' });
     }
 
     // Focus is kept by data-act or row id, never by index, so it can't land on another item's checkbox.
@@ -269,6 +310,7 @@
     const link = (id) => box(id)?.closest('.row').querySelector('a.title');
     function keyOf(el) {
       if (el.dataset.act) return { act: el.dataset.act, sel: el.dataset.act === 'q' ? [el.selectionStart, el.selectionEnd] : null };
+      if (el.dataset.k) return { k: el.dataset.k };
       if (el.dataset.ev) return { ev: el.dataset.ev };
       if (el.dataset.save) return { save: el.dataset.save };
       const id = el.closest('.row')?.querySelector('input[data-id]').dataset.id;
@@ -279,6 +321,7 @@
       // A row that left the list hands focus to the nearest focusable row title link (not in a closed group), never a checkbox.
       const el = key.act ? shadow.querySelector(`[data-act="${key.act}"]`)
         : key.save ? [...shadow.querySelectorAll('[data-save]')].find((b) => b.dataset.save === key.save) || shadow.querySelector('[data-act="kind-saved"]') // unsaved under the Saved filter: back to the filter
+        : key.k ? [...shadow.querySelectorAll('[data-k]')].find((x) => x.dataset.k === key.k)
         : key.ev ? [...shadow.querySelectorAll('[data-ev]')].find((a) => a.dataset.ev === key.ev) : key.link ? link(key.id) : box(key.id);
       if (el && key.sel) { el.focus({ preventScroll: true }); el.setSelectionRange(...key.sel); return; } // search box keeps its caret
       for (const e of el ? [el] : key.near?.map(link) ?? []) { e?.focus({ preventScroll: true }); if (e && shadow.activeElement === e) break; }
@@ -323,7 +366,7 @@
       e.preventDefault(); shadow.querySelector('[data-act="q"]').focus();
     });
     // While searching every group is forced open; don't let that overwrite the student's own open/closed choice.
-    shadow.addEventListener('toggle', (e) => { if (e.target.dataset?.key && !state.q.trim()) state.open[e.target.dataset.key] = e.target.open; }, true);
+    shadow.addEventListener('toggle', (e) => { if (e.target.dataset?.key && !state.q.trim()) state.open[e.target.dataset.key] = e.target.open; if (e.target.dataset?.pc) state.popen[e.target.dataset.pc] = e.target.open; }, true);
     // Runway day -> its first item: clear a search that hides it, open its group, focus its title (or checkbox).
     function jump(id) {
       if (!box(id) && state.q) { state.q = ''; render(); }
@@ -340,7 +383,12 @@
       if (act.startsWith('cday-')) { state.cday = +act.slice(5); state.call = false; render(); }
       if (act.startsWith('kind-')) { const k = act.slice(5); state.kind = state.kind === k ? '' : k; state.cday = null; state.call = false; localStorage.setItem('docket:kind', state.kind); render(); }
       if (act === 'all') { state.course = ''; localStorage.removeItem('docket:course'); render(); shadow.querySelector('[data-act="course"]').focus(); }
-      if (act === 'call') { state.call = true; render(); }
+      if (act === 'call') { state.call = true; render(); shadow.querySelectorAll('.events .ev')[10]?.querySelector('a, button')?.focus(); } // first newly shown event: its title, else its first link
+      const cp = e.target.closest?.('[data-copy]');
+      if (cp) {
+        const k = `${cp.dataset.k.slice(5)}|`, show = (w) => { state.copied = k + w; render(); setTimeout(() => { if (state.copied === k + w) { state.copied = ''; render(); } }, 2500); };
+        (navigator.clipboard ? navigator.clipboard.writeText(cp.dataset.copy) : Promise.reject()).then(() => { show('Copied'); say(`Copied ${cp.dataset.copy}`); }, () => { show('Copy failed'); say(`Couldn't copy ${cp.dataset.copy}`); });
+      }
       const sv = e.target.closest?.('[data-save]')?.dataset.save;
       if (sv) {
         const ev = C.list(C.withSaved(state.cev, state.sev), now(), 7).find((x) => x.id === sv), k = ev ? C.savedKey(ev) : sv;

@@ -352,3 +352,26 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - I made the design tweak myself instead of relaunching frontend-developer, to save usage. Role files were given as "read and adopt".
   - Manifest 0.2.21 → 0.2.22.
 - Next candidates: email your professors and TAs; grades and what you need on the final.
+
+## Iteration 30: email your professors and TAs (2026-12-12 08:04)
+- Why: top `## Now` item (Josh, Dec 12: "an easy way to email professors... maybe better, includes TAs"). N=30 is a multiple of 5, so the full panel ran. The product-manager kept Josh's item as the goal and wrote the panel's new feature ("Finals week, cleaned up") into `## Now` after it. Ride-alongs: qa30 #1 and #2 (TRUST, wrong dates), a11y30 #1 and #2 (focus and scroll in the right column). ux30 #3 shaped the design: Ask hidden until hover or focus, the student picks TA or professor, Copy is as prominent as Email.
+- Shipped:
+  - "Your instructors" at the top of the right column: one line per course, which opens to show the professor and then the TAs, each with Email, Copy and Message in Canvas. If Canvas hides someone's email, Docket takes it from the syllabus, but only when the address clearly spells that person's name. Otherwise it offers Message in Canvas only.
+  - Hover or tab into any assignment to get "Ask TA" or "Ask professor": an email to that course's staff with the subject "ECE 304: Lab 11 report" and the assignment link in the body. TAs come first for homework and labs, the professor for exams.
+  - An event at midnight now shows under Tomorrow at 12:00 AM instead of Today, and an exam that's still running stays in the headline until it ends.
+- Checks:
+  - Tests 75/75, also with TZ=America/Los_Angeles.
+  - ui-designer: checks 1 and 2 pass, slop 2→2, nothing added from the banned list. Its 3 must-fixes were all fixed: Ask stays hidden on desktop rows, "Copied" is announced, and the link reads "Ask professor".
+  - qa-expert: 6/6 pass. Its blocking finding was the syllabus matcher picking the wrong person's address (substring match, shared last names, the next address in the paragraph). It was rewritten to give no address rather than guess, with tests for each case. Four non-blocking fixes too: the 6 h cache actually skips the refetch, "Show all" focus lands on a link, `%` is rejected in addresses, and control characters are stripped from the subject.
+  - a11y: Ask is a real link, reachable by keyboard. Copy has a fixed name plus a polite status message.
+- Screens: docs/screens/iter-30-light.png
+- Decided without Josh:
+  - Josh's item went ahead of a new panel feature, even though ITERATE.md says a panel run makes a new feature the goal: he asked for it the same morning.
+  - The two TRUST bugs rode along instead of getting their own run, because they're small.
+  - Ask is hidden until you hover or tab to it. That costs keyboard users one extra tab stop per row, which I accepted because hiding it from keyboards would be worse.
+  - The users request adds `include[]=enrollments` so Canvas says who is a teacher and who is a TA.
+  - Instructors are fetched only from same-origin Canvas reads and cached in sessionStorage per Canvas user, refreshed at most every 6 h. No new host permission and no Canvas write. Docket only builds `mailto:` links.
+  - The scroll restore and the Copy click weren't exercised in a real browser (file:// preview is static); they were checked by reading the code and by the headless focus shot.
+  - Line endings in five files were set back to LF after the build wrote CRLF.
+  - Manifest 0.2.22 → 0.2.23.
+- Next candidates: Finals week, cleaned up; What to study first.

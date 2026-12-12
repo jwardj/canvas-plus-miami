@@ -16,6 +16,6 @@ if (location.pathname === '/' && document.getElementById('dashboard') && !docume
       push: (items, uid) => { chrome.runtime.sendMessage({ type: 'docket:remind', items, uid }).catch(() => {}); },
     };
     const css = chrome.runtime.getURL('src/docket.css');
-    try { Docket.mount(host, { load: Docket.loadCanvas, setDone: Docket.setDoneCanvas, user: Docket.userId, css, campus, remind }); } catch (e) { console.error(e); Docket.fail(host, css); } // never vanish
+    try { Docket.mount(host, { load: Docket.loadCanvas, setDone: Docket.setDoneCanvas, user: Docket.userId, people: Docket.loadInstructors, css, campus, remind }); } catch (e) { console.error(e); Docket.fail(host, css); } // never vanish
   }
 }

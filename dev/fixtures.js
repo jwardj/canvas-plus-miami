@@ -42,6 +42,9 @@
       item(102, 'quiz', 'Quiz 10: Frequency response', at(now, 0, 0, 30), 10, { submitted: true }), // done this week
       // An exam inside the runway: 4 days out, same day as Lab 11, so it's the heaviest day.
       item(102, 'quiz', 'Midterm 2: Amplifiers and frequency response', at(now, 4, 18), 100),
+      // qa30: an event at exactly midnight starts that day (12:00 AM tomorrow, not "Midnight" today); a take-home exam running since yesterday stays "today".
+      item(102, 'calendar_event', 'Take-home exam window opens', at(now, 1, 0), null, {}, { plannable: { title: 'Take-home exam window opens', start_at: at(now, 1, 0), end_at: at(now, 1, 2) } }),
+      item(103, 'calendar_event', 'Take-home midterm exam', at(now, -1, 9), null, {}, { plannable: { title: 'Take-home midterm exam', start_at: at(now, -1, 9), end_at: at(now, 1, 9) } }),
     ];
   }
   // GET /api/v1/users/self/missing_submissions: Assignment objects. One is older than the planner's 21-day window,
@@ -96,6 +99,21 @@
     ] };
     return { localist, ics, provost };
   }
-  const api = Object.assign(fixture, { courses, colors, campus, missing });
+  // GET /api/v1/courses/:id/users?enrollment_type[]=teacher&enrollment_type[]=ta&include[]=email&include[]=enrollments, made-up people.
+  // ECE 304's professor hides his email (the syllabus has it); ECE 345 has no address anywhere (Message in Canvas only).
+  const u = (id, name, type, email) => ({ id, name, sortable_name: name.split(' ').reverse().join(', '), ...(email ? { email } : {}), enrollments: [{ type }] });
+  const users = {
+    101: [u(201, 'Dana Whitfield', 'TeacherEnrollment', 'whitfid@miamioh.edu'), u(202, 'Marcus Bell', 'TaEnrollment', 'bellm4@miamioh.edu'), u(203, 'Ines Ortega', 'TaEnrollment', 'ortegai@miamioh.edu')],
+    102: [u(204, 'Rahul Mehta', 'TeacherEnrollment'), u(205, 'Grace Lin', 'TaEnrollment', 'ling7@miamioh.edu')],
+    103: [u(206, 'Tom Becker', 'TeacherEnrollment', 'beckert@miamioh.edu')],
+    104: [u(207, 'Elena Petrova', 'TeacherEnrollment'), u(208, 'Sam Okafor', 'TaEnrollment')],
+    105: [u(209, 'Claire Hughes', 'TeacherEnrollment', 'hughesc@miamioh.edu')],
+  };
+  // GET /api/v1/courses/:id?include[]=syllabus_body
+  const syllabi = {
+    102: '<h2>ECE 304 Electronics</h2><p>Instructor: Dr. Rahul Mehta, EGB 251. Email: <a href="mailto:mehtar@miamioh.edu">mehtar@miamioh.edu</a></p><p>Department office: eceoffice@miamioh.edu</p>',
+    104: '<p>Instructor: Dr. Elena Petrova. Message me through Canvas Inbox.</p><p>Registration questions: eceoffice@miamioh.edu</p>',
+  };
+  const api = Object.assign(fixture, { courses, colors, campus, missing, users, syllabi });
   if (typeof module !== 'undefined') module.exports = api; else root.DocketFixture = api;
 })(typeof window !== 'undefined' ? window : globalThis);

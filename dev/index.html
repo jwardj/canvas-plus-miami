@@ -15,7 +15,7 @@
   const host = document.getElementById('host');
   if (q.get('theme')) host.dataset.theme = q.get('theme');
   if (q.get('theme') === 'dark' || (!q.get('theme') && matchMedia('(prefers-color-scheme: dark)').matches)) document.body.classList.add('dark');
-  if (!q.has('keep')) { sessionStorage.removeItem('docket:v1'); sessionStorage.removeItem('docket:campus'); } // ?keep reuses the last lists, like a real page load
+  if (!q.has('keep')) { sessionStorage.removeItem('docket:v1'); sessionStorage.removeItem('docket:campus'); sessionStorage.removeItem('docket:people'); } // ?keep reuses the last lists, like a real page load
   // ?campus=fail fails the campus calendars; ?campus=off hides the section (a non-Miami Canvas).
   // ?missing=fail loads the planner but not missing_submissions (the "Some overdue work couldn't load" note).
   // ?fail=401 makes the load fail as if Canvas signed you out.
@@ -50,6 +50,7 @@
     const evs = Campus.list([...muEvents(f), ...Campus.fromIcs(f.ics, from, new Date(+from + 15 * Docket.DAY))], t, 7);
     localStorage.setItem('docket:saved-ev', JSON.stringify(q.get('saved') === '1' ? evs.slice(0, 2).map(Campus.savedCopy) : []));
   }
+  // Instructors: fixture users through Docket.people (syllabus fallback included). ?people=fail fails that load (the list must not care).
   // ?q=lab types "lab" into the search box (for screenshots).
   // ?mount=fail makes mount throw after it attached its shadow root (the "Docket couldn't load" fallback, as content.js shows it).
   // Reminders: a fake store in localStorage ('docket:remind'); window.pushes logs every list sent to the service worker. ?remind=on presets it on.
@@ -68,6 +69,8 @@
       const t = new Date(Date.now() + skew), from = Docket.startOfDay(t), to = new Date(+from + 15 * Docket.DAY), f = DocketFixture.campus(t);
       return { events: [...muEvents(f), ...Campus.fromIcs(f.ics, from, to)], dates: Campus.dates(Campus.fromLocalist(f.provost), t), partial: '' };
     },
+    people: async () => { await wait(q.get('loadMs')); if (q.get('people') === 'fail') throw new Error('HTTP 500');
+      return Object.entries(DocketFixture.users).map(([id, us]) => ({ id: +id, code: DocketFixture.courses[id].code, people: Docket.people(us, DocketFixture.syllabi[id]) })); },
     setDone: async (it, done) => { saves.push({ id: it.id, done, overrideId: it.overrideId ?? null }); await wait(q.get('saveMs')); return it.overrideId || Date.now(); },
   }); } catch (e) { console.error(e); Docket.fail(host, '../src/docket.css'); }
   if (q.get('q')) { const box = host.shadowRoot.querySelector('[data-act="q"]'); box.value = q.get('q'); box.dispatchEvent(new Event('input', { bubbles: true })); }

@@ -589,3 +589,71 @@ test('cache at: a finite time not in the future, else the cache is dropped', () 
   assert.equal(D.readCache(raw('soon'), 1, t), null);
   assert.equal(D.readCache(JSON.stringify({ uid: 1, items: [] }), 1, t), null);
 });
+
+test('qa30: a calendar event at midnight starts its day; a running exam stays today (New York)', () => {
+  const r = inTZ('America/New_York', (D) => {
+    const now = new Date('2026-12-14T15:00:00Z'); // Mon Dec 14, 10:00 AM Eastern
+    const mid = { type: 'calendar_event', title: 'ECE 304 Final Exam', due: new Date('2026-12-15T05:00:00Z'), end: new Date('2026-12-15T07:00:00Z') };
+    const run = { type: 'calendar_event', title: 'ECE 306 take-home exam', due: new Date('2026-12-13T14:00:00Z'), end: new Date('2026-12-15T14:00:00Z') };
+    const g = (it) => D.groups([it], now).map((x) => x.key);
+    return { midG: g(mid), midClock: D.dueDay(mid.due, true) === mid.due && mid.due.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
+      midCd: D.countdown(mid.due, now, mid.end, true), midHead: D.nextExam([mid], now), dueStill: D.dayDiff(mid.due, now), // a due date at midnight still belongs to Mon
+      runG: g(run), runCd: D.countdown(run.due, now, run.end, true), runHead: D.nextExam([run], now), runOver: D.countdown(run.due, new Date('2026-12-15T15:00:00Z'), run.end, true) };
+  });
+  assert.deepEqual(r, { midG: ['tomorrow'], midClock: '12:00 AM', midCd: 'tomorrow', midHead: 'ECE 304 Final Exam tomorrow', dueStill: 0,
+    runG: ['today'], runCd: 'today', runHead: 'ECE 306 take-home exam today', runOver: '' });
+});
+
+test('syllabusEmail: a @miamioh.edu address matched to the person by name, else null', () => {
+  const syl = '<p>Instructor: Dr. Jane Doe, <a href="mailto:doej@miamioh.edu">doej@miamioh.edu</a></p><p>TA: Sam Lee (lees3@MiamiOH.edu)</p>'
+    + '<p>Office hours with Priya Raman, write to pr.office@miamioh.edu</p><p>Registration: eceoffice@miamioh.edu</p>';
+  assert.equal(D.syllabusEmail('Jane Doe', syl), 'doej@miamioh.edu');
+  assert.equal(D.syllabusEmail('Sam Lee', syl), 'lees3@miamioh.edu');
+  assert.equal(D.syllabusEmail('Priya Raman', syl), null); // the address doesn't name her: no guessing from nearby text
+  assert.equal(D.syllabusEmail('Tom Hall', 'Office: marshallk@miamioh.edu'), null); // never a substring
+  assert.equal(D.syllabusEmail('Tom Hall', 'hallt@miamioh.edu'), 'hallt@miamioh.edu');
+  assert.equal(D.syllabusEmail('Tom Hall', 'thall2@miamioh.edu'), 'thall2@miamioh.edu');
+  const lees = 'Prof Dana Lee dlee@miamioh.edu / TA Sam Lee leesa@miamioh.edu';
+  assert.equal(D.syllabusEmail('Sam Lee', lees, ['Dana Lee']), 'leesa@miamioh.edu');
+  assert.equal(D.syllabusEmail('Dana Lee', lees, ['Sam Lee']), 'dlee@miamioh.edu');
+  assert.equal(D.syllabusEmail('Sam Lee', 'Prof Sam Lee and TA Steve Lee: leesa@miamioh.edu', ['Steve Lee']), null); // fits both: dropped
+  assert.equal(D.syllabusEmail('Rahul Mehta', 'TA: Priya Mehta, mehtap@miamioh.edu'), null);
+  assert.equal(D.syllabusEmail('Rahul Mehta', 'TA: Priya Mehta, mehtap@miamioh.edu', ['Priya Mehta']), null);
+  assert.equal(D.syllabusEmail('Rahul Mehta', 'Instructor: Dr. Rahul Mehta, EGB 251. TA: Grace Lin, ling7@miamioh.edu'), null);
+  assert.equal(D.syllabusEmail('Alex Kim', syl), null);
+  assert.equal(D.syllabusEmail('Elena Petrova', F.syllabi[104]), null); // the office address is another paragraph
+  assert.equal(D.syllabusEmail('Jane Doe', 'Jane Doe: jane.doe@gmail.com'), null); // only Miami addresses
+  assert.equal(D.syllabusEmail('', syl), null);
+  assert.equal(D.syllabusEmail('Jane Doe', null), null);
+});
+
+test('people: professor first, Canvas email else syllabus, junk dropped; cache revives safely', () => {
+  const ps = D.people(F.users[102], F.syllabi[102]);
+  assert.deepEqual(ps.map((p) => [p.name, p.role, p.email]), [['Rahul Mehta', 'teacher', 'mehtar@miamioh.edu'], ['Grace Lin', 'ta', 'ling7@miamioh.edu']]);
+  assert.deepEqual(D.people(F.users[104], F.syllabi[104]).map((p) => p.email), [null, null]);
+  assert.deepEqual(D.people([null, { name: 'No id' }, { id: '7', name: 'X', email: 'a%b@x.edu', enrollments: [{ type: 'TaEnrollment' }] }]), [{ id: 7, name: 'X', role: 'ta', email: null }]);
+  assert.deepEqual(D.people('nope'), []);
+  const t = Date.UTC(2026, 11, 11, 15), c = { id: 102, code: 'ECE 304', people: ps };
+  const raw = JSON.stringify({ uid: 5, at: t - 6e4, items: [c, { id: 'x', code: 1, people: [{ id: 1, name: 'A', role: 'admin', email: 'javascript:x' }] }] });
+  assert.deepEqual(D.readCache(raw, 5, t, D.fixCourse).items, [c, { id: null, code: '1', people: [{ id: 1, name: 'A', role: 'teacher', email: null }] }]);
+  assert.equal(D.readCache(raw, 6, t, D.fixCourse), null, 'another Canvas user');
+});
+
+test('ask: TAs first for homework, professor first for exams, only roles with an address; mailto encoded', () => {
+  const c = { id: 102, code: 'ECE 304', people: D.people(F.users[102], F.syllabi[102]) };
+  const lab = { ...find('Lab 11 report'), url: '/courses/102/assignments/8' }, mid = find('Midterm 2');
+  assert.deepEqual(D.ask(lab, c), [['ta', ['ling7@miamioh.edu']], ['teacher', ['mehtar@miamioh.edu']]]);
+  assert.deepEqual(D.ask(mid, c).map(([r]) => r), ['teacher', 'ta']);
+  assert.deepEqual(D.ask(lab, { people: D.people(F.users[103]) }), [['teacher', ['beckert@miamioh.edu']]]);
+  assert.deepEqual(D.ask(lab, { people: D.people(F.users[104], F.syllabi[104]) }), []);
+  assert.deepEqual(D.ask(lab, undefined), []);
+  const m = D.askMail(lab, ['a@miamioh.edu', 'b@miamioh.edu'], 'https://canvas.test');
+  const u = new URL(m);
+  assert.equal(u.protocol, 'mailto:');
+  assert.equal(u.pathname, 'a@miamioh.edu,b@miamioh.edu');
+  assert.equal(u.searchParams.get('subject'), 'ECE 304: Lab 11 report');
+  assert.ok(decodeURIComponent(m.split('body=')[1]).includes(`https://canvas.test${lab.url}`));
+  assert.ok(!/[ &]/.test(m.split('?')[1].replace(/&(subject|body)=/g, '')), 'subject and body fully encoded');
+  assert.equal(new URL(D.askMail({ ...lab, title: 'Lab\r\nBcc: x@y.z' }, ['a@miamioh.edu'], 'https://canvas.test')).searchParams.get('subject'), 'ECE 304: Lab Bcc'); // no CR/LF left to inject headers
+  assert.equal(D.inboxUrl(102, { id: 204, name: 'Rahul Mehta & co' }), '/conversations?context_id=course_102&user_id=204&user_name=Rahul%20Mehta%20%26%20co');
+});

@@ -5,10 +5,11 @@
 
   const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
   // Work due at exactly 00:00:00 belongs to the day that just ended (Canvas's "due midnight"). Day bucketing only;
-  // overdue still compares the real instant.
-  const dueDay = (d) => (d.getHours() || d.getMinutes() || d.getSeconds() || d.getMilliseconds() ? d : new Date(d - 1));
-  // Calendar days from a to b (b is a due date). Round, not floor: a DST day is 23 or 25 hours long.
-  const dayDiff = (b, a) => Math.round((startOfDay(dueDay(b)) - startOfDay(a)) / DAY);
+  // overdue still compares the real instant. ev: a calendar event starts at its time, so midnight is the new day.
+  const dueDay = (d, ev) => (ev || d.getHours() || d.getMinutes() || d.getSeconds() || d.getMilliseconds() ? d : new Date(d - 1));
+  const isEv = (it) => it?.type === 'calendar_event';
+  // Calendar days from a to b (b is a due date, or an event start with ev). Round, not floor: a DST day is 23 or 25 hours long.
+  const dayDiff = (b, a, ev) => Math.round((startOfDay(dueDay(b, ev)) - startOfDay(a)) / DAY);
   const byDue = (a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) || a.title.localeCompare(b.title);
   // Calendar events can't be late: once one has ended (or started, with no end) it's over, same as done.
   const past = (it, now) => it.type === 'calendar_event' && (it.end || it.due) && (it.end || it.due) < now;
@@ -103,7 +104,7 @@
       if (it.done && !keep?.has(it.id)) { if (showDone) put('done', 'Done', it); continue; }
       if (!it.due) { put('undated', 'No due date', it); continue; }
       const t = +(it.end || it.due); // an event still running isn't overdue
-      const d = dayDiff(it.due, now);
+      const d = dayDiff(it.due, now, isEv(it));
       if (t < now.getTime()) put('overdue', 'Overdue', it);
       else if (d <= 0) put('today', 'Today', it); // -1 only when now is that exact midnight
       else if (d === 1) put('tomorrow', 'Tomorrow', it);
@@ -134,13 +135,17 @@
     && (/\b(exams?|mid-?terms?)\b/i.test(it.title) || /\b(final|(?<!-)test)\b(?!\s+[a-z])/i.test(it.title)) // "Self-test", "Pre-test" aren't
     && !/\b(practice|review|prep|solutions?|grades?|makeup|sign-?up|study|mock|feedback|surveys?|wrappers?|corrections?|accommodation\s+requests?|reflections?|(?:pre|self|post)-test)\b/i.test(it.title);
   // Countdown in words for the exam tag: "today", "tomorrow", "in 3 days"; '' once it's past.
-  // end: a timed event still running reads "today" until it ends.
-  const countdown = (due, now = new Date(), end = null) => { const d = due && !isNaN(due) ? dayDiff(due, now) : -1; return d < 0 || (due < now && !(end > now)) ? '' : d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`; };
+  // end: a timed event still running reads "today" until it ends, even one that started days ago. ev: see dueDay.
+  const countdown = (due, now = new Date(), end = null, ev = false) => {
+    if (due < now && end > now) return 'today';
+    const d = due && !isNaN(due) ? dayDiff(due, now, ev) : -1;
+    return d < 0 || due < now ? '' : d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`;
+  };
 
   // Soonest open exam within 7 days, for the headline: "Midterm 2 in 4 days". Name = title up to its first colon or comma.
   const nextExam = (items, now = new Date()) => {
-    const e = items.filter((i) => !i.done && isExam(i) && countdown(i.due, now, i.end) && dayDiff(i.due, now) < 7).sort(byDue)[0];
-    return e ? `${e.title.replace(/^[\s:,]+/, '').split(/[:,]/)[0].trim() || e.title} ${countdown(e.due, now, e.end)}` : '';
+    const e = items.filter((i) => !i.done && isExam(i) && countdown(i.due, now, i.end, isEv(i)) && dayDiff(i.due, now, isEv(i)) < 7).sort(byDue)[0];
+    return e ? `${e.title.replace(/^[\s:,]+/, '').split(/[:,]/)[0].trim() || e.title} ${countdown(e.due, now, e.end, isEv(e))}` : '';
   };
 
   // Heaviest day for the runway line, from days(): among days with 2+ open items, the most points (then most items).
@@ -269,14 +274,16 @@
   // A cache's "at": a real time, not in the future (a forged or skewed one would never look stale).
   const okAt = (at, t = Date.now()) => Number.isFinite(at) && at >= 0 && at <= +t;
   // Session cache {uid, at, items, partial}: only the Canvas user who wrote it gets it back. No id, other id, bad at or bad JSON -> null.
-  function readCache(raw, uid, t = Date.now()) {
+  // sessionStorage is writable by any script on the page: re-check what goes into href, style and API paths.
+  const fixItem = (i) => ({ ...i, due: i.due ? new Date(i.due) : null, end: i.end && !isNaN(new Date(i.end)) ? new Date(i.end) : null, points: num(i.points),
+    title: String(i.title ?? ''), type: String(i.type ?? ''), overrideId: num(i.overrideId), plannableId: num(i.plannableId), // ids go into API paths
+    url: typeof i.url === 'string' && sameOrigin(i.url) ? i.url : null, color: /^#[0-9a-f]{3,8}$/i.test(i.color) ? i.color : null });
+  // fix: revives one cached entry (work items by default; fixCourse for the instructor list).
+  function readCache(raw, uid, t = Date.now(), fix = fixItem) {
     try {
       const c = JSON.parse(raw);
       if (uid == null || uid === '' || String(c.uid) !== String(uid) || !Array.isArray(c.items) || !okAt(c.at, t)) return null;
-      // sessionStorage is writable by any script on the page: re-check what goes into href, style and API paths.
-      return { at: c.at, partial: !!c.partial, items: c.items.filter(isObj).map((i) => ({ ...i, due: i.due ? new Date(i.due) : null, end: i.end && !isNaN(new Date(i.end)) ? new Date(i.end) : null, points: num(i.points),
-        title: String(i.title ?? ''), type: String(i.type ?? ''), overrideId: num(i.overrideId), plannableId: num(i.plannableId), // ids go into API paths
-        url: typeof i.url === 'string' && sameOrigin(i.url) ? i.url : null, color: /^#[0-9a-f]{3,8}$/i.test(i.color) ? i.color : null })) };
+      return { at: c.at, partial: !!c.partial, items: c.items.filter(isObj).map(fix) };
     } catch { return null; }
   }
   // Saved course filter that isn't a current course (or is blank) means All courses.
@@ -286,6 +293,57 @@
   const loadError = (e, hasList) => (e.status === 401 ? 'Canvas signed you out. Reload the page and sign in to update this list.'
     : hasList ? `Couldn't update from Canvas (${e.message}). Showing the last saved list.`
       : `Docket couldn't load your Canvas work (${e.message}). Refresh to try again.`);
+
+  // ---- Instructors: who to email about a course ----
+  const EMAIL = /^[a-z0-9._+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i; // goes into mailto: hrefs, so nothing but address characters
+  // A person's @miamioh.edu address from syllabus HTML, only where the address itself names them: Miami ids are the last name,
+  // then first initial, optional middle initial, digits (hallt, leesa, smithj2), or first initial + last name (thall), or first.last.
+  // others: the course's other staff; an address that fits one of them too is dropped. No match, or two, means null: never a guess.
+  const fits = (name, local) => {
+    const ps = String(name ?? '').toLowerCase().split(/[\s,]+/).map((p) => p.replace(/[^\p{L}]/gu, '')).filter((p) => p.length >= 2);
+    if (ps.length < 2) return false;
+    const [f, l] = [ps[0], ps.at(-1)];
+    return new RegExp(`^(${l}(${f[0]}[a-z]?)?|${f[0]}\\.?${l}|${f}\\.${l})\\d*$`, 'u').test(local);
+  };
+  function syllabusEmail(name, html, others = []) {
+    const hits = [...new Set([...String(html ?? '').matchAll(/[a-z0-9._+-]+@miamioh\.edu\b/gi)].map((m) => m[0].toLowerCase()))]
+      .filter((a) => fits(name, a.split('@')[0]) && !others.some((o) => fits(o, a.split('@')[0])));
+    return hits.length === 1 ? hits[0] : null;
+  }
+  // Canvas users (include[]=email, include[]=enrollments) -> [{id, name, role: 'teacher'|'ta', email|null}], professors first.
+  function people(users = [], syllabus = '') {
+    const us = (Array.isArray(users) ? users : []).filter((u) => isObj(u) && num(u.id) != null);
+    return us.map((u) => {
+      const types = (u.enrollments || []).map((e) => e?.type);
+      const name = String(u.name ?? u.short_name ?? '').trim() || 'Instructor';
+      return { id: num(u.id), name, role: types.includes('TaEnrollment') && !types.includes('TeacherEnrollment') ? 'ta' : 'teacher',
+        email: EMAIL.test(u.email || '') ? u.email.toLowerCase() : syllabusEmail(name, syllabus, us.filter((o) => o !== u).map((o) => o.name)) };
+    }).sort((a, b) => (a.role === 'ta') - (b.role === 'ta'));
+  }
+  const fixCourse = (c) => ({ id: num(c.id), code: String(c.code ?? ''), people: (Array.isArray(c.people) ? c.people : []).filter((p) => isObj(p) && num(p.id) != null)
+    .map((p) => ({ id: num(p.id), name: String(p.name ?? ''), role: p.role === 'ta' ? 'ta' : 'teacher', email: EMAIL.test(p.email || '') ? p.email : null })) });
+  // "Ask" on a row: [[role, addresses]] for roles with an address, the default first (professor for exams, TAs otherwise).
+  function ask(it, course) {
+    const to = (r) => (course?.people || []).filter((p) => p.role === r && p.email).map((p) => p.email);
+    const opts = [['ta', to('ta')], ['teacher', to('teacher')]].filter(([, l]) => l.length);
+    return isExam(it) ? opts.reverse() : opts;
+  }
+  // mailto for a row: subject "ECE 304: Lab 11 report" (title up to its colon), body has the absolute assignment link. Docket sends nothing.
+  const askMail = (it, to, origin) => {
+    const url = absUrl(it.url, origin), short = it.title.split(':')[0].trim() || it.title;
+    return `mailto:${to.join(',')}?subject=${encodeURIComponent(`${it.course}: ${short}`.replace(/[\u0000-\u001f\u007f]+/g, ' '))}&body=${encodeURIComponent(`About ${it.title}${url ? `\r\n${url}` : ''}\r\n\r\n`)}`;
+  };
+  // Message in Canvas: Canvas's compose page, addressed to one person.
+  const inboxUrl = (courseId, p) => `/conversations?context_id=${encodeURIComponent(`course_${courseId}`)}&user_id=${encodeURIComponent(p.id)}&user_name=${encodeURIComponent(p.name)}`;
+  async function loadInstructors() {
+    const courses = (await getAll('/api/v1/courses?enrollment_state=active&per_page=100')).filter((c) => isObj(c) && num(c.id) != null);
+    const out = await Promise.all(courses.map(async (c) => {
+      const users = await getAll(`/api/v1/courses/${num(c.id)}/users?enrollment_type[]=teacher&enrollment_type[]=ta&include[]=email&include[]=enrollments&per_page=100`).catch(() => []);
+      const syl = users.some((u) => !EMAIL.test(u?.email || '')) ? await getJSON(`/api/v1/courses/${num(c.id)}?include[]=syllabus_body`).then((r) => r.data?.syllabus_body || '', () => '') : '';
+      return { id: num(c.id), code: shortCode(c.course_code || c.name), people: people(users, syl) };
+    }));
+    return out.filter((c) => c.people.length).sort((a, b) => a.code.localeCompare(b.code));
+  }
 
   const userId = () => getJSON('/api/v1/users/self').then((r) => r.data?.id ?? null);
 
@@ -303,7 +361,7 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { DAY, startOfDay, dueDay, dayDiff, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, nextUp, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, loadError, remindList, remindSave, reminders, nextReminder, dueText };
+  const api = { DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, nextUp, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, loadError, remindList, remindSave, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

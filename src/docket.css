@@ -126,7 +126,21 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 /* Campus band: Light Tan, full width, like the tan sections on miamioh.edu. */
 .remind { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 14px 0; font-size: 13.5px; color: var(--ink-2); }
 .remind input { accent-color: var(--ink); }
-.campus { margin: 8px -24px 0; padding: 22px 24px 20px; background: var(--band); border-top: 1px solid var(--rule); }
+.side { margin: 8px -24px 0; padding: 22px 24px 20px; background: var(--band); border-top: 1px solid var(--rule); }
+.people + .campus { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--rule); }
+/* Your instructors: one summary line per course, people inside as plain text links of equal weight. */
+.people h3 { margin-bottom: 4px; font: 400 19px/1.2 var(--serif); }
+.people summary { padding: 4px 0; color: var(--ink); }
+.people summary .n { color: var(--ink-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.people ul { margin: 0 0 6px 14px; font-size: 13.5px; }
+.people li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 3px 0; }
+.role { font-size: 12.5px; color: var(--ink-2); }
+.acts { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; }
+/* Ask on a row: there for the keyboard, shown on hover or focus so rows stay quiet. The default role is first, in ink. */
+.asks { display: inline-flex; gap: 10px; opacity: 0; }
+.row:hover .asks, .row:focus-within .asks { opacity: 1; }
+@media (hover: none) and (pointer: coarse) { .asks { opacity: 1; } }
+.ask:first-child { color: var(--ink); }
 .sec-head h3 { font: 400 23px/1.2 var(--serif); }
 .src { margin: 4px 0 14px; font-size: 13px; color: var(--ink-2); max-width: 46em; }
 .mdates { margin: 0 0 14px; font-size: 13.5px; }
@@ -148,8 +162,8 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .et { font-size: 13.5px; font-variant-numeric: tabular-nums; padding-top: 1px; }
 .etitle { align-self: flex-start; max-width: 100%; color: var(--red); font-weight: 700; text-decoration: none; }
 a.etitle:hover { text-decoration: underline; text-underline-offset: 2px; }
-.ics { color: var(--ink-2); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 2px; }
-.ics:hover { text-decoration-color: currentColor; }
+.ics, .ask { color: var(--ink-2); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 2px; }
+:is(.ics, .ask):hover { text-decoration-color: currentColor; }
 button.ics { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
 button.ics[aria-pressed="true"] { color: var(--ink); }
 /* Photos: Localist's own, cropped to 16:9; club events get their name on a flat tile in the same slot. */
@@ -166,7 +180,7 @@ button.ics[aria-pressed="true"] { color: var(--ink); }
 @container (min-width: 960px) {
   .docket { max-width: none; }
   .cols { display: grid; grid-template-columns: minmax(0, 1fr) 38%; column-gap: 24px; align-items: start; }
-  .campus { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; margin: 0 -24px 0 0; border-top: 0; border-left: 1px solid var(--rule); }
+  .side { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; margin: 0 -24px 0 0; border-top: 0; border-left: 1px solid var(--rule); }
   .ev { grid-template-columns: 64px 1fr; grid-template-areas: "p p" "t m"; }
   .ph { margin-bottom: 8px; }
   .ph.tile { aspect-ratio: auto; padding: 6px 12px; font-size: 15px; } /* no photo: a short name band, not an empty 16:9 block */
@@ -174,7 +188,7 @@ button.ics[aria-pressed="true"] { color: var(--ink); }
 @media (max-width: 640px) {
   .docket { padding: 0 14px; }
   header { margin: 0 -15px; padding: 12px 15px; }
-  .campus { margin: 8px -14px 0; padding: 18px 14px; }
+  .side { margin: 8px -14px 0; padding: 18px 14px; }
   .sum { font-size: 23px; }
   .row { grid-template-columns: 20px 3px 1fr auto; }
   .pts { display: none; }
