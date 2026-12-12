@@ -339,3 +339,12 @@ test('courseFilter: a stale or blank saved course means All courses', () => {
   assert.equal(D.courseFilter('  ', cs), '');
   assert.equal(D.courseFilter('', cs), '');
 });
+
+test('loadError: last saved list only when one is on screen', () => {
+  const e = new Error('HTTP 500');
+  assert.equal(D.loadError(e, true), "Couldn't update from Canvas (HTTP 500). Showing the last saved list.");
+  assert.equal(D.loadError(e, false), "Docket couldn't load your Canvas work (HTTP 500). Refresh to try again.");
+  const out = 'Canvas signed you out. Reload the page and sign in to update this list.';
+  assert.equal(D.loadError(Object.assign(e, { status: 401 }), true), out);
+  assert.equal(D.loadError(e, false), out);
+});

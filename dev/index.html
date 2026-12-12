@@ -39,10 +39,11 @@
   // ?course=ECE%20306 saves that course filter before mount (try one that isn't a course, e.g. XYZ%20999).
   if (q.has('course')) localStorage.setItem('docket:course', q.get('course'));
   // ?q=lab types "lab" into the search box (for screenshots).
-  Docket.mount(host, {
+  // ?mount=fail makes mount throw after it attached its shadow root (the "Docket couldn't load" fallback, as content.js shows it).
+  try { Docket.mount(host, {
     user: async () => (q.get('seen') === 'off' ? null : 'dev'),
     css: '../src/docket.css',
-    now: () => new Date(Date.now() + skew),
+    now: () => { if (q.get('mount') === 'fail') throw new Error('dev: mount=fail'); return new Date(Date.now() + skew); },
     load: async (now) => { await wait(q.get('loadMs')); if (q.get('fail')) throw Object.assign(new Error(`Canvas answered ${q.get('fail')}`), { status: +q.get('fail') }); return q.get('missing') === 'fail' ? Object.assign(Docket.merge(DocketFixture(now), [], DocketFixture.courses, DocketFixture.colors), { partial: true }) : fixture(now); },
     campus: q.get('campus') === 'off' ? null : async () => {
       await wait(q.get('loadMs'));
@@ -51,7 +52,7 @@
       return { events: [...Campus.fromLocalist(f.localist), ...Campus.fromIcs(f.ics, from, to)], partial: '' };
     },
     setDone: async (it, done) => { saves.push({ id: it.id, done, overrideId: it.overrideId ?? null }); await wait(q.get('saveMs')); return it.overrideId || Date.now(); },
-  });
+  }); } catch (e) { console.error(e); Docket.fail(host, '../src/docket.css'); }
   if (q.get('q')) { const box = host.shadowRoot.querySelector('[data-act="q"]'); box.value = q.get('q'); box.dispatchEvent(new Event('input', { bubbles: true })); }
 </script>
 </html>

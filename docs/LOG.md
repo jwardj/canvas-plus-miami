@@ -184,3 +184,14 @@ Newest at the bottom. One entry per run, written by the orchestrator.
 - Screens: docs/screens/iter-13-light.png (note state: docs/screens/iter-13-missing-light.png)
 - Decided without Josh: the flag lives in the session cache, so a cached paint is honest too; a planner-call failure keeps the last flag (the old list is still on screen); role files passed by path, not pasted; I split one run-on comment (qa nit) myself; manifest bumped 0.2.5 → 0.2.6 (0.1.13 would go backwards).
 - Next candidates: Never vanish (mount only on #dashboard, visible "couldn't load"); Bet 4 reminders.
+
+## Iteration 14: never vanish (2026-12-11 22:05)
+- Why: top `## Now` item (ux12 #2: Tasks for Canvas broke silently). Lean run (N=14, not a multiple of 4): no review panel, goal taken from the backlog.
+- Shipped:
+  - Docket only appears on the real Canvas dashboard (the page must have `#dashboard`), not on other pages that happen to live at `/`.
+  - If Docket crashes while starting, you see its red header with "Docket couldn't load. Refresh the page to try again." and a Refresh button, instead of nothing.
+  - If the first load from Canvas fails and there's no saved list, it says "Docket couldn't load your Canvas work (reason). Refresh to try again." instead of falsely claiming it's showing a saved list.
+- Checks: tests 31/31 (new `loadError` test); ui-designer pass 4/4, slop 1/10; qa-expert pass 4/4 with one must-fix (a cached list landing after the failed load left the no-list wording up), fixed in the fix round and re-tested. Dev page: `?mount=fail`, `?fail=500`.
+- Screens: docs/screens/iter-14-light.png (fallback: iter-14-fail-light.png, iter-14-fail-dark.png; no list: iter-14-nolist-light.png)
+- Decided without Josh: I made the 3-line fix-round edit myself instead of another frontend-developer launch (to save usage); restored src/ui.js to CRLF after the builder converted it to LF; role files passed by path; manifest 0.2.6 → 0.2.7 (0.1.14 would go backwards); left the orphaned timers after a failed mount (console noise only, nothing on screen) as a backlog item.
+- Next candidates: Bet 4 reminders; week progress ("6 of 11 done this week").

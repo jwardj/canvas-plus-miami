@@ -43,7 +43,9 @@
       if (state.at || sessionStorage.getItem(cacheKey) !== raw) return; // a load (or sign-out) already landed or replaced it
       const c = D.readCache(raw, id);
       if (!c) return sessionStorage.removeItem(cacheKey);
-      state.uid = id; state.items = c.items; state.at = c.at; state.mpartial = c.partial; render();
+      state.uid = id; state.items = c.items; state.at = c.at; state.mpartial = c.partial;
+      if (state.loadErr) state.error = D.loadError(state.loadErr, true); // the load failed first: now a saved list is on screen
+      render();
     });
     try { const c = JSON.parse(sessionStorage.getItem('docket:campus') || 'null'); if (c) Object.assign(state, { cev: c.events, cat: c.at, cpartial: c.partial }); } catch { /* refetch */ }
 
@@ -62,7 +64,7 @@
     }
 
     async function refresh() {
-      state.loading = true; state.error = ''; render();
+      state.loading = true; state.error = ''; state.loadErr = null; render();
       try {
         const started = Date.now();
         const got = await load(now());
@@ -73,9 +75,7 @@
         await seenBaseline().catch(() => {}); // storage full or blocked: just no "since" line
       } catch (e) {
         if (e.status === 401) { sessionStorage.removeItem(cacheKey); state.items = []; state.at = 0; } // signed out: drop the old login's list
-        state.error = e.status === 401
-          ? 'Canvas signed you out. Reload the page and sign in to update this list.'
-          : `Couldn't update from Canvas (${e.message}). Showing the last saved list.`;
+        state.loadErr = e; state.error = D.loadError(e, state.items.length > 0);
       }
       state.loading = false; render();
     }
@@ -296,5 +296,15 @@
     return { refresh };
   }
 
-  root.Docket = Object.assign(root.Docket || {}, { mount });
+  // mount() threw: say so in the same panel instead of vanishing. Reuses the shadow root if mount got that far.
+  function fail(host, css) {
+    const shadow = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
+    shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><section class="docket" aria-label="Docket">
+      <header><h2 class="mark">Docket</h2><div class="controls"><button type="button">Refresh</button></div></header>
+      <p class="error" role="alert" style="margin-bottom:14px">Docket couldn't load. Refresh the page to try again.</p>
+    </section>`;
+    shadow.querySelector('button').addEventListener('click', () => location.reload());
+  }
+
+  root.Docket = Object.assign(root.Docket || {}, { mount, fail });
 })(window);

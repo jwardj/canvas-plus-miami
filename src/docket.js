@@ -197,6 +197,11 @@
   // Saved course filter that isn't a current course (or is blank) means All courses.
   const courseFilter = (saved, courses) => (courses.includes(saved) ? saved : '');
 
+  // What refresh() says when a Canvas load fails. "Last saved list" only when one is actually on screen.
+  const loadError = (e, hasList) => (e.status === 401 ? 'Canvas signed you out. Reload the page and sign in to update this list.'
+    : hasList ? `Couldn't update from Canvas (${e.message}). Showing the last saved list.`
+      : `Docket couldn't load your Canvas work (${e.message}). Refresh to try again.`);
+
   const userId = () => getJSON('/api/v1/users/self').then((r) => r.data?.id ?? null);
 
   // "ECE 306 A FS26" -> "ECE 306". Leaves anything it doesn't recognise alone.
@@ -213,7 +218,7 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { DAY, startOfDay, dueDay, dayDiff, normalize, merge, relative, groups, days, summary, nextUp, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, readCache, courseFilter };
+  const api = { DAY, startOfDay, dueDay, dayDiff, normalize, merge, relative, groups, days, summary, nextUp, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, readCache, courseFilter, loadError };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -3,7 +3,6 @@
 Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size. `## Now` is Josh's bar (Dec 11): 2 to 4 times better than Canvas (`docs/RESEARCH.md`). One milestone per run. A trust bug in shipped work (wrong date, missing item, wrong done state, data leaving origin, another user's data) jumps the queue.
 
 ## Now (in order)
-- [ ] Never vanish: mount only when `#dashboard` exists; mount/API failure shows "Docket couldn't load. Refresh" (S, ux12 #2: Tasks for Canvas broke silently)
 - [ ] Bet 4, reminders: opt-in, `chrome.permissions.request` for this Canvas host only; 30-min alarm reads planner items, notifies once per item at 24 h and 3 h if unsubmitted; click opens it (M; research 7)
 - [ ] Week progress: "6 of 11 done this week" by the headline, excluding 0-point items and events; ticked rows stay struck through until next load (S; research 6, ux12 #1)
 - [ ] Bet 5, big weeks: exams flagged with countdown (not "test cases"); runway names the heaviest day ("Tue: 3 things, 90 pts"); runway days link to their group (S/M, ux12 #4, ux7 #3)
@@ -23,12 +22,14 @@ Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size
 - [ ] Test the one write: stubbed-fetch test for `setDoneCanvas`/`csrf`; 401 on save takes the refresh path; PUT 404 retries as POST (S, review5 #4, review7 #5)
 - [ ] Manifest: drop `*.campusgroups.com`; `use_dynamic_url` on docket.css (S, review12 #5)
 - [ ] Screen reader: h3 group headers with counts; checkbox "Done: title, course"; sr separators in `.meta`; reduced motion covers `::before/::after`; runway forced-colors + `.stack` aria-hidden (S, a11y12 #5, a11y7)
+- [ ] Failed mount cleanup: mount() registers timers/listeners only after first render, so a fallback leaves nothing running; hide search/course/done controls when the list is empty (S, qa14, ui14)
 - [ ] Small: collapsed groups keyed by date; no empty state before first load; events as muted line; long titles 2-line clamp; narrow layout; "Add a to-do" links the Planner (custom notes need Josh: breaks the one-write rule) (S each)
 
 ## Later
 - [ ] Toolbar popup/badge (M); keyboard j/k/x (S); per-item effort (M); custom Canvas domains (M); nicknames; snooze; `.ics` export; store listing (S each); Gradescope (L)
 
 ## Shipped
+- [x] Iter 14: never vanish: mounts only on the real dashboard; a crash shows "Docket couldn't load" with Refresh; a failed first load no longer claims a saved list
 - [x] Iter 13: if Canvas's missing-work list fails, a note says so; old-course missing work shows its course code, not "Personal"
 - [x] Iter 12: stored state can't hide or leak: cached list paints only for the Canvas user who saved it; a saved course that no longer exists reads as All courses
 - [x] Iter 11: search box filters every group; `/` jumps, Esc clears
