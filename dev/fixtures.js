@@ -33,18 +33,20 @@
       item(102, 'announcement', 'Lab 11 room change', at(now, -1, 9), null),
       // All-day, no all_day_date: Canvas sends midnight in the student's Canvas zone (Eastern), e.g. 2026-12-14T05:00:00Z.
       item(105, 'calendar_event', 'Reading day, no classes', eastern(now, 3), null, {}, { plannable: { title: 'Reading day, no classes', all_day: true } }),
-      item(101, 'calendar_event', 'ECE 287 Final Exam', at(now, 0, 10), null, {}, { plannable: { title: 'ECE 287 Final Exam', start_at: at(now, 0, 10), end_at: at(now, 0, 12) } }),
+      item(101, 'calendar_event', 'ECE 287 Final Exam', at(now, 0, 10), null, {}, { plannable: { title: 'ECE 287 Final Exam', start_at: at(now, 0, 10), end_at: at(now, 0, 12), location_name: 'Benton 102' } }),
       item(null, 'planner_note', 'Email Prof. about final grade', at(now, 12, 12), null, {}, { context_type: undefined, context_name: undefined, html_url: '/api/v1/planner_notes/42' }),
       item(101, 'assignment', 'Optional: FPGA timing bonus challenge', null, 5),
-      item(103, 'assignment', 'Problem set 12: DTFT', at(now, -3, 23, 59), 20, { submitted: true, graded: true, has_feedback: true }, { new_activity: true }),
+      item(103, 'assignment', 'Problem set 12: DTFT', at(now, -3, 23, 59), 20, { submitted: true, graded: true, has_feedback: true, submitted_at: at(now, -3, 21, 42) }, { new_activity: true }),
       item(102, 'quiz', 'Quiz 8: BJT biasing', at(now, -6, 9), 15, { submitted: true }),
-      item(105, 'assignment', 'Reading response 9', at(now, -1, 23, 59), 10, { submitted: true, late: true }),
-      item(102, 'quiz', 'Quiz 10: Frequency response', at(now, 0, 0, 30), 10, { submitted: true }), // done this week
+      item(105, 'assignment', 'Reading response 9', at(now, -1, 23, 59), 10, { submitted: true, late: true, submitted_at: at(now, 0, 1, 15) }),
+      item(102, 'quiz', 'Quiz 10: Frequency response', at(now, 0, 0, 30), 10, { submitted: true, submitted_at: at(now, 0, 0, 20) }), // done this week
       // An exam inside the runway: 4 days out, same day as Lab 11, so it's the heaviest day.
       item(102, 'quiz', 'Midterm 2: Amplifiers and frequency response', at(now, 4, 18), 100),
       // qa30: an event at exactly midnight starts that day (12:00 AM tomorrow, not "Midnight" today); a take-home exam running since yesterday stays "today".
       item(102, 'calendar_event', 'Take-home exam window opens', at(now, 1, 0), null, {}, { plannable: { title: 'Take-home exam window opens', start_at: at(now, 1, 0), end_at: at(now, 1, 2) } }),
       item(103, 'calendar_event', 'Take-home midterm exam', at(now, -1, 9), null, {}, { plannable: { title: 'Take-home midterm exam', start_at: at(now, -1, 9), end_at: at(now, 1, 9) } }),
+      // Closed: lock date passed, so it folds into "old or closed" with Lab 4 (missing_submissions, 40 days late).
+      item(101, 'assignment', 'Lab 9 prelab: SPI master', at(now, -5, 23, 59), 10, { missing: true }, { plannable: { id: 26, title: 'Lab 9 prelab: SPI master', due_at: at(now, -5, 23, 59), points_possible: 10, lock_at: at(now, -2, 23, 59) } }),
     ];
   }
   // GET /api/v1/users/self/missing_submissions: Assignment objects. One is older than the planner's 21-day window,

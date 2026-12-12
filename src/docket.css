@@ -97,6 +97,9 @@ summary::before { content: ""; width: 6px; height: 6px; border: solid currentCol
 details[open] > summary::before { transform: rotate(45deg); }
 .n { font-weight: 400; font-variant-numeric: tabular-nums; }
 .g-overdue summary { color: var(--bad); }
+/* Old or closed overdue work: one quiet collapsed line at the end of Overdue. */
+.g-overdue .old summary { color: var(--ink-2); font-weight: 400; padding: 6px 0; }
+.old ul { margin: 0; }
 ul { list-style: none; margin: 0 0 10px; padding: 0; }
 
 .row { display: grid; grid-template-columns: 20px 3px 1fr auto 56px; align-items: center; column-gap: 12px; padding: 7px 0; }
@@ -140,6 +143,8 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .asks { display: inline-flex; gap: 10px; opacity: 0; }
 .row:hover .asks, .row:focus-within .asks { opacity: 1; }
 @media (hover: none) and (pointer: coarse) { .asks { opacity: 1; } }
+/* Narrow, with a mouse: hidden Ask would wrap to a blank line, so take it out of the flow until hover or focus. */
+@media (max-width: 640px) and (hover: hover) { .asks { display: none; } .row:hover .asks, .row:focus-within .asks { display: inline-flex; } }
 .ask:first-child { color: var(--ink); }
 .sec-head h3 { font: 400 23px/1.2 var(--serif); }
 .src { margin: 4px 0 14px; font-size: 13px; color: var(--ink-2); max-width: 46em; }

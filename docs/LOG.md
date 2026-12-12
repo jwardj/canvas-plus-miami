@@ -375,3 +375,22 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - Line endings in five files were set back to LF after the build wrote CRLF.
   - Manifest 0.2.22 → 0.2.23.
 - Next candidates: Finals week, cleaned up; What to study first.
+
+## Iteration 31: finals week, cleaned up (2026-12-12 08:24)
+- Why: the top `## Now` item (ux30 #4 #5 #6). N=31 is not a multiple of 5, so there was no review panel; I wrote the checks from the item text. Ride-along: the "Done state matches Canvas" item from Next (graded but missing is not done; Late next to the submitted time).
+- Shipped:
+  - Exam rows say when the exam ends and where it is, e.g. "10:00 AM–12:00 PM, Benton 102". They show only what Canvas gives: no range if the end is missing or comes before the start.
+  - If an exam is today and hasn't ended, the red button opens it ("Open ECE 287 Final Exam") and the headline names the same exam.
+  - Work more than 4 weeks overdue, or past its lock date ("Closed"), folds into one collapsed line at the end of Overdue ("2 old or closed"). It's no longer in the headline's overdue count, the runway or next up, but still counts in "missing overall". Done rows say "Submitted Wed 9:42 PM" plus "Late" when Canvas gives the time, and a graded zero for missing work stays open.
+- Checks: tests 79/79, also with TZ=America/Los_Angeles; slop score 2→2 (ui-designer, 4/4 pass, no must-fix); qa-expert 5/5 pass, nothing blocking. The fold is a native `<details>`, so it's reachable by keyboard; exam meta and location are escaped.
+- Screens: docs/screens/iter-31-light.png
+- Decided without Josh:
+  - Two exams today: the one ending soonest takes the button. The headline now uses the same pick (`nextExam` calls `examNow` first); before, the headline named a different exam than the button.
+  - "Submitted <time>" reads `submissions.submitted_at`. QA and the builder both think Canvas's planner doesn't send it, so on real Canvas rows fall back to the plain Submitted tag. No new request was added this run; the follow-up is in Next.
+  - I did the fix round myself instead of relaunching frontend-developer, because it was small:
+    - Narrow screens with a mouse take hidden "Ask" out of the flow, since it was leaving a blank line under long exam meta (ui31).
+    - Folded work stays off the runway, and a ticked folded row stays in the fold (qa31).
+    - An exam that ends before it starts shows no range (qa31).
+  - New dev param `?done=1|0`. The headless screenshot profile keeps localStorage, so iteration screens are taken with `done=0`.
+  - Manifest 0.2.23 → 0.2.24. The backlog had iteration 30's email item still unchecked in Now, so I moved it to Shipped.
+- Next candidates: What to study first; real submitted times (or drop them).

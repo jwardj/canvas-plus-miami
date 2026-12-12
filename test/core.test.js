@@ -208,7 +208,7 @@ test('merge adds missing submissions outside the planner window, once each', () 
   assert.equal(old.course, 'ECE 304');
   assert.equal(old.missing, true);
   assert.equal(old.done, false);
-  assert.ok(D.groups(merged, now)[0].items.includes(old));
+  assert.ok(D.groups(merged, now)[0].old.includes(old)); // 40 days late: folded into "old or closed"
   // quizzes dedupe on plannable.assignment_id; a planner override marks a missing one done
   const quiz = { plannable_type: 'quiz', plannable_id: 5, course_id: 102, plannable: { title: 'Q', assignment_id: 77 } };
   assert.equal(D.merge([quiz], [{ id: 77, name: 'Q' }]).length, 1);
@@ -472,8 +472,8 @@ test('nextReminder: earliest 24 h or 3 h notice strictly after now', () => {
 
 test('progress counts pointed Canvas work due this week, done or not, and missing at any date', () => {
   // Fixture window (Fri-Thu): memo, reflection, Quiz 9, demo, HW 12, Lab 11, Midterm 2, PS 13 open; Quiz 10 done today. Peer review (no points),
-  // events and the announcement are out; Final project report (day 9) is out; HW 11 is missing (overdue).
-  assert.deepEqual(D.progress(items, now), { done: 1, total: 9, missing: 1 });
+  // events and the announcement are out; Final project report (day 9) is out; HW 11 and closed Lab 9 prelab are missing.
+  assert.deepEqual(D.progress(items, now), { done: 1, total: 9, missing: 2 });
   const it = (o) => ({ id: 'x', type: 'assignment', points: 10, due: new Date(2026, 11, 13, 12), done: false, missing: false, ...o });
   assert.deepEqual(D.progress([it({ points: 0 }), it({ type: 'calendar_event' }), it({ type: 'announcement' }), it({ due: new Date(2026, 11, 18, 9) }), it({ due: null })], now), { done: 0, total: 0, missing: 0 });
   assert.deepEqual(D.progress([it({ done: true, due: new Date(2026, 11, 11, 8) }), it({ missing: true, due: new Date(2026, 9, 1) }), it({ missing: true, done: true })], now), { done: 2, total: 2, missing: 1 });
@@ -656,4 +656,67 @@ test('ask: TAs first for homework, professor first for exams, only roles with an
   assert.ok(!/[ &]/.test(m.split('?')[1].replace(/&(subject|body)=/g, '')), 'subject and body fully encoded');
   assert.equal(new URL(D.askMail({ ...lab, title: 'Lab\r\nBcc: x@y.z' }, ['a@miamioh.edu'], 'https://canvas.test')).searchParams.get('subject'), 'ECE 304: Lab Bcc'); // no CR/LF left to inject headers
   assert.equal(D.inboxUrl(102, { id: 204, name: 'Rahul Mehta & co' }), '/conversations?context_id=course_102&user_id=204&user_name=Rahul%20Mehta%20%26%20co');
+});
+
+test('finals week: old or closed overdue work folds away, never next up, not in the headline count', () => {
+  const it = (title, days, o = {}) => ({ id: title, type: 'assignment', title, due: new Date(+now + days * D.DAY), done: false, missing: true, ...o });
+  const list = [it('Fresh', -2), it('Old', -40), it('Closed', -3, { lockAt: new Date(+now - D.DAY) }), it('Locked early', 2, { lockAt: new Date(+now - 1) }), it('Open lock', -1, { lockAt: new Date(+now + D.DAY) })];
+  const [g] = D.groups(list, now);
+  assert.deepEqual([g.key, g.items.map((i) => i.title), g.old.map((i) => i.title)], ['overdue', ['Fresh', 'Open lock'], ['Old', 'Closed', 'Locked early']]);
+  assert.equal(D.summary(list, now).overdue, 2);
+  assert.equal(D.progress(list, now).missing, 5);
+  assert.equal(D.nextUp(list, now), null);
+  assert.ok(D.days(list, now).every((d) => !d.items.some((i) => i.title === 'Locked early'))); // folded work stays off the runway
+  const ticked = { ...list[1], done: true };
+  assert.deepEqual(D.groups([ticked], now, { keep: new Set(['Old']) })[0].old.map((i) => i.title), ['Old']); // ticked in the fold stays there
+  // only old work: the Overdue group still appears, with nothing but the fold
+  assert.deepEqual(D.groups([it('Old', -40)], now).map((x) => [x.key, x.items.length, x.old.length]), [['overdue', 0, 1]]);
+  assert.equal(D.groups(list.slice(0, 1), now)[0].old, undefined);
+  // the fixture's closed Lab 9 prelab carries lock_at through normalize
+  assert.ok(find('Lab 9 prelab').lockAt < now && D.closed(find('Lab 9 prelab'), now));
+});
+
+test('finals week: an exam today takes the main button until it ends', () => {
+  const linked = items.map((i) => ({ ...i, url: `/x/${i.id}` })); // node has no location, so normalize drops links
+  const exam = linked.find((i) => i.title === 'ECE 287 Final Exam'); // today 10:00-12:00
+  assert.equal(D.examNow(linked, now).title, 'ECE 287 Final Exam'); // 10:30: running; the take-home (ends tomorrow) is later
+  assert.match(D.nextExam(linked, now), /^ECE 287 Final Exam /); // headline names the exam the button opens
+  assert.equal(D.examNow(linked, new Date(2026, 11, 11, 8)).title, 'ECE 287 Final Exam');
+  assert.equal(D.examNow([exam], new Date(2026, 11, 11, 12, 1)), null); // ended
+  assert.equal(D.examNow([{ ...exam, done: true }], now), null);
+  assert.equal(D.examNow([{ ...exam, url: null }], now), null); // nothing to open: next up keeps the button
+  assert.equal(D.examNow(linked.filter((i) => i.title.startsWith('Midterm 2')), now), null); // in 4 days
+});
+
+test('finals week: exam meta shows until when and where, only what Canvas gave', () => {
+  const exam = find('ECE 287 Final Exam');
+  assert.equal(exam.location, 'Benton 102');
+  const t = (h) => new Date(2026, 11, 11, h).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  assert.equal(D.examWhere(exam), `${t(10)}–${t(12)}, Benton 102`);
+  assert.equal(D.examWhere({ ...exam, location: null }), `${t(10)}–${t(12)}`);
+  assert.equal(D.examWhere({ ...exam, end: null }), 'Benton 102');
+  assert.equal(D.examWhere({ ...exam, end: null, location: null }), '');
+  assert.equal(D.examWhere({ ...exam, end: new Date(2026, 11, 11, 9) }), 'Benton 102'); // end before start: no range
+  assert.match(D.examWhere(find('Take-home midterm exam')), /–\S+ /); // ends another day: weekday before the end time
+  const p = { plannable_type: 'calendar_event', plannable_id: 1, plannable: { title: 'Final', start_at: '2026-12-11T15:00:00Z', location_name: '   ' } };
+  assert.equal(D.normalize(p).location, null);
+  // survives the session cache as a string and dates
+  const [c] = D.readCache(JSON.stringify({ uid: 1, at: 0, items: [exam, find('Problem set 12')] }), 1).items;
+  assert.ok(c.end instanceof Date && c.location === 'Benton 102' && c.lockAt === null);
+});
+
+test('finals week: submitted time, late, and graded-but-missing stays open', () => {
+  const ps = find('Problem set 12'), rr = find('Reading response 9');
+  assert.equal(+ps.submittedAt, +new Date(2026, 11, 8, 21, 42));
+  assert.ok(rr.done && rr.late && rr.submittedAt);
+  const c = (d) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  assert.equal(D.stamp(rr.submittedAt, now), c(rr.submittedAt));
+  assert.equal(D.stamp(ps.submittedAt, now), `${ps.submittedAt.toLocaleDateString(undefined, { weekday: 'short' })} ${c(ps.submittedAt)}`);
+  assert.match(D.stamp(new Date(2026, 10, 2, 9), now), /,/); // over a week ago: month and day
+  assert.equal(find('Homework 11').submittedAt, null);
+  const p = F(now)[0];
+  assert.equal(D.normalize({ ...p, submissions: { graded: true, missing: true } }).done, false);
+  assert.equal(D.normalize({ ...p, submissions: { graded: true, missing: false } }).done, true);
+  const [r] = D.readCache(JSON.stringify({ uid: 1, at: 0, items: [rr] }), 1).items;
+  assert.equal(+r.submittedAt, +rr.submittedAt);
 });

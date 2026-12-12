@@ -138,9 +138,12 @@
       const tags = [
         TYPE[it.type],
         D.isExam(it) ? `<span><b class="tag">Exam</b>${it.done ? '' : ` ${esc(D.countdown(it.due, t, it.end, it.type === 'calendar_event'))}`}</span>` : '',
+        D.isExam(it) && D.examWhere(it) ? `<span>${esc(D.examWhere(it))}</span>` : '',
         it.missing && !it.done ? '<b class="tag bad">Missing</b>' : '',
+        D.closed(it, t) && !it.done ? '<b class="tag">Closed</b>' : '',
+        it.done && it.graded ? '<b class="tag">Graded</b>' : '',
+        it.done && it.submittedAt ? `<span>Submitted ${esc(D.stamp(it.submittedAt, t))}</span>` : it.done && it.submitted && !it.graded ? '<b class="tag">Submitted</b>' : '',
         it.late ? '<b class="tag">Late</b>' : '',
-        it.done && it.graded ? '<b class="tag">Graded</b>' : it.done && it.submitted ? '<b class="tag">Submitted</b>' : '',
         it.newFeedback ? '<b class="tag">New feedback</b>' : '',
         it.unread ? `<b class="tag">${it.unread} new repl${it.unread === 1 ? 'y' : 'ies'}</b>` : '',
       ].filter(Boolean).join(' ');
@@ -253,7 +256,7 @@
       if (state.course && (state.at || !state.course.trim()) && D.courseFilter(state.course, courses) !== state.course) { state.course = ''; localStorage.removeItem('docket:course'); }
       const items = state.course ? state.items.filter((i) => i.course === state.course) : state.items;
       const s = D.summary(items, t);
-      const next = D.nextUp(items, t);
+      const next = D.nextUp(items, t), go = D.examNow(items, t) || next; // an exam today takes the big button
       const gs = D.groups(D.search(items, state.q), t, { showDone: state.showDone, keep: state.keep }); // search narrows the list only, not the headline or runway
       const where = state.course ? ` in ${esc(state.course)}` : '', all = D.summary(state.items, t).week;
       let exam;
@@ -290,11 +293,12 @@
         ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>${prog}
         ${state.mpartial ? '<p class="note">Some overdue work couldn\'t load. Refresh to try again.</p>' : ''}
         ${sinceHtml(t)}
-        ${next?.url ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(next.url)}">Open ${esc(next.title)}</a></span>` : ''}
+        ${go?.url ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(go.url)}">Open ${esc(go.title)}</a></span>` : ''}
         ${state.at ? runway(items, t) : ''}`}
         ${gs.length ? gs.map((g) => `<details class="group g-${g.key}" data-key="${g.key}" ${state.q.trim() || (state.open[g.key] ?? !['later', 'undated', 'done'].includes(g.key)) ? 'open' : ''}>
-          <summary><span>${esc(g.label)}</span><span class="n">${g.items.length}</span></summary>
-          <ul>${g.items.map((it) => row(it, g.key, next && it.id === next.id, t)).join('')}</ul>
+          <summary><span>${esc(g.label)}</span>${g.items.length ? `<span class="n">${g.items.length}</span>` : ''}</summary>
+          <ul>${g.items.map((it) => row(it, g.key, next && it.id === next.id, t)).join('')}${g.old ? `<li><details class="old" data-key="old" ${state.q.trim() || state.open.old ? 'open' : ''}>
+            <summary>${g.old.length} old or closed</summary><ul>${g.old.map((it) => row(it, g.key, false, t)).join('')}</ul></details></li>` : ''}</ul>
         </details>`).join('') : state.q.trim() ? `<p class="empty">Nothing matches "${esc(state.q.trim())}".</p>` : state.loading || state.error || state.mpartial ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
         ${remindHtml(t)}
         </div>${side ? `<div class="side">${side}</div>` : ''}</div>
