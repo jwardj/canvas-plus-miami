@@ -143,6 +143,8 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 a.etitle:hover { text-decoration: underline; text-underline-offset: 2px; }
 .ics { color: var(--ink-2); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 2px; }
 .ics:hover { text-decoration-color: currentColor; }
+button.ics { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+button.ics[aria-pressed="true"] { color: var(--ink); }
 .more { margin-top: 8px; background: var(--bg); font-size: 13px; }
 @media (prefers-color-scheme: dark) { :host(:not([data-theme="light"])) .etitle { color: var(--ink); } }
 :host([data-theme="dark"]) .etitle { color: var(--ink); }

@@ -290,3 +290,14 @@ Newest at the bottom. One entry per run, written by the orchestrator.
 - Screens: docs/screens/iter-25-light.png
 - Decided without Josh: Git Bash doesn't pass `TZ` to node on this machine, so the TZ test runs used PowerShell (`$env:TZ=...`). The fix round (QA #2: a Localist all-day start with no time part, "2026-12-12", read as UTC midnight; one regex plus a test line) was made by me instead of relaunching frontend-developer, to save usage. QA #1 accepted: a floating time inside the spring-forward gap (Mar 8 2:30 AM) maps to 1:30 EST instead of 3:30 EDT; very unlikely for a campus event. Times still display in the laptop's own zone, the same as Canvas due times. Role files were given as "read and adopt". Manifest 0.2.17 → 0.2.18.
 - Next candidates: Bet 6 part 2b (save events, Dates & deadlines); progress counts agree.
+
+## Iteration 26: save campus events, "Saved" filter (2026-12-12 06:54)
+- Why: top `## Now` item (Bet 6, campus part 2b), lean run (N not a multiple of 4), so no review panel. Split: this run is saving events; Miami "Dates & deadlines" is part 2c.
+- Shipped:
+  - Every campus event has a quiet "Save" link next to "Add to calendar". Saved events are remembered on this laptop, and a saved event still shows if the calendar later drops it.
+  - "Saved" in the "Show only" row shows just your saved events. The day counts follow it.
+  - A saved all-day repeat (an exhibit running 3 days) stays saved on its later days. Saved events clear themselves once they're over.
+- Checks: tests 64/64. A headless click test confirmed the filter shows the 2 saved events, unsaving moves focus to the Saved filter, re-saving keeps focus on the same button, and the stored count goes 1 → 2. ui-designer passed checks 1 and 2, slop 1→1, no must-fix. qa-expert passed checks 1–4 and found must-fix #1 (a saved all-day repeat was lost the next day), now fixed and tested.
+- Screens: docs/screens/iter-26-light.png
+- Decided without Josh: saved events go in the page's localStorage (`docket:saved-ev`), not chrome.storage, because campus data is public and it keeps the change in ui.js. Saved copies are validated on read: links re-checked as https, bad shapes dropped. All-day repeats match by title and org, because each day has its own id. A "Saved" filter left on with nothing saved resets on load (qa #3). Deferred to the backlog: a saved all-day copy can land on the wrong day in another time zone if the feed drops it (qa #2). I made the fix round myself instead of relaunching frontend-developer, to save usage. Role files were given as "read and adopt". The build agent wrote CRLF into campus.js, so I restored LF. Manifest 0.2.18 → 0.2.19. `dev/index.html` gained `?saved=1|0` for screenshots.
+- Next candidates: Bet 6 part 2c (Miami "Dates & deadlines", research first); progress counts agree.

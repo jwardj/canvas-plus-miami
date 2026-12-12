@@ -3,7 +3,7 @@
 Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size. `## Now` is Josh's bar (Dec 11): 2 to 4 times better than Canvas (`docs/RESEARCH.md`). One milestone per run. A trust bug in shipped work (wrong date, missing item, wrong done state, data leaving origin, another user's data) jumps the queue.
 
 ## Now (in order)
-- [ ] Bet 6, campus part 2b: save events (local, "Saved" filter); Miami "Dates & deadlines" as events, research the API filter first (M; research 8)
+- [ ] Bet 6, campus part 2c: Miami "Dates & deadlines" as events, research the API filter first (M; research 8)
 
 ## Next
 - [ ] Progress counts agree: one rule for "8 due" and "1 of 8 done"; count work already done this week (Thu: 5 done Mon-Wed shows "0 of 3"); ticked overdue row leaves the Overdue count; failed refresh unsticks ticked rows (S, qa20 #2, ui18, qa18 #1 #2)
@@ -17,7 +17,7 @@ Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size
 - [ ] Shorter panel: "Coming up" capped at 4 + "Show all N"; remembered collapse of the whole panel; "Skip Docket" link (49 tab stops) (M, ux24 #4, a11y20 #3)
 - [ ] Hide an old overdue item locally, "1 hidden" to show again ("Lab 4, 40 days late") (S/M, ux24, ux20 #3)
 - [ ] Status filter: "2 missing" and "1 of 9 done" are buttons that filter the list, like "Show all" (S, ux24 #2)
-- [ ] Campus details: multi-day .ics spans all days; links say "(opens in new tab)", ".ics file"; day chips "Today, 3 events"; .ics built on click, not every render (S, qa24 #4, a11y24 #4 #5, review24 #3)
+- [ ] Campus details: multi-day .ics spans all days; links say "(opens in new tab)", ".ics file"; day chips "Today, 3 events"; .ics built on click, not every render; saved all-day copy keeps its calendar day in another time zone (S, qa26 #2, qa24 #4, a11y24 #4 #5, review24 #3)
 - [ ] Long text + narrow: exam phrase in headline wraps or cuts at ~40 chars; long titles 2-line clamp + `title`; under 640px points move into the meta line (S, qa24 #5, qa20 #5, ux24 #3)
 - [ ] Reminder copy: "Next reminder today at 9:00 AM: Quiz 9" (S, ui20 #5); reminder re-check same-origin before firing (M, qa16 #3)
 - [ ] Runway quieter: `.stack` 40px; weekend wells outlined; 7 days when week two is empty; empty days aria-hidden; day focus keyed by date (S, ui20 #4, ui16 #3, ui22, qa22)
@@ -31,6 +31,7 @@ Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size
 - [ ] Grade weight, not points, from `assignment_groups` (M, ux20 #2); item preview disclosure (M, ux20 #4); toolbar badge (M); j/k/x (S); custom Canvas domains (M); snooze; store listing; Gradescope (L)
 
 ## Shipped
+- [x] Iter 26: save campus events on this device, "Saved" filter; saved repeats stay saved on later days
 - [x] Iter 25: campus times read as Eastern on a laptop in any time zone (list and .ics)
 - [x] Iter 24: trust sweep 2: saved data checked; 12:00 AM campus events keep their time; surveys and wrappers aren't exams
 - [x] Iter 21-23: "Add to calendar" .ics on campus events; "Exam" tag + countdown; "Midterm 2 in 4 days." headline; "Heaviest" line; runway days jump to their items

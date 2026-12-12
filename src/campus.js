@@ -106,7 +106,7 @@
       // Miami Central has no all-day flag: a 12:00 AM start with no end (or ending at midnight) is an all-day listing.
       // Localist says all_day itself, so its 12:00 AM events ("Late Night Skate") keep their time.
       const allDay = !!e.allDay || (e.src !== 'mu' && midnight(start) && (!end || midnight(end)));
-      return { ...e, start, end, allDay, kinds: kinds(e) };
+      return { ...e, start, end, allDay, kinds: Array.isArray(e.kinds) ? e.kinds : kinds(e) }; // saved copies carry their kinds
     })
       .filter((e) => e.title && !isNaN(e.start) && !STAFF.test(e.title) && e.start >= today && e.start < to)
       .filter((e) => {
@@ -156,6 +156,28 @@
   const fromCache = (evs) => (Array.isArray(evs) ? evs.filter((e) => e && typeof e.title === 'string' && typeof e.start === 'string')
     .map((e) => ({ ...e, url: https(e.url), tags: Array.isArray(e.tags) ? e.tags.map(String) : [] })) : null);
 
+  // Saved events live in localStorage (any page script can write there): bad JSON or shapes are dropped, links
+  // re-checked, and anything over before today (its end, or start if none) pruned so storage doesn't grow.
+  const KEYS = new Set(KINDS.map(([k]) => k));
+  const str = (v) => (typeof v === 'string' ? v : '');
+  const when = (v) => (typeof v === 'string' && !isNaN(new Date(v)) ? v : null);
+  function fromSaved(raw, now) {
+    let a = null;
+    try { a = JSON.parse(raw); } catch { /* unreadable: nothing saved */ }
+    return (Array.isArray(a) ? a : []).filter((e) => e && typeof e.id === 'string' && typeof e.title === 'string' && when(e.start))
+      .map((e) => ({ id: e.id, key: str(e.key) || e.id, until: when(e.until), title: e.title, start: e.start, end: when(e.end), allDay: e.allDay === true, url: https(e.url), org: str(e.org), place: str(e.place),
+        kinds: Array.isArray(e.kinds) ? e.kinds.filter((k) => KEYS.has(k)) : [] }))
+      .filter((e) => new Date(e.until || e.end || e.start) >= startOfDay(now));
+  }
+  // What "saved" matches on: the id, but an all-day repeat by title and org, since each day has its own id.
+  const savedKey = (e) => (e.allDay ? `day|${norm(e.title)}|${norm(e.org)}` : e.id);
+  // The minimal copy kept for an event as list() returns it, so it still shows if the feed drops it.
+  // A folded repeat ("3 days") is kept until its last day.
+  const savedCopy = (e) => ({ id: e.id, key: savedKey(e), until: e.more ? iso(new Date(+startOfDay(new Date(e.start)) + (e.more + 1) * DAY - 1)) : null, title: e.title, start: iso(new Date(e.start)), end: e.end ? iso(new Date(e.end)) : null, allDay: !!e.allDay,
+    url: https(e.url), org: e.org || '', place: e.place || '', kinds: e.kinds || [] });
+  // Feed events plus saved copies the feed no longer lists; the feed's version wins.
+  const withSaved = (feed, saved) => { const ids = new Set((feed || []).map((e) => e.id)); return [...(feed || []), ...saved.filter((e) => !ids.has(e.id))]; };
+
   // One event (as list() returns it) as an RFC 5545 file for the student's own calendar app. Built here; nothing is sent.
   // Repeats (e.more) aren't expanded: the file holds the first date.
   const txt = (s) => String(s).replace(/[\\;,]/g, '\\$&').replace(/\r\n|[\r\n]/g, '\\n');
@@ -187,7 +209,7 @@
   // A safe download name: no path or control characters, no half emoji, "event.ics" when nothing is left.
   const icsName = (title) => `${Array.from(String(title ?? '').replace(/[\\/:*?"<>|\s\p{C}]+/gu, '-')).slice(0, 60).join('').replace(/^[-.]+|[-.]+$/g, '') || 'event'}.ics`;
 
-  const api = { LOCALIST, CENTRAL, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, fromCache, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
+  const api = { LOCALIST, CENTRAL, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Campus = api;
 })(typeof self !== 'undefined' ? self : globalThis);

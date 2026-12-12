@@ -176,3 +176,38 @@ test('fromLocalist: all-day instances keep their Oxford calendar day in any lapt
   const [bare] = C.fromLocalist({ events: [{ event: { title: 'Reading day', status: 'live', event_instances: [{ event_instance: { id: 3, start: '2026-12-12', all_day: true } }] } }] });
   assert.equal(new Date(bare.start).getDate(), 12, 'a date-only start is a local date, not UTC midnight');
 });
+
+test('saved events: bad storage ignored, old ones pruned, copies merge under the feed and keep their kinds', () => {
+  for (const raw of [null, '', '{', '{"a":1}', '"x"']) assert.deepEqual(C.fromSaved(raw, now), []);
+  const saved = C.fromSaved(JSON.stringify([
+    { id: 'mu:1', title: 'Jazz', start: '2026-12-12T00:30:00.000Z', end: null, url: 'javascript:alert(1)', kinds: ['arts', 'bogus'], org: 5 },
+    { id: 'mc:2', title: 'Gone tomorrow', start: '2026-12-11T15:00:00Z', end: '2026-12-12T02:00:00Z' }, // still today
+    { id: 'mc:3', title: 'Yesterday', start: '2026-12-10T15:00:00Z' },
+    { id: 'mc:4', title: 'Bad date', start: 'soon' }, { id: 7, title: 'No id', start: '2026-12-12T00:00:00Z' }, null,
+  ]), now);
+  assert.deepEqual(saved.map((e) => e.id), ['mu:1', 'mc:2']);
+  assert.equal(saved[0].url, null);
+  assert.equal(saved[0].org, '');
+  assert.deepEqual(saved[0].kinds, ['arts']);
+  const feed = [{ id: 'mc:2', title: 'Feed version', start: '2026-12-11T20:00:00Z', end: null, tags: [], src: 'mc' }];
+  const merged = C.withSaved(feed, saved);
+  assert.deepEqual(merged.map((e) => e.title), ['Feed version', 'Jazz'], 'feed wins; a dropped event still shows');
+  const jazz = C.list(merged, now, 7).find((e) => e.id === 'mu:1');
+  assert.deepEqual(jazz.kinds, ['arts']);
+  assert.deepEqual(C.fromSaved(JSON.stringify([C.savedCopy(jazz)]), now)[0], { ...saved[0] }, 'a copy round-trips');
+});
+
+test('saved all-day repeat stays saved on its later days (each day has its own id)', () => {
+  const day = (d) => ({ id: `mu:${d}`, title: 'Art show', org: 'Gallery', start: new Date(2026, 11, d).toISOString(), end: null, allDay: true, tags: [], src: 'mu' });
+  const feed = [day(11), day(12), day(13)];
+  const [fold] = C.list(feed, now, 7);
+  assert.equal(fold.more, 2);
+  const stored = JSON.stringify([C.savedCopy(fold)]);
+  const next = new Date(2026, 11, 12, 9); // the next morning: the Dec 11 copy must survive pruning
+  const sev = C.fromSaved(stored, next);
+  assert.equal(sev.length, 1);
+  const shown = C.list(C.withSaved(feed.slice(1), sev), next, 7);
+  assert.deepEqual(shown.map((e) => e.id), ['mu:12']);
+  assert.ok(sev.some((s) => s.key === C.savedKey(shown[0])), 'today\'s row of the repeat reads as saved');
+  assert.deepEqual(C.fromSaved(stored, new Date(2026, 11, 14, 9)), [], 'gone after its last day');
+});

@@ -41,6 +41,12 @@
   if (q.get('cacheuid')) sessionStorage.setItem('docket:v1', JSON.stringify({ uid: q.get('cacheuid'), at: Date.now() + skew - 6e5, items: fixture(new Date(Date.now() + skew)).map((i) => ({ ...i, title: `Cached ${i.title}` })) }));
   // ?course=ECE%20306 saves that course filter before mount (try one that isn't a course, e.g. XYZ%20999).
   if (q.has('course')) localStorage.setItem('docket:course', q.get('course'));
+  // ?saved=1 saves the first two campus events shown (the "Save" button's saved state); ?saved=0 clears saved events.
+  if (q.has('saved')) {
+    const t = new Date(Date.now() + skew), f = DocketFixture.campus(t), from = Docket.startOfDay(t);
+    const evs = Campus.list([...Campus.fromLocalist(f.localist), ...Campus.fromIcs(f.ics, from, new Date(+from + 15 * Docket.DAY))], t, 7);
+    localStorage.setItem('docket:saved-ev', JSON.stringify(q.get('saved') === '1' ? evs.slice(0, 2).map(Campus.savedCopy) : []));
+  }
   // ?q=lab types "lab" into the search box (for screenshots).
   // ?mount=fail makes mount throw after it attached its shadow root (the "Docket couldn't load" fallback, as content.js shows it).
   // Reminders: a fake store in localStorage ('docket:remind'); window.pushes logs every list sent to the service worker. ?remind=on presets it on.

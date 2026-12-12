@@ -51,6 +51,10 @@
     // Every push carries the Canvas user id: the worker never fires another user's list. Signed out pushes an empty list.
     const pushRemind = () => { if (remind && state.remind && state.uid) remind.push(D.remindList(state.items, now(), location.origin), state.uid); };
     remind?.get().then((on) => { state.remind = !!on; render(); }, () => {});
+    state.sev = C ? C.fromSaved(localStorage.getItem('docket:saved-ev'), now()) : []; // saved campus events, pruned on load
+    const keepSaved = () => localStorage.setItem('docket:saved-ev', JSON.stringify(state.sev));
+    if (C) keepSaved();
+    if (state.kind === 'saved' && !state.sev.length) state.kind = ''; // nothing left to show under "Saved"
     try { const c = JSON.parse(sessionStorage.getItem('docket:campus') || 'null'), evs = C?.fromCache(c?.events); if (evs) Object.assign(state, { cev: evs, cat: c.at, cpartial: c.partial }); } catch { /* refetch */ }
 
     // Campus events: public Miami calendars, refreshed at most hourly (they change slowly).
@@ -156,8 +160,8 @@
     const clock = (d) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
     function campusHtml(t) {
       if (!campus || !C) return '';
-      const all = C.list(state.cev, t, 7);
-      const evs = state.kind ? all.filter((e) => e.kinds.includes(state.kind)) : all;
+      const all = C.list(C.withSaved(state.cev, state.sev), t, 7), keys = new Set(state.sev.map((e) => e.key)), saved = (e) => keys.has(C.savedKey(e));
+      const evs = state.kind === 'saved' ? all.filter(saved) : state.kind ? all.filter((e) => e.kinds.includes(state.kind)) : all;
       const days = Array.from({ length: 7 }, (_, i) => { const d = D.startOfDay(t); d.setDate(d.getDate() + i); return d; });
       const on = (d) => evs.filter((e) => +D.startOfDay(e.start) === +d);
       const pick = state.cday ?? Math.max(0, days.findIndex((d) => on(d).length)); // first day that has something
@@ -168,7 +172,7 @@
           <span class="et">${e.allDay ? 'All day' : esc(clock(e.start))}</span>
           <span class="main">
             ${e.url ? `<a class="etitle" data-ev="${esc(e.id)}" href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.title)}</a>` : `<span class="etitle">${esc(e.title)}</span>`}
-            <span class="meta">${[e.org, e.place].filter(Boolean).map(esc).join(', ')}${e.more ? ` <span>(${e.more + 1} days)</span>` : ''}<a class="ics" download="${esc(C.icsName(e.title))}" href="${esc(`data:text/calendar;charset=utf-8,${encodeURIComponent(C.toIcs(e, t))}`)}" aria-label="${esc(`Add to calendar: ${e.title}`)}">Add to calendar</a></span>
+            <span class="meta">${[e.org, e.place].filter(Boolean).map(esc).join(', ')}${e.more ? ` <span>(${e.more + 1} days)</span>` : ''}<a class="ics" download="${esc(C.icsName(e.title))}" href="${esc(`data:text/calendar;charset=utf-8,${encodeURIComponent(C.toIcs(e, t))}`)}" aria-label="${esc(`Add to calendar: ${e.title}`)}">Add to calendar</a><button type="button" class="ics" data-save="${esc(e.id)}" aria-pressed="${saved(e)}" aria-label="${esc(`${saved(e) ? 'Saved' : 'Save'}: ${e.title}`)}">${saved(e) ? 'Saved' : 'Save'}</button></span>
           </span>
         </li>`;
       return `<section class="campus" aria-labelledby="dk-campus">
@@ -179,10 +183,10 @@
         ${state.cerr ? `<p class="error" role="alert">${esc(state.cerr)}</p>` : ''}
         ${state.cpartial ? `<p class="note">${esc(state.cpartial)} didn't answer, so some events are missing.</p>` : ''}
         ${!state.cat && state.cloading ? '<p class="note">Loading campus events…</p>' : !state.cat ? '' : `
-        <div class="kinds" role="group" aria-label="Show only">${C.KINDS.map((k) => `<button type="button" data-act="kind-${k.k}" aria-pressed="${state.kind === k.k}">${esc(k.label)}</button>`).join('')}</div>
+        <div class="kinds" role="group" aria-label="Show only">${[...C.KINDS, { k: 'saved', label: 'Saved' }].map((k) => `<button type="button" data-act="kind-${k.k}" aria-pressed="${state.kind === k.k}">${esc(k.label)}</button>`).join('')}</div>
         <div class="cdays" role="group" aria-label="Day">${days.map((d, i) => `<button type="button" data-act="cday-${i}" aria-pressed="${i === pick}"><span>${esc(dayName(d, i))}</span><span class="n">${on(d).length}</span></button>`).join('')}</div>
         <h4 class="cday">${esc(long)}</h4>
-        ${today.length ? `<ul class="events">${shown.map(ev).join('')}</ul>` : `<p class="note">Nothing${state.kind ? ' like that' : ''} listed for this day.</p>`}
+        ${today.length ? `<ul class="events">${shown.map(ev).join('')}</ul>` : `<p class="note">${state.kind === 'saved' ? 'Nothing saved for this day.' : `Nothing${state.kind ? ' like that' : ''} listed for this day.`}</p>`}
         ${today.length > shown.length ? `<button type="button" class="more" data-act="call">Show all ${today.length} events</button>` : ''}`}
       </section>`;
     }
@@ -256,13 +260,16 @@
     function keyOf(el) {
       if (el.dataset.act) return { act: el.dataset.act, sel: el.dataset.act === 'q' ? [el.selectionStart, el.selectionEnd] : null };
       if (el.dataset.ev) return { ev: el.dataset.ev };
+      if (el.dataset.save) return { save: el.dataset.save };
       const id = el.closest('.row')?.querySelector('input[data-id]').dataset.id;
       return id ? { id, link: el.tagName === 'A', near: D.neighbors([...shadow.querySelectorAll('input[data-id]')].map((b) => b.dataset.id), id) } : null;
     }
     function restore(key) {
       if (!key) return;
       // A row that left the list hands focus to the nearest focusable row title link (not in a closed group), never a checkbox.
-      const el = key.act ? shadow.querySelector(`[data-act="${key.act}"]`) : key.ev ? [...shadow.querySelectorAll('[data-ev]')].find((a) => a.dataset.ev === key.ev) : key.link ? link(key.id) : box(key.id);
+      const el = key.act ? shadow.querySelector(`[data-act="${key.act}"]`)
+        : key.save ? [...shadow.querySelectorAll('[data-save]')].find((b) => b.dataset.save === key.save) || shadow.querySelector('[data-act="kind-saved"]') // unsaved under the Saved filter: back to the filter
+        : key.ev ? [...shadow.querySelectorAll('[data-ev]')].find((a) => a.dataset.ev === key.ev) : key.link ? link(key.id) : box(key.id);
       if (el && key.sel) { el.focus({ preventScroll: true }); el.setSelectionRange(...key.sel); return; } // search box keeps its caret
       for (const e of el ? [el] : key.near?.map(link) ?? []) { e?.focus({ preventScroll: true }); if (e && shadow.activeElement === e) break; }
     }
@@ -322,6 +329,12 @@
       if (act.startsWith('kind-')) { const k = act.slice(5); state.kind = state.kind === k ? '' : k; state.cday = null; state.call = false; localStorage.setItem('docket:kind', state.kind); render(); }
       if (act === 'all') { state.course = ''; localStorage.removeItem('docket:course'); render(); shadow.querySelector('[data-act="course"]').focus(); }
       if (act === 'call') { state.call = true; render(); }
+      const sv = e.target.closest?.('[data-save]')?.dataset.save;
+      if (sv) {
+        const ev = C.list(C.withSaved(state.cev, state.sev), now(), 7).find((x) => x.id === sv), k = ev ? C.savedKey(ev) : sv;
+        state.sev = !ev || state.sev.some((x) => x.key === k) ? state.sev.filter((x) => x.key !== k) : [...state.sev, C.savedCopy(ev)];
+        keepSaved(); render();
+      }
       if (act.startsWith('day-')) jump(e.target.closest('[data-act]').dataset.id);
       if (act === 'dismiss') { seenReset(); render(); (shadow.querySelector('[data-act="go"]') || shadow.querySelector('[data-act="refresh"]')).focus(); }
     });
