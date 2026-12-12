@@ -72,3 +72,56 @@ test('load: one calendar failing still returns the other', async () => {
   assert.ok(r.events.length > 0 && r.events.every((e) => e.src === 'mu'));
   await assert.rejects(C.load(async () => ({ ok: false, status: 500 }), now));
 });
+
+test('toIcs: timed event, escaping, UTC times, and a round trip through fromIcs', () => {
+  const stamp = new Date(Date.UTC(2026, 11, 11, 15, 0, 0));
+  const e = { id: 'mc:x1', title: 'Talk, then Q&A; bring\nfriends', start: new Date(Date.UTC(2026, 11, 11, 23)), end: new Date(Date.UTC(2026, 11, 12, 0, 30)),
+    allDay: false, place: 'Armstrong 1066', org: 'Physics Club', url: 'https://example.edu/e/1' };
+  const ics = C.toIcs(e, stamp);
+  assert.ok(ics.endsWith('\r\n') && !/[^\r]\n/.test(ics), 'CRLF only');
+  const lines = ics.split('\r\n');
+  for (const l of ['BEGIN:VCALENDAR', 'VERSION:2.0', 'UID:mc:x1@docket', 'DTSTAMP:20261211T150000Z', 'DTSTART:20261211T230000Z',
+    'DTEND:20261212T003000Z', 'SUMMARY:Talk\\, then Q&A\\; bring\\nfriends', 'LOCATION:Armstrong 1066', 'DESCRIPTION:Hosted by Physics Club',
+    'URL:https://example.edu/e/1', 'END:VCALENDAR']) assert.ok(lines.includes(l), l);
+  assert.ok(lines.some((l) => l.startsWith('PRODID:')));
+  const [back] = C.fromIcs(ics, from, to);
+  assert.equal(back.title, 'Talk, then Q&A; bring friends');
+  assert.equal(back.start, e.start.toISOString());
+});
+
+test('toIcs: all-day ends are exclusive; no end means an hour', () => {
+  const day = (d) => ({ id: 'mu:1', title: 'Reading day', start: new Date(2026, 11, 14), end: d, allDay: true, place: '', org: '', url: null });
+  assert.match(C.toIcs(day(null), now), /DTSTART;VALUE=DATE:20261214\r\nDTEND;VALUE=DATE:20261215\r\n/);
+  assert.match(C.toIcs(day(new Date(2026, 11, 15, 23, 59)), now), /DTEND;VALUE=DATE:20261216\r\n/, 'two days');
+  assert.match(C.toIcs(day(new Date(2026, 11, 16)), now), /DTEND;VALUE=DATE:20261216\r\n/, 'an end at midnight is already exclusive');
+  const ics = C.toIcs({ id: 'mu:2', title: 'Open mic', start: new Date(Date.UTC(2026, 11, 11, 23)), end: null, allDay: false }, now);
+  assert.match(ics, /DTEND:20261212T000000Z/);
+  assert.ok(!/LOCATION|DESCRIPTION|URL:/.test(ics), 'empty fields left out');
+});
+
+test('toIcs: long lines fold at 75 octets without splitting characters, and unfold back', () => {
+  const title = 'Café é ü '.repeat(15) + '日本語のイベント'.repeat(5);
+  const ics = C.toIcs({ id: 'mu:3', title, start: new Date(Date.UTC(2026, 11, 11, 23)), allDay: false }, now);
+  for (const l of ics.split('\r\n')) assert.ok(Buffer.byteLength(l) <= 75, l);
+  assert.ok(!ics.includes('�'));
+  const unfolded = ics.replace(/\r\n /g, '');
+  assert.ok(unfolded.includes(`SUMMARY:${title}`));
+  assert.equal(C.fromIcs(ics, from, to)[0].title, title.trim());
+});
+
+test('toIcs: injected line breaks stay inside one property; icsName is a safe file name', () => {
+  const e = { id: 'mu:1', title: 'a\rb', start: new Date(Date.UTC(2026, 11, 11, 23)), end: null, allDay: false, place: '', org: '', url: 'https://x.edu/a\r\nX-INJ:1' };
+  const lines = C.toIcs(e, new Date(0)).split('\r\n');
+  assert.ok(lines.includes('SUMMARY:a\\nb') && !lines.some((l) => l.startsWith('X-INJ')));
+  assert.ok(!/\r(?!\n)/.test(C.toIcs(e, new Date(0))));
+  assert.equal(C.icsName('???'), 'event.ics');
+  assert.equal(C.icsName('   '), 'event.ics');
+  assert.equal(C.icsName('../a/b:c'), 'a-b-c.ics');
+  assert.equal(C.icsName('x\u202ey\u0000z'), 'x-y-z.ics');
+  assert.equal(C.icsName('a'.repeat(59) + '\u{1F389}b'), 'a'.repeat(59) + '\u{1F389}.ics');
+});
+
+test('toIcs: an all-day event on the DST change keeps its local date', () => {
+  const start = new Date(2026, 10, 1), ics = C.toIcs({ id: 'x', title: 'Fall back', start, end: null, allDay: true }, new Date(0));
+  assert.ok(ics.includes('DTSTART;VALUE=DATE:20261101\r\n') && ics.includes('DTEND;VALUE=DATE:20261102\r\n'));
+});

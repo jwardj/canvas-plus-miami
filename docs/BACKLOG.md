@@ -3,7 +3,7 @@
 Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size. `## Now` is Josh's bar (Dec 11): 2 to 4 times better than Canvas (`docs/RESEARCH.md`). One milestone per run. A trust bug in shipped work (wrong date, missing item, wrong done state, data leaving origin, another user's data) jumps the queue.
 
 ## Now (in order)
-- [ ] Bet 6, campus part 2: save events (local); "Add to calendar" .ics; Miami "Dates & deadlines" as events; research the API filter first (M; research 8)
+- [ ] Bet 6, campus part 2b: save events (local, "Saved" filter); Miami "Dates & deadlines" as events, research the API filter first (M; research 8)
 
 ## Next
 - [ ] Progress counts agree: one rule for "8 due" and "1 of 8 done"; count work already done this week (Thu: 5 done Mon-Wed shows "0 of 3"); ticked overdue row leaves the Overdue count; failed refresh unsticks ticked rows (S, qa20 #2, ui18, qa18 #1 #2)
@@ -14,7 +14,7 @@ Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size
 - [ ] Dark theme: `color-scheme: dark`; header search white fill/#fff border (2.87:1 now); next-up focus ring `--ink`; `/` only from body or Docket + `aria-keyshortcuts` (S, ui20 #3, a11y20 #4, a11y12 #3)
 - [ ] Reminder copy: "Next reminder today at 9:00 AM: Quiz 9" (reads as due today now) (S, ui20 #5)
 - [ ] Calendar events aren't tasks: no checkbox ("Reading day"), 400 weight `--ink-2`, out of the count (S, ux20, ui16 #4)
-- [ ] Runway quieter: `.stack` 40px; weekend wells outlined only; 7 days when week two is empty; scale floor (S, ui20 #4, ui16 #3)
+- [ ] Runway quieter: `.stack` 40px; weekend wells outlined only; 7 days when week two is empty; scale floor; empty days aria-hidden + count in the label; day focus keyed by date (S, ui20 #4, ui16 #3, ui22, qa22)
 - [ ] Shorter panel: "Coming up" capped at 4 + "Show all N"; skip link "Skip Docket" (49 tab stops) (M, ui20 #5, a11y20 #3)
 - [ ] Hide an old overdue item locally, "1 hidden" to show again (S/M, ux20 #3, ux12 #3)
 - [ ] Grade weight, not points: "about 8% of grade" from `assignment_groups` group_weight; drop "worth N points" (M, ux20 #2)
@@ -24,13 +24,13 @@ Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size
 - [ ] Screen reader + forced colors: h3 group headers with counts; "Done: title, course"; reduced motion `*, ::before, ::after`; selected filter/next-up use Highlight; disabled Refresh 2.88:1 (S, a11y20 #5, a11y16, a11y12 #5)
 - [ ] Test the one write: stubbed-fetch test for `setDoneCanvas`/`csrf`; 401 on save; PUT 404 retries as POST (S, review5 #4, review7 #5)
 - [ ] Code tidy: drop `*.campusgroups.com`; `use_dynamic_url` on docket.css; `progress()` local `work` shadows module `work`; one cache-write helper; failed-mount timers (S, review20 #3 #4, qa14)
-- [ ] Runway a11y: empty days as 14 separate "image" stops is noisy (aria-hidden + count in the runway label); day focus keyed by date, not index, across midnight (S, ui22, qa22)
 - [ ] Small: long titles get `title` tooltip / 2-line clamp; collapsed groups keyed by date; narrow layout; planner_note "+ To-do" (S each, qa20 #5, ux16 #4)
 
 ## Later
 - [ ] Item preview disclosure (first 200 chars, DOMParser) (M, ux20 #4); toolbar badge (M); j/k/x (S); custom Canvas domains (M); snooze; store listing; Gradescope (L)
 
 ## Shipped
+- [x] Iter 23: "Add to calendar" on every campus event, a .ics built in the browser
 - [x] Iter 21-22: "Exam" tag + countdown; "Midterm 2 in 4 days." in the headline; "Heaviest: Wed 16, 2 things, 150 pts"; runway days jump to their first item
 - [x] Iter 20: trust sweep: reminders off forgets everything; cache re-validated; points coerced; "Loading your Canvas work…"
 - [x] Iter 19: course filter headline "2 due in ENG 313 ... (8 in all courses) Show all"

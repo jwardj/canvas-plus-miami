@@ -137,7 +137,38 @@
     };
   }
 
-  const api = { LOCALIST, CENTRAL, KINDS: KINDS.map(([k, label]) => ({ k, label })), fromLocalist, fromIcs, icsDate, list, load };
+  // One event (as list() returns it) as an RFC 5545 file for the student's own calendar app. Built here; nothing is sent.
+  // Repeats (e.more) aren't expanded: the file holds the first date.
+  const txt = (s) => String(s).replace(/[\\;,]/g, '\\$&').replace(/\r\n|[\r\n]/g, '\\n');
+  const utc = (d) => d.toISOString().replace(/[-:]|\.\d{3}/g, '');
+  const ymd = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+  const fold = (line) => { // 75 octets a line, never splitting a UTF-8 character
+    let out = '', n = 0;
+    for (const ch of line) {
+      const c = ch.codePointAt(0), b = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+      if (n + b > 75) { out += '\r\n '; n = 1; }
+      out += ch; n += b;
+    }
+    return out;
+  };
+  function toIcs(e, stamp = new Date()) {
+    const ended = e.end && e.end > e.start ? e.end : null;
+    let when;
+    if (e.allDay) {
+      const after = startOfDay(ended ? new Date(+ended - 1) : e.start); // an end at midnight belongs to the day before
+      after.setDate(after.getDate() + 1); // DTEND is exclusive
+      when = [`DTSTART;VALUE=DATE:${ymd(e.start)}`, `DTEND;VALUE=DATE:${ymd(after)}`];
+    } else when = [`DTSTART:${utc(e.start)}`, `DTEND:${utc(ended || new Date(+e.start + 36e5))}`]; // no end: an hour
+    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Docket//Campus events//EN', 'BEGIN:VEVENT',
+      `UID:${txt(e.id)}@docket`, `DTSTAMP:${utc(stamp)}`, ...when, `SUMMARY:${txt(e.title)}`,
+      e.place ? `LOCATION:${txt(e.place)}` : '', e.org ? `DESCRIPTION:${txt(`Hosted by ${e.org}`)}` : '', e.url ? `URL:${e.url.replace(/[\x00-\x1f\x7f]/g, '')}` : '',
+      'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).map(fold).join('\r\n') + '\r\n';
+  }
+
+  // A safe download name: no path or control characters, no half emoji, "event.ics" when nothing is left.
+  const icsName = (title) => `${Array.from(String(title ?? '').replace(/[\\/:*?"<>|\s\p{C}]+/gu, '-')).slice(0, 60).join('').replace(/^[-.]+|[-.]+$/g, '') || 'event'}.ics`;
+
+  const api = { LOCALIST, CENTRAL, KINDS: KINDS.map(([k, label]) => ({ k, label })), fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Campus = api;
 })(typeof self !== 'undefined' ? self : globalThis);

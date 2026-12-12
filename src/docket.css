@@ -141,6 +141,8 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .et { font-size: 13.5px; font-variant-numeric: tabular-nums; padding-top: 1px; }
 .etitle { align-self: flex-start; max-width: 100%; color: var(--red); font-weight: 700; text-decoration: none; }
 a.etitle:hover { text-decoration: underline; text-underline-offset: 2px; }
+.ics { color: var(--ink-2); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 2px; }
+.ics:hover { text-decoration-color: currentColor; }
 .more { margin-top: 8px; background: var(--bg); font-size: 13px; }
 @media (prefers-color-scheme: dark) { :host(:not([data-theme="light"])) .etitle { color: var(--ink); } }
 :host([data-theme="dark"]) .etitle { color: var(--ink); }
