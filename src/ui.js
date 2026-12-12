@@ -36,7 +36,7 @@
     shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><div class="app"></div><span class="sr" role="status" aria-live="polite"></span>`;
     const app = shadow.querySelector('.app'), say = (m) => { shadow.querySelector('[role="status"]').textContent = m; };
     const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', showDone: localStorage.getItem('docket:done') === '1', at: 0, error: '', loading: true, saving: {}, saved: {},
-      cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', remind: false, keep: new Set(), badPh: new Set(), people: [], pat: 0, popen: {}, copied: '', target: D.target(localStorage.getItem('docket:target')) };
+      cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', remind: false, keep: new Set(), badPh: new Set(), people: [], pat: 0, popen: {}, copied: '', target: D.target(localStorage.getItem('docket:target')), plans: {}, planKey: null, walk: null };
     const colorOf = (it) => it.color || FALLBACK[Math.abs(String(it.courseId ?? it.course).split('').reduce((h, c) => h * 31 + c.charCodeAt(0), 7)) % FALLBACK.length];
 
     localStorage.removeItem('docket:v1'); // the item cache used to live here; it now ends with the tab
@@ -48,7 +48,7 @@
       if (!raw || state.at || sessionStorage.getItem(cacheKey) !== raw) return; // a load (or sign-out) already landed or replaced it
       const c = D.readCache(raw, id, +now());
       if (!c) return sessionStorage.removeItem(cacheKey);
-      state.uid = id; state.items = c.items; state.at = c.at; state.mpartial = c.partial;
+      state.uid = id; state.items = c.items; state.at = c.at; state.mpartial = c.partial; loadPlans();
       if (state.loadErr) state.error = D.loadError(state.loadErr, true); // the load failed first: now a saved list is on screen
       render();
     });
@@ -95,12 +95,13 @@
         state.items = D.overlay(got, state.saved, started); state.saved = {}; state.mpartial = !!got.partial;
         state.at = +now(); // same clock as render, so "Updated N min ago" and staleness agree
         state.uid = user ? await user().catch(() => null) : null; // read every load: another login in this tab gets its own cache
+        loadPlans();
         sessionStorage.setItem(cacheKey, JSON.stringify({ uid: state.uid, at: state.at, items: state.items, partial: state.mpartial }));
         await seenBaseline().catch(() => {}); // storage full or blocked: just no "since" line
         pushRemind();
         refreshPeople();
       } catch (e) {
-        if (e.status === 401) { sessionStorage.removeItem(cacheKey); sessionStorage.removeItem('docket:people'); state.people = []; state.pat = 0; state.items = []; state.at = 0; state.uid = null; if (state.remind) remind?.push([], null); } // signed out: drop the old login's list and reminders
+        if (e.status === 401) { sessionStorage.removeItem(cacheKey); sessionStorage.removeItem('docket:people'); state.people = []; state.pat = 0; state.items = []; state.at = 0; state.uid = null; loadPlans(); if (state.remind) remind?.push([], null); } // signed out: drop the old login's list and reminders
         state.loadErr = e; state.error = D.loadError(e, state.items.length > 0);
       }
       state.loading = false; render();
@@ -117,6 +118,16 @@
       try { s = JSON.parse(localStorage.getItem(state.seenKey) || 'null'); } catch { /* unreadable: reset below */ }
       if (!s || !Number.isFinite(s.at) || s.at > +now() || !s.items || typeof s.items !== 'object') seenReset(); else state.seen = s;
     }
+    // Plans: {id: 'yyyy-mm-dd'} per Canvas user in this page's localStorage; pruned (and saved) on every load. No user id: none kept.
+    function loadPlans() {
+      state.planKey = state.uid == null || state.uid === '' ? null : `docket:plan:${state.uid}`;
+      let p = {};
+      try { p = state.planKey ? JSON.parse(localStorage.getItem(state.planKey) || '{}') : {}; } catch { /* unreadable: start empty */ }
+      state.plans = D.prunePlans(p, state.items, now()); savePlans();
+    }
+    const savePlans = () => { try { if (state.planKey) localStorage.setItem(state.planKey, JSON.stringify(state.plans)); } catch { /* storage full: plans last this page */ } };
+    // "Today", "Tomorrow" ("today" in a row: "Do today"), else the weekday ("Tue"); planDays never reaches a week out.
+    const dayLabel = (s, t, low) => { const d = D.ymdDate(s), i = Math.round((d - D.startOfDay(t)) / D.DAY), w = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : wdFmt.format(d); return low && i < 2 ? w.toLowerCase() : w; };
     function seenReset() { state.seen = D.snapshot(state.items, now()); localStorage.setItem(state.seenKey, JSON.stringify(state.seen)); }
 
     // "Since Tue: 2 new (A, B), 1 moved (Lab 11 report is now Tue, Dec 15 11:59 PM), 1 graded (C with feedback), 1 new feedback (D)". Every title links to its item.
@@ -157,14 +168,17 @@
       const asks = D.ask(it, byCourse.get(String(it.courseId))).map(([r, to]) => { const who = r === 'ta' ? (to.length > 1 ? 'TAs' : 'TA') : 'professor';
         return `<a class="ask" data-k="${esc(`ask:${it.id}:${r}`)}" href="${esc(D.askMail(it, to, location.origin))}" aria-label="${esc(`Ask ${who} about ${it.title}, by email`)}">Ask ${who}</a>`; }).join('');
       const saving = it.id in state.saving, done = saving ? state.saving[it.id] : it.done; // a pending save wins over a refresh
+      // Do on: a quiet native select, shown on hover/focus until a day is picked, then "Do Tue".
+      const days = state.planKey && !done && D.plannable(it, t) ? D.planDays(it, t) : null, pl = days && plans[it.id];
+      const plan = days ? `<span class="plan${pl ? ' on' : ''}">${pl ? 'Do ' : ''}<select data-plan="${esc(it.id)}" data-k="${esc(`plan:${it.id}`)}" aria-label="${esc(`Do ${it.title} on`)}">${pl ? '' : '<option value="" selected>Do on…</option>'}${days.map((d) => `<option value="${d}" ${d === pl ? 'selected' : ''}>${esc(dayLabel(d, t, true))}</option>`).join('')}${pl ? '<option value="">Not planned</option>' : ''}</select></span>` : '';
       return `<li class="row${done ? ' done' : ''}${next ? ' next' : ''}" style="--c:${esc(colorOf(it))}">
         <input type="checkbox" data-id="${esc(it.id)}" ${done ? 'checked' : ''} ${saving ? 'aria-disabled="true"' : ''} aria-label="Mark ${esc(it.title)} ${done ? 'not done' : 'done'}">
         <span class="rule" aria-hidden="true"></span>
         <span class="main">
           ${it.url ? `<a class="title" href="${esc(it.url)}">${esc(it.title)}</a>` : `<span class="title">${esc(it.title)}</span>`}
-          <span class="meta"><span class="course">${esc(it.course)}</span> ${tags}${asks ? `<span class="asks">${asks}</span>` : ''}</span>
+          <span class="meta"><span class="course">${esc(it.course)}</span> ${tags}${plan}${asks ? `<span class="asks">${asks}</span>` : ''}</span>
         </span>
-        ${whenSpan(it, group, t)}
+        ${whenSpan(it, group !== 'planned' ? group : it.due < t ? 'overdue' : D.dayDiff(it.due, t) < 7 ? 'week' : 'later', t)}
         <span class="pts">${it.points ? `${+it.points} pts` : ''}</span>
       </li>`;
     }
@@ -182,20 +196,37 @@
       </details></section>`;
     }
 
+    // Plan the rest: one unplanned item at a time, inline under the progress line. ids are fixed when it opens.
+    function walkHtml(t) {
+      const w = state.walk;
+      if (!w) return '';
+      let it;
+      while (w.i < w.ids.length && !(it = state.items.find((x) => x.id === w.ids[w.i] && D.plannable(x, t)))) w.i++; // done or gone since: skip
+      const due = it && `${D.dayDiff(it.due, t) === 0 && it.due >= t ? 'today ' : ''}${D.dayAt(it.due, t)}`;
+      const head = it ? `Plan the rest: ${w.i + 1} of ${w.ids.length}` : w.done === w.ids.length ? `All ${w.done} planned.` : `${w.done} planned, ${w.ids.length - w.done} skipped.`;
+      return `<div class="walk" id="dk-walkbox" role="group" aria-labelledby="dk-walk${it ? ' dk-wi' : ''}"><p id="dk-walk">${esc(head)}</p>
+        ${it ? `<p class="wi" id="dk-wi">${esc(`${it.title}, ${it.course}, due ${due}`)}</p>` : ''}
+        <div class="wb">${it ? D.planDays(it, t).map((d) => `<button type="button" data-act="walk" data-day="${d}">${esc(dayLabel(d, t))}</button>`).join('') + '<button type="button" data-act="walk" data-day="">Skip</button>' : ''}<button type="button" data-act="walk-done">Done</button></div></div>`;
+    }
+
     function runway(items, t) {
-      const ds = D.days(items, t, 14), h = D.heaviest(ds);
-      const max = Math.max(1, ...ds.map((d) => d.items.reduce((s, i) => s + Math.max(5, i.points || 0), 0)));
+      const ds = D.days(items, t, 14), h = D.heaviest(ds), load = D.planLoad(state.items, plans, t, 14), over = D.overloaded(load); // planned: all courses, so a filter never hides an over-full day
+      const wt = (l) => l.reduce((s, i) => s + Math.max(5, i.points || 0), 0), bar = (it, pl) => `<span class="bar${pl ? ' pl' : ''}" style="--c:${esc(colorOf(it))};--h:${(Math.max(5, it.points || 0) / max) * 100}%" title="${esc(`${pl ? 'Planned: ' : ''}${it.course}: ${it.title}`)}"></span>`;
+      const max = Math.max(1, ...ds.map((d, i) => wt(d.items) + wt(load[i].items)));
+      const dname = (d) => `${wdFmt.format(d)} ${d.getDate()}`;
       return `<ol class="runway" aria-label="Open work over the next 14 days">${ds.map((d, i) => {
         const wk = d.date.getDay() % 6 === 0 ? ' wknd' : '';
         const label = d.date.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
-        const bars = d.items.map((it) => `<span class="bar" style="--c:${esc(colorOf(it))};--h:${(Math.max(5, it.points || 0) / max) * 100}%" title="${esc(`${it.course}: ${it.title}`)}"></span>`).join('');
+        const bars = d.items.map((it) => bar(it)).join('') + load[i].items.map((it) => bar(it, true)).join(''), pc = load[i].items.length ? `, ${load[i].items.length} planned` : ''; // planned sits on top, outlined
         const inner = `<span class="stack">${bars}</span>
           <span class="dl"><span>${d.date.toLocaleDateString(undefined, { weekday: 'short' })}</span>${d.date.getDate()}</span>`;
         // A day with work is a button that jumps to its first item in the list below.
         return `<li class="day${i === 0 ? ' today' : ''}${wk}">${d.items.length
-          ? `<button type="button" class="dbtn" data-act="day-${i}" data-id="${esc(d.items[0].id)}" aria-label="${esc(`${label}: ${d.items.length} due. Go to ${d.items[0].title}`)}">${inner}</button>`
-          : `<span class="dbtn" role="img" aria-label="${esc(`${label}: nothing due`)}">${inner}</span>`}</li>`;
-      }).join('')}</ol>${h ? `<p class="heavy">Heaviest: ${esc(`${h.date.toLocaleDateString(undefined, { weekday: 'short' })} ${h.date.getDate()}, ${h.count} things${h.points ? `, ${h.points} pts` : ''}`)}</p>` : ''}`;
+          ? `<button type="button" class="dbtn" data-act="day-${i}" data-id="${esc(d.items[0].id)}" aria-label="${esc(`${label}: ${d.items.length} due${pc}. Go to ${d.items[0].title}`)}">${inner}</button>`
+          : `<span class="dbtn" role="img" aria-label="${esc(`${label}: nothing due${pc}`)}">${inner}</span>`}</li>`;
+      }).join('')}</ol>${[h ? `Heaviest: ${dname(h.date)}, ${h.count} things${h.points ? `, ${h.points} pts` : ''}` : '',
+        over ? `${dname(ds[over.i].date)}: ${over.count} planned${over.points ? `, ${over.points} pts` : ''}. Move one?` : '',
+        load.some((d) => d.items.length) ? 'Outlined: planned. Solid: due.' : ''].filter(Boolean).map((l) => `<p class="heavy${l.endsWith('?') ? ' over' : ''}">${esc(l)}</p>`).join('')}`;
     }
 
     const clock = (d) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -243,7 +274,8 @@
 
     // Your instructors: one collapsed line per course; open, professor then TAs, each with Email, Copy and Message in Canvas.
     // No address (Canvas hid it and the syllabus didn't have it): Message in Canvas only.
-    let byCourse = new Map();
+    let byCourse = new Map(), plans = {}, walkIds = []; // set by render
+    const wdFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
     function peopleHtml() {
       if (!state.people.length) return '';
       const person = (c, p) => { const k = `${c.id}:${p.id}`, copied = state.copied.startsWith(`${k}|`) && state.copied.slice(k.length + 1);
@@ -274,11 +306,13 @@
       // A saved course that's gone (or blank) is All courses. Wait for a list before judging, so loading doesn't wipe it.
       if (state.course && (state.at || !state.course.trim()) && D.courseFilter(state.course, courses) !== state.course) { state.course = ''; localStorage.removeItem('docket:course'); }
       const items = state.course ? state.items.filter((i) => i.course === state.course) : state.items;
+      plans = D.prunePlans(state.plans, state.items, t); // a plan for a day now past reads as unplanned again
+      walkIds = D.unplanned(items, plans, t).map((i) => i.id);
       const s = D.summary(items, t);
       // One next thing: the headline, the red button and the highlighter all name q[0]. A running take-home window shows under it.
       const q = D.queue(items, t), pick = q[0] || null, open = D.examsOpen(items, t).find((i) => i !== pick);
       const then = q.slice(1).filter((i) => i !== open).slice(0, 3);
-      const gs = D.groups(D.search(items, state.q), t, { showDone: state.showDone, keep: state.keep }); // search narrows the list only, not the headline or runway
+      const gs = D.groups(D.search(items, state.q), t, { showDone: state.showDone, keep: state.keep, plans: state.plans }); // raw plans: a row ticked in Planned for today stays there // search narrows the list only, not the headline or runway
       const where = state.course ? ` in ${esc(state.course)}` : '', all = D.summary(state.items, t).week;
       const exam = D.nextExam(items.filter((i) => i !== pick && i !== open), t); // headline without a pick, else Study first's line
       const sentence = [
@@ -289,7 +323,8 @@
       byCourse = new Map(state.people.map((c) => [String(c.id), c]));
       const p = D.progress(items, t);
       // The week's count moves here when the headline names the pick.
-      const prog = [pick ? D.headline(s, where) : '', p.total ? `${p.done} of ${p.total} done this week.` : '', p.missing ? `<span class="bad">${p.missing} missing overall.</span>` : ''].filter(Boolean).join(' ');
+      const prog = [pick ? D.headline(s, where) : '', p.total ? `${p.done} of ${p.total} done this week.` : '', p.missing ? `<span class="bad">${p.missing} missing overall.</span>` : '',
+        state.planKey && (walkIds.length || state.walk) ? `<button type="button" data-act="plan" aria-controls="dk-walkbox" aria-expanded="${!!state.walk}">Plan the rest (${walkIds.length})</button>` : ''].filter(Boolean).join(' ');
       const after = [open ? `<p class="also"><b class="tag">Exam</b> open until ${esc(D.dayAt(open.end, t, true))}: ${short(open)}</p>` : '',
         then.length ? `<p class="also">Then ${then.map((i) => `${short(i)} ${esc(dayWord(i, t))}`).join(', ')}</p>` : ''].join('');
       const status = state.loading ? 'Updating…' : state.at ? `Updated ${ago(t - state.at)}` : '';
@@ -315,7 +350,7 @@
         </header>
         <div class="cols"><div class="work">
         ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ''}
-        ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>${prog ? `<p class="prog">${prog}</p>` : ''}
+        ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>${prog ? `<p class="prog">${prog}</p>` : ''}${walkHtml(t)}
         ${pick?.url ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(pick.url)}">Open ${esc(pick.title)}</a></span>` : ''}
         ${after}
         ${state.mpartial ? '<p class="note">Some overdue work couldn\'t load. Refresh to try again.</p>' : ''}
@@ -362,6 +397,10 @@
       const el = e.target;
       if (el.dataset.act === 'course') { state.course = el.value; localStorage.setItem('docket:course', el.value); return render(); }
       if (el.dataset.act === 'target') { state.target = D.target(el.value); localStorage.setItem('docket:target', state.target); render(); return say(`Study first reordered for ${state.target === 'A' ? 'an' : 'a'} ${state.target}`); }
+      if (el.dataset.plan != null) { // Do on: saved at once, no Canvas write
+        if (el.value) state.plans[el.dataset.plan] = el.value; else delete state.plans[el.dataset.plan];
+        savePlans(); render(); return say(el.value ? `Do on ${dayLabel(el.value, now())}` : 'Not planned');
+      }
       if (el.dataset.act === 'done') { state.showDone = el.checked; localStorage.setItem('docket:done', el.checked ? '1' : ''); return render(); }
       if (el.dataset.act === 'remind') {
         const on = el.checked; // read once: a second click during the await must not change this one's outcome
@@ -390,7 +429,11 @@
     // A photo Canvas's CSP (or the network) blocks: drop its box for good, so the card reads as text only.
     shadow.addEventListener('error', (e) => { const ph = e.target.closest?.('.ph'); if (!ph) return; state.badPh.add(e.target.getAttribute('src')); ph.remove(); }, true);
     for (const ev of ['input', 'compositionend']) shadow.addEventListener(ev, (e) => { if (e.target.dataset.act === 'q' && !e.isComposing) { state.q = e.target.value; render(); } }); // no re-render mid-IME
-    shadow.addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.dataset.act === 'q' && state.q) { e.preventDefault(); state.q = ''; render(); } });
+    shadow.addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.dataset.act === 'q' && state.q) { e.preventDefault(); state.q = ''; render(); }
+      if (e.key === 'Escape' && state.walk && e.target.closest?.('.walk')) { e.preventDefault(); closeWalk(); } });
+    // Closing hands focus back to "Plan the rest" (gone once nothing is left: the big button, else Refresh).
+    function closeWalk() { state.walk = null; render(); (shadow.querySelector('[data-act="plan"]') || shadow.querySelector('[data-act="go"]') || shadow.querySelector('[data-act="refresh"]')).focus(); }
+    const walkFocus = () => shadow.querySelector('.walk button')?.focus();
     // "/" jumps to search unless the student is already typing somewhere (events from our shadow arrive retargeted to the host).
     document.addEventListener('keydown', (e) => {
       const el = e.composedPath()[0];
@@ -428,6 +471,13 @@
         state.sev = !ev || state.sev.some((x) => x.key === k) ? state.sev.filter((x) => x.key !== k) : [...state.sev, C.savedCopy(ev)];
         keepSaved(); render();
       }
+      if (act === 'plan') { if (state.walk) closeWalk(); else { state.walk = { ids: walkIds, i: 0, done: 0 }; render(); walkFocus(); } }
+      if (act === 'walk') {
+        const d = e.target.closest('[data-act]').dataset.day, id = state.walk.ids[state.walk.i];
+        if (d) { state.plans[id] = d; state.walk.done++; savePlans(); }
+        state.walk.i++; render(); walkFocus(); say(d ? `Do on ${dayLabel(d, now())}` : 'Skipped');
+      }
+      if (act === 'walk-done') closeWalk();
       if (act.startsWith('day-')) jump(e.target.closest('[data-act]').dataset.id);
       if (act === 'dismiss') { seenReset(); render(); (shadow.querySelector('[data-act="go"]') || shadow.querySelector('[data-act="refresh"]')).focus(); }
     });

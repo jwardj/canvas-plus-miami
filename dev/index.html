@@ -40,6 +40,11 @@
     s.items[id('Problem set 12')].graded = false;
     localStorage.setItem('docket:seen:dev', JSON.stringify(s));
   }
+  // Plan my week: the final demo planned for today, and two items on the same day 3 days out (150 pts, the overload line). ?plan=0: no plans.
+  if (!q.has('keep')) {
+    const t = new Date(Date.now() + skew), items = fixture(t), id = (p) => items.find((i) => i.title.startsWith(p)).id, day = (n) => Docket.ymd(new Date(t.getFullYear(), t.getMonth(), t.getDate() + n));
+    localStorage.setItem('docket:plan:dev', JSON.stringify(q.get('plan') === '0' ? {} : { [id('Final demo video')]: day(0), [id('Lab 11 report')]: day(3), [id('Final project report')]: day(3) }));
+  }
   // ?cacheuid=dev|other saves a cached list (titles prefixed "Cached ") under that user id; the dev user is "dev". Pair with ?loadMs=3000.
   if (q.get('cacheuid')) sessionStorage.setItem('docket:v1', JSON.stringify({ uid: q.get('cacheuid'), at: Date.now() + skew - 6e5, items: fixture(new Date(Date.now() + skew)).map((i) => ({ ...i, title: `Cached ${i.title}` })) }));
   // ?course=ECE%20306 saves that course filter before mount (try one that isn't a course, e.g. XYZ%20999).

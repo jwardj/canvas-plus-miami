@@ -429,3 +429,20 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - The builder flipped test/core.test.js to LF; I restored CRLF so the diff shows only real changes.
   - Manifest 0.2.25 → 0.2.26.
 - Next candidates: Plan my week; one-next-thing follow-ups.
+
+## Iteration 34: plan my week (2026-12-12 12:58)
+- Why: top `## Now` item, queued by product-manager in iteration 33 from ux33 #5 (BetterCampus deep-dive: it charges for day planning). N=34 isn't a multiple of 5 and `## Now` wasn't empty, so the panel was skipped and I wrote the checks from the item text.
+- Shipped:
+  - Every open assignment has a "Do on" day (today, tomorrow, or a weekday up to the due day). Planned rows say "Do Tue"; unplanned rows stay quiet until hovered or focused.
+  - "Plan the rest (8)" next to the progress line walks the unplanned work one item at a time with day buttons, Skip and Done, and ends with a plain count ("All 8 planned.").
+  - "Planned for today" leads the list. The 14-day runway shows planned work as outlined bars over the solid due bars, and warns "Tue 15: 2 planned, 150 pts. Move one?" when a day gets 4+ items or 100+ points.
+- Checks: tests 88→93/93, also with TZ=America/Los_Angeles; slop score 1→1 (ui-designer: 5/5 pass); qa-expert 4/5, check 2 failed because a partial load deleted plans for unlisted items. That and 7 more fixes went in during the one fix round (course filter no longer hides the overload warning, no controls without a user id, one shared weekday formatter, `Object.hasOwn` lookups, "Do on…" placeholder, lowercase "Do today", `aria-controls` on the walkthrough). Native labelled `<select>` per row; Esc closes the walkthrough and returns focus.
+- Screens: docs/screens/iter-34-light.png
+- Decided without Josh:
+  - Plans live in the Canvas page's own `localStorage` under `docket:plan:<Canvas user id>`, as `{id: 'yyyy-mm-dd'}` only, not in `chrome.storage`. Nothing leaves the Canvas origin, so the CLAUDE.md data rule needs no new exception.
+  - Day choices stop at 7 days, so weekday names never repeat; Later items can't be planned past next week yet.
+  - "Plan the rest" counts open work due in the next 7 days plus unfolded overdue work (8 on the dev page), since overdue work needs a day too.
+  - A plan for an item missing from the list (partial load, another course) is kept until its day passes; a plan for a past day is dropped so the item shows as unplanned again.
+  - Builder and reviewers ran as general-purpose agents that read their `.claude/agents/*.md` file first. The in-browser click-through ran before the fix round, not after; the fixes were checked by tests and screenshots.
+  - Manifest 0.2.26 → 0.2.27. `## Now` is empty and N=35 is a multiple of 5, so iteration 35 runs the full panel.
+- Next candidates: one-next-thing follow-ups; Plan my week follow-ups.

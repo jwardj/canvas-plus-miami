@@ -3,9 +3,10 @@
 Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size. `## Now` is Josh's bar (Dec 11): 2 to 4 times better than Canvas (`docs/RESEARCH.md`). One whole item per run (Josh, Dec 12: "sweeping improvements"). A trust bug in shipped work (wrong date, missing item, wrong done state, data leaving origin, another user's data) jumps the queue. Canvas's 2026 dashboard already shows one list, grades and a People widget (ux30 #1): every feature must add context (which assignment) or a decision (what next).
 
 ## Now (in order)
-- [ ] **Plan my week** (L, ux33 #5, candidate #1). "Do on" day chip per row; "Plan the rest" walks unplanned items with Today/Tomorrow/day buttons; runway shows planned vs due, warns when a day is over; today leads with "Planned for today". Ids + dates only in `chrome.storage.local` under the Canvas user id, no Canvas write. BetterCampus charges for this (VISION [^22])
+- (empty: iteration 35 runs the full panel and the PM writes the next sweeping feature here)
 
 ## Next
+- [ ] Plan my week follow-ups (S, iter34): plan past 7 days for Later items; walkthrough N counts overdue too (decide); in-browser recheck after fix round; touch screens show "Do on…" on every row
 - [ ] One-next-thing follow-ups (S, iter33 verify): runway sits after the list below 960px (add a "Next 14 days" link, ui); timed exam with no end leads the headline but its row drops once started; group events ("ECE 287 Team 4") read as a course (qa); Study first screenshot with the fold open
 - [ ] Josh to decide: CLAUDE.md data rule doesn't list the student-initiated "Ask TA" mailto (title, course, link leave origin); add a clause or drop the context (review33 #2). PM does not edit CLAUDE.md
 - [ ] Study first follow-ups: "Course 1.4 short of a B" on rows (ui32 #3); "Midterm (Sections A, B)" cut at the comma (qa33 #5); announce reorder on "Aim for" (a11y33 #3); "Course grade:" sr prefix (a11y33 #5); one link style, `.sx` 400 / links 600 no underline (ui33 #6); undated "Final Exam" quiz never shows (qa33, decide) (S)
@@ -29,6 +30,7 @@ Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size
 - [ ] shortCode lecture vs lab (qa30); item preview (M); "Later 3, through Jan 14" (S); reminder copy; toolbar badge; j/k/x; custom domains; snooze; store listing; Gradescope (L)
 
 ## Shipped
+- [x] Iter 34: Plan my week: "Do on" day per row, "Plan the rest" walkthrough, runway planned vs due with "Move one?" warning, "Planned for today" first; plans local to the Canvas page per user
 - [x] Iter 33: One next thing: one pick for headline, button and highlighter with its reason; "Then" next 3; Since and Study first fold; list ~350px higher; Study first by risk; exam detection and personal-exam trust fixes
 - [x] Iter 32: Study first: upcoming exams vs your target letter (Canvas current score, Aim for A/B/C); exam false positives rejected
 - [x] Iter 31: finals week: exam end time and room; exam today takes the button; old/closed overdue folded

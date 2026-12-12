@@ -106,15 +106,17 @@
 
   // Ordered, non-empty groups for the list. Days 2-6 get their own weekday group.
   // keep: ids ticked done since the last load; they stay in their date group (struck through) until the next load.
-  function groups(items, now = new Date(), { showDone = false, keep = null } = {}) {
-    const map = new Map();
+  // plans: work planned for today leads in its own group, moved out of its date group.
+  function groups(items, now = new Date(), { showDone = false, keep = null, plans = {} } = {}) {
+    const map = new Map(), today = ymd(now);
     const put = (key, label, it) => { if (!map.has(key)) map.set(key, { key, label, items: [] }); map.get(key).items.push(it); };
-    const order = ['overdue', 'today', 'tomorrow', 'week', 'later', 'undated', 'done'];
+    const order = ['planned', 'overdue', 'today', 'tomorrow', 'week', 'later', 'undated', 'done'];
     for (const it of items) {
       if (it.type === 'announcement' || past(it, now)) continue;
       if (it.done && !keep?.has(it.id)) { if (showDone) put('done', 'Done', it); continue; }
       if (old({ ...it, done: false }, now)) { put('old', '', it); continue; } // a ticked folded row stays in the fold
       if (!it.due) { put('undated', 'No due date', it); continue; }
+      if (Object.hasOwn(plans, it.id) && plans[it.id] === today && !isEv(it)) { put('planned', 'Planned for today', it); continue; }
       const t = +(it.end || it.due); // an event still running isn't overdue
       const d = dayDiff(it.due, now, isEv(it));
       if (t < now.getTime()) put('overdue', 'Overdue', it);
@@ -139,6 +141,29 @@
     out.forEach((d) => d.items.sort(byDue));
     return out;
   }
+
+  // ---- Plan my week: {id: 'yyyy-mm-dd'} kept in the Canvas page's own localStorage, ids and dates only ----
+  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const ymdDate = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  // Open, dated work that isn't an exam or folded away: the rows that get "Do on".
+  const plannable = (it, now = new Date()) => work(it) && !!it.due && !isExam(it) && !old(it, now);
+  // Days it can be done on: today through the due day; overdue, today and the next 6. ponytail: capped at 7 days so weekday names stay unique.
+  const planDays = (it, now = new Date()) => { const last = it.due < now ? 6 : Math.min(6, Math.max(0, dayDiff(it.due, now)));
+    return Array.from({ length: last + 1 }, (_, i) => ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() + i))); };
+  // On load: a listed item keeps its plan only while plannable on a day it can still be done (done items and past days drop).
+  // An id not in the list (a partial load, another course) keeps its plan until that day is past.
+  const prunePlans = (plans, items, now = new Date()) => { const by = new Map(items.map((i) => [i.id, i])), today = ymd(now);
+    return Object.fromEntries(Object.entries(isObj(plans) ? plans : {}).filter(([id, d]) => typeof d === 'string'
+      && (by.has(id) ? plannable(by.get(id), now) && planDays(by.get(id), now).includes(d) : /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= today))); };
+  // "Plan the rest": open work due in the next 7 days (overdue included) with no plan, soonest first.
+  const unplanned = (items, plans, now = new Date()) => items.filter((i) => plannable(i, now) && dayDiff(i.due, now) < 7 && !Object.hasOwn(plans, i.id)).sort(byDue);
+  // Planned work per day for the runway, n days from today: [{items, points}].
+  const planLoad = (items, plans, now = new Date(), n = 14) => { const out = Array.from({ length: n }, () => ({ items: [], points: 0 }));
+    for (const it of items) { const p = Object.hasOwn(plans, it.id) && plans[it.id], i = p && work(it) ? Math.round((ymdDate(p) - startOfDay(now)) / DAY) : -1;
+      if (i >= 0 && i < n) { out[i].items.push(it); out[i].points = Math.round((out[i].points + (num(it.points) || 0)) * 100) / 100; } }
+    return out; };
+  // The first over-full day: 4+ planned items or 100+ planned points. {i, count, points} or null.
+  const overloaded = (load) => { const i = load.findIndex((d) => d.items.length >= 4 || d.points >= 100); return i < 0 ? null : { i, count: load[i].items.length, points: load[i].points }; };
 
   // Exams: only quizzes and calendar events (a discussion or assignment named "Final ..." is coursework about the exam).
   // exam(s) and midterm(s) always count; final and test only when no word follows them, so "Unit 3 test", "Test 2" and
@@ -452,7 +477,7 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, nextUp, examNow, queue, examsOpen, dayAt, why, examName, standing, studyFirst, target, courseMap, old, closed, stamp, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, loadError, remindList, remindSave, reminders, nextReminder, dueText };
+  const api = { ymd, ymdDate, plannable, planDays, prunePlans, unplanned, planLoad, overloaded, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, nextUp, examNow, queue, examsOpen, dayAt, why, examName, standing, studyFirst, target, courseMap, old, closed, stamp, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, loadError, remindList, remindSave, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

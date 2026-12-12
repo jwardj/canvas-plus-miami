@@ -93,6 +93,14 @@ header :focus-visible { outline-color: #fff; }
 .study .src { margin: 6px 0 0; font-size: 12.5px; }
 .error { margin: 14px 0 0; padding: 8px 12px; border-left: 3px solid var(--bad); font-size: 14px; }
 .prog { margin: -10px 0 12px; font-size: 14px; color: var(--ink-2); }
+.prog button { padding: 0; border: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+/* Plan the rest: inline, one item at a time, between two rules. */
+.walk { margin: -2px 0 14px; padding: 8px 0 10px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); font-size: 14px; }
+.walk p { margin: 0 0 6px; color: var(--ink-2); }
+.walk .wi { color: var(--ink); font-weight: 700; }
+.wb { display: flex; flex-wrap: wrap; gap: 6px; }
+.wb button { font-size: 13px; padding: 4px 10px; background: var(--bg); }
+.wb [data-act="walk-done"] { margin-left: auto; }
 .note { margin: 8px 0; font-size: 14px; color: var(--ink-2); }
 
 /* Runway: 14 days of open work. Bar height = share of points, so heavy days look heavy. */
@@ -105,11 +113,15 @@ button.dbtn:hover .dl { color: var(--ink); text-decoration: underline; }
 .wknd .stack { background: transparent; box-shadow: inset 0 0 0 1px var(--band); }
 .today .stack { box-shadow: inset 0 0 0 2px var(--red); }
 .bar { height: max(4px, var(--h)); background: var(--c); flex: none; max-height: 100%; }
+.bar.pl { background: transparent; box-shadow: inset 0 0 0 2px var(--c); } /* planned: outlined */
 .dl { display: flex; justify-content: center; gap: 3px; font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .today .dl { color: var(--ink); font-weight: 700; }
 .today .dl span { color: var(--bad); }
 .exam { white-space: nowrap; }
 .heavy { margin: -6px 0 14px; font-size: 13px; color: var(--ink-2); }
+.heavy:has(+ .heavy) { margin-bottom: 0; }
+.heavy + .heavy { margin-top: 2px; }
+.heavy.over { color: var(--ink); font-weight: 700; }
 
 /* List */
 .group { border-top: 1px solid var(--rule); }
@@ -173,6 +185,13 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 /* With a mouse: hidden Ask would wrap to a blank line, so take it out of the flow until hover or focus. */
 @media (hover: hover) { .asks { display: none; } .row:hover .asks, .row:focus-within .asks { display: inline-flex; } }
 .ask:first-child { color: var(--ink); }
+/* Do on: same quiet rule as Ask until a day is picked; then "Do Tue" stays, in ink. */
+.plan select { font: inherit; color: inherit; background: var(--bg); border: 0; padding: 0; field-sizing: content; }
+.plan.on { color: var(--ink); }
+.plan:not(.on) { opacity: 0; }
+.row:hover .plan, .row:focus-within .plan { opacity: 1; }
+@media (hover: none) and (pointer: coarse) { .plan { opacity: 1; } }
+@media (hover: hover) { .plan:not(.on) { display: none; } .row:hover .plan, .row:focus-within .plan { display: inline; } }
 .sec-head h3 { font: 400 23px/1.2 var(--serif); }
 .src { margin: 4px 0 14px; font-size: 13px; color: var(--ink-2); max-width: 46em; }
 .mdates { margin: 0 0 14px; font-size: 13.5px; }
