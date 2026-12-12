@@ -37,6 +37,12 @@
       item(105, 'assignment', 'Reading response 9', at(now, -1, 23, 59), 10, { submitted: true, late: true }),
     ];
   }
+  // GET /api/v1/users/self/missing_submissions: Assignment objects. One is older than the planner's 21-day window,
+  // one (id 1) is Homework 11, already in the planner, so it must show once.
+  const missing = (now = new Date()) => [
+    { id: 1, name: 'Homework 11: Joint distributions', due_at: at(now, -2, 23, 59), points_possible: 30, course_id: 104, html_url: '/courses/104/assignments/1', submission_types: ['online_upload'] },
+    { id: 900, name: 'Lab 4 report: Op-amp filters', due_at: at(now, -40, 23, 59), points_possible: 25, course_id: 102, html_url: '/courses/102/assignments/900', submission_types: ['online_upload'] },
+  ];
   // Synthetic campus calendars in the two real formats: Localist JSON (events.miamioh.edu) and the
   // CampusGroups .ics that Miami Central publishes. Made-up events, real shapes.
   function campus(now = new Date()) {
@@ -73,6 +79,6 @@
       'END:VCALENDAR'].join('\r\n');
     return { localist, ics };
   }
-  const api = Object.assign(fixture, { courses, colors, campus });
+  const api = Object.assign(fixture, { courses, colors, campus, missing });
   if (typeof module !== 'undefined') module.exports = api; else root.DocketFixture = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -199,3 +199,36 @@ test('work due at 00:00:00 counts on the day that just ended (New York)', () => 
   assert.equal(r.atMidnight, 'today'); // the exact instant: not past yet
   assert.deepEqual(r.runwayAtMidnight, ['Mid']);
 });
+
+test('merge adds missing submissions outside the planner window, once each', () => {
+  const merged = D.merge(F(now), F.missing(now), F.courses, F.colors);
+  assert.equal(merged.filter((i) => i.title.startsWith('Homework 11')).length, 1);
+  const old = merged.find((i) => i.title.startsWith('Lab 4 report'));
+  assert.equal(old.id, 'assignment:900');
+  assert.equal(old.course, 'ECE 304');
+  assert.equal(old.missing, true);
+  assert.equal(old.done, false);
+  assert.ok(D.groups(merged, now)[0].items.includes(old));
+  // quizzes dedupe on plannable.assignment_id; a planner override marks a missing one done
+  const quiz = { plannable_type: 'quiz', plannable_id: 5, course_id: 102, plannable: { title: 'Q', assignment_id: 77 } };
+  assert.equal(D.merge([quiz], [{ id: 77, name: 'Q' }]).length, 1);
+  assert.equal(D.merge([], [{ id: 8, name: 'X', planner_override: { id: 3, marked_complete: true } }])[0].done, true);
+  assert.equal(D.merge([], [{ id: 8, name: 'X' }, { id: 8, name: 'X' }]).length, 1);
+});
+
+test('relative: how late, or a countdown inside 24 h', () => {
+  const h = 36e5;
+  assert.equal(D.relative(new Date(+now - 2 * D.DAY - h), now), '2 days late');
+  assert.equal(D.relative(new Date(+now - 30 * h), now), '1 day late');
+  // calendar days, not 24 h blocks: due Wed 11:59 PM reads "2 days late" on Fri afternoon
+  const fri = new Date(2026, 11, 11, 15, 0);
+  assert.equal(D.relative(new Date(2026, 11, 9, 23, 59), fri), '2 days late');
+  assert.equal(D.relative(new Date(2026, 11, 10, 0, 0), fri), '2 days late'); // midnight Thu = end of Wed
+  assert.equal(D.relative(new Date(+now - 5.5 * h), now), '5 h late');
+  assert.equal(D.relative(new Date(+now - 20 * 6e4), now), '20 min late');
+  assert.equal(D.relative(new Date(+now + 3.9 * h), now), 'in 3 h');
+  assert.equal(D.relative(new Date(+now + 40 * 6e4), now), 'in 40 min');
+  assert.equal(D.relative(new Date(+now + 7 * h), now), ''); // past 6 h the clock time is clearer
+  assert.equal(D.relative(now, now), 'due now');
+  assert.equal(D.relative(new Date(2026, 11, 9, 23, 59), new Date(2026, 11, 10, 0, 1)), '2 min late'); // midnight: not "1 day late"
+});

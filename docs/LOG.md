@@ -121,3 +121,13 @@ Newest at the bottom. One entry per run, written by the orchestrator.
 - Checks: tests 21/21 (4 new in test/campus.test.js: .ics unfolding/escapes/UTC/all-day/sign-in places/https-only links, staff and invitation-only filtering, window and repeat rules, one calendar failing). Live check: both real calendars load through `Campus.load(fetch)` in node. Not yet run inside real Chrome (needs the unpacked extension and a Canvas login).
 - Screens: docs/screens/miami-web-light.png, -dark.png, -narrow.png
 - Decided without Josh: the email newsletters themselves can't be read by an extension, so Docket reads the public calendars they're built from. The service worker fetches them because Miami Central's .ics has no CORS header; this adds host permissions for events.miamioh.edu, miamicentral.miamioh.edu and campusgroups.com (Chrome will show them). Version 0.2.0.
+
+## Iteration 8: nothing drops off, Overdue says how late (2026-12-11 20:36)
+- Why: top `## Now` item, Bet 1 (research themes 1-2: the To Do list misses work, missing work hides in Grades). Lean run, no review panel.
+- Shipped:
+  - Missing work from any time this term shows in Overdue, even when it's older than the 3 weeks the planner looks back. Each assignment shows once.
+  - Overdue rows say how late: "40 days late", "1 day late", "3 h late". Work due in the next 6 hours counts down: "in 3 h". Hover shows the full date, and screen readers hear it.
+- Checks: tests 23/23 (new: merge/dedupe incl. quiz assignment_id and string vs number ids; relative labels incl. calendar days, midnight, "due now"); slop score 1→1 (ui-designer); qa-expert pass on all 4 checks, no blockers. One fix round (done by me, small): countdown only inside 6 h so tomorrow's quiz keeps "9:00 AM" (ui-designer), under 24 h late reads in hours not "1 day late" (qa #2), "due now" (qa #3), sr-only absolute date (ui-designer).
+- Screens: docs/screens/iter-08-light.png
+- Decided without Josh: lateness counts calendar days once 24 h+ late (due Wed reads "2 days late" on Fri), not 24 h blocks; countdown window 6 h instead of the backlog's 24 h; version 0.2.1, not 0.1.8, because the main session already moved to 0.2.0; the fix round was a 4-line change so I made it instead of relaunching frontend-developer. Missing items from courses outside the active list say "Personal" for now (backlog).
+- Next candidates: Bet 2a since you last looked; Bet 2b feedback and replies.

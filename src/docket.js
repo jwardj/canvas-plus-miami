@@ -56,6 +56,27 @@
     };
   }
 
+  // Planner items plus GET /users/self/missing_submissions (Assignment objects, all time), one row per assignment.
+  // Planner wins: an assignment it already lists (directly, or a quiz/discussion via plannable.assignment_id) is skipped.
+  function merge(raw, missing = [], courses = {}, colors = {}) {
+    const seen = new Set();
+    for (const p of raw) { const id = p.plannable_type === 'assignment' ? p.plannable_id : p.plannable?.assignment_id; if (id != null) seen.add(String(id)); }
+    const extra = missing.filter((a) => a?.id != null && !seen.has(String(a.id)) && seen.add(String(a.id))).map((a) => normalize({
+      plannable_type: 'assignment', plannable_id: a.id, course_id: a.course_id, html_url: a.html_url, planner_override: a.planner_override || null,
+      plannable: { title: a.name, due_at: a.due_at, points_possible: a.points_possible }, submissions: { missing: true },
+    }, courses, colors));
+    return raw.map((p) => normalize(p, courses, colors)).concat(extra);
+  }
+
+  // "2 days late" once due has passed (calendar days once 24 h+ late, so due Wed reads 2 days late on Fri, whatever the hour);
+  // under 24 h late in h/min; "in 3 h" / "in 40 min" when due within the next 6 h (further out, the clock time says more); '' otherwise.
+  function relative(due, now = new Date()) {
+    const ms = due - now, m = Math.floor(Math.abs(ms) / 6e4), h = Math.floor(m / 60), d = ms > -DAY ? 0 : -dayDiff(due, now);
+    if (ms < 0) return d ? `${d} day${d === 1 ? '' : 's'} late` : h ? `${h} h late` : `${Math.max(1, m)} min late`;
+    if (ms > 6 * 36e5) return '';
+    return h ? `in ${h} h` : m ? `in ${m} min` : 'due now';
+  }
+
   // Ordered, non-empty groups for the list. Days 2-6 get their own weekday group.
   function groups(items, now = new Date(), { showDone = false } = {}) {
     const map = new Map();
@@ -128,13 +149,14 @@
   async function loadCanvas(now = new Date()) {
     const start = new Date(now - 21 * DAY).toISOString();
     const end = new Date(+now + 60 * DAY).toISOString();
-    const [raw, courses, colors] = await Promise.all([
+    const [raw, missing, courses, colors] = await Promise.all([
       getAll(`/api/v1/planner/items?start_date=${start}&end_date=${end}&per_page=100`),
+      getAll('/api/v1/users/self/missing_submissions?filter[]=submittable&include[]=planner_overrides&per_page=100').catch(() => []),
       getAll('/api/v1/courses?enrollment_state=active&per_page=100').catch(() => []),
       getJSON('/api/v1/users/self/colors').then((r) => r.data?.custom_colors || {}, () => ({})),
     ]);
     const byId = Object.fromEntries(courses.map((c) => [c.id, { code: shortCode(c.course_code || c.name) }]));
-    return raw.map((p) => normalize(p, byId, colors));
+    return merge(raw, missing, byId, colors);
   }
 
   // "ECE 306 A FS26" -> "ECE 306". Leaves anything it doesn't recognise alone.
@@ -151,7 +173,7 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { DAY, startOfDay, dueDay, normalize, groups, days, summary, nextUp, neighbors, stale, overlay, nextLink, shortCode, loadCanvas, setDoneCanvas };
+  const api = { DAY, startOfDay, dueDay, normalize, merge, relative, groups, days, summary, nextUp, neighbors, stale, overlay, nextLink, shortCode, loadCanvas, setDoneCanvas };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

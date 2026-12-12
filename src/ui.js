@@ -15,6 +15,12 @@
     if (group === 'later' || group === 'overdue' || group === 'done') return `${date(it.due)}, ${time(it.due)}`;
     return time(it.due);
   }
+  // Overdue says how late; open work due within 6 h counts down. The absolute date goes in title and screen-reader text.
+  function whenSpan(it, group, t) {
+    const cls = `when${group === 'overdue' ? ' bad' : ''}`;
+    const rel = it.due && !it.allDay && !it.done && it.type !== 'calendar_event' && (group === 'overdue' || it.due >= t) ? D.relative(it.due, t) : '';
+    return rel ? `<span class="${cls}" title="${esc(`${date(it.due)}, ${time(it.due)}`)}">${esc(rel)}<span class="sr">, ${esc(`${date(it.due)}, ${time(it.due)}`)}</span></span>` : `<span class="${cls}">${esc(when(it, group))}</span>`;
+  }
   function ago(ms) {
     const m = Math.round(ms / 6e4);
     return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
@@ -67,7 +73,7 @@
       state.loading = false; render();
     }
 
-    function row(it, group, next) {
+    function row(it, group, next, t) {
       const tags = [
         TYPE[it.type],
         it.missing && !it.done ? '<b class="tag bad">Missing</b>' : '',
@@ -82,7 +88,7 @@
           ${it.url ? `<a class="title" href="${esc(it.url)}">${esc(it.title)}</a>` : `<span class="title">${esc(it.title)}</span>`}
           <span class="meta"><span class="course">${esc(it.course)}</span> ${tags}</span>
         </span>
-        <span class="when${group === 'overdue' ? ' bad' : ''}">${esc(when(it, group))}</span>
+        ${whenSpan(it, group, t)}
         <span class="pts">${it.points ? `${+it.points} pts` : ''}</span>
       </li>`;
     }
@@ -167,7 +173,7 @@
         ${runway(items, t)}`}
         ${gs.length ? gs.map((g) => `<details class="group g-${g.key}" data-key="${g.key}" ${state.open[g.key] ?? !['later', 'undated', 'done'].includes(g.key) ? 'open' : ''}>
           <summary><span>${esc(g.label)}</span><span class="n">${g.items.length}</span></summary>
-          <ul>${g.items.map((it) => row(it, g.key, next && it.id === next.id)).join('')}</ul>
+          <ul>${g.items.map((it) => row(it, g.key, next && it.id === next.id, t)).join('')}</ul>
         </details>`).join('') : state.loading || state.error ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
         ${campusHtml(t)}
       </section>`;
