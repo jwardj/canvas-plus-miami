@@ -3,7 +3,6 @@
 Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size. `## Now` is Josh's bar (Dec 11): 2 to 4 times better than Canvas (`docs/RESEARCH.md`). One whole item per run (Josh, Dec 12: "sweeping improvements"). A trust bug in shipped work (wrong date, missing item, wrong done state, data leaving origin, another user's data) jumps the queue. Canvas's 2026 dashboard already shows one list, grades and a People widget (ux30 #1): every feature must add context (which assignment) or a decision (what next).
 
 ## Now (in order)
-- [ ] Calm pass rest (M, ui35 #1-#5): 3 font sizes 15/13/11 only; inline titles 600 no underline, "Saved" an aria-pressed toggle; highlighter inset box-shadow both themes; runway drops "Heaviest" when it repeats "Move one?"; one-row header, Refresh/Updated/Show done into `.prog`, full-width controls under 640px; Coming up caps at 5; check inside a mock Canvas frame
 
 ## Next
 - [ ] Your courses follow-ups (S, iter35 verify): no `storage` listener, a stale tab shows a plan another tab deleted until reload; ticked overdue row keeps the Overdue group at 2 while the headline says 1; one courseId with two course strings gets one block; personal finals (no course) get no block
@@ -30,6 +29,7 @@ Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size
 - [ ] Peek inside an item: "Details" fold, description, attempts, lock time, rubric (M, ux35 #2); store listing led by no account, no AI, Canvas pages only, nothing sent (S, ux35 #5); shortCode lecture vs lab; "Later 3, through Jan 14"; toolbar badge; j/k/x; custom domains; snooze; Gradescope (L)
 
 ## Shipped
+- [x] Iter 36 (recovered): Calm pass: 15/13/11 type, quiet bold links that underline on hover, box-shadow highlighter, one-row header with Show done/Refresh by the progress line, full-width search under 640px, Coming up capped at 5 with "Show all N", "Saved" an aria-pressed toggle, Ask/Do on visually hidden not display:none
 - [x] Iter 35: Your courses: one block per course (grade vs target, next exam, "N left" filter, instructors folded), strip above the list on narrow screens; plans survive other tabs; very late quizzes keep their id; planned overdue stays in Overdue
 - [x] Iter 34: Plan my week: "Do on" day per row, "Plan the rest" walkthrough, runway planned vs due with "Move one?" warning, "Planned for today" first; plans local to the Canvas page per user
 - [x] Iter 33: One next thing: one pick for headline, button and highlighter with its reason; "Then" next 3; Since and Study first fold; list ~350px higher; Study first by risk; exam detection and personal-exam trust fixes

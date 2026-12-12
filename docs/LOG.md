@@ -462,3 +462,14 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - Reviewers, PM and builder ran as general-purpose agents that read their `.claude/agents/*.md` file first (the role text wasn't pasted into each prompt). The builder's fix round was checked by tests and screenshots, not a second in-browser click-through.
   - Normalized CRLF line endings the PM introduced in docs/VISION.md. Manifest 0.2.27 → 0.2.28. The "Ask TA" mailto data-rule question is still Josh's call (review35 #1).
 - Next candidates: Calm pass rest; Your courses follow-ups.
+
+## Iteration 36 (recovered): calm pass (2026-12-12 17:20)
+- Why: top `## Now` item (ui35 #1-#5), with screen-reader items from the backlog (a11y35 #2 #4 #5) folded in. The run that built it started at 13:32 and died before verifying or logging (stale lock, dirty tree); this run recovered it.
+- Shipped:
+  - Calmer page: three text sizes, links in quiet bold that underline on hover, a flat yellow highlighter that also works in dark, and a one-row red header; Show done, Refresh and "Updated" now sit beside the progress line.
+  - Coming up shows 5 rows with "Show all N"; the runway skips "Heaviest" when "Move one?" already names the busy day; under 640px search and course picker go full width.
+  - Screen readers: "Saved" is a pressed toggle, Ask and Do on are visually hidden instead of removed, reduced motion covers pseudo-elements, `color-scheme` set per theme.
+- Checks: tests 99/99; no reviewer panel ran on the recovered diff (the dead run never reached step 6); screenshots read in light, dark and 500px and looked right. Line endings in docket.css normalized from mixed to LF.
+- Screens: docs/screens/iter-36-light.png
+- Decided without Josh: committed the dead run's work as-is after tests and screenshots passed, per the Recover step; "check inside a mock Canvas frame" from the item was not done. Manifest 0.2.28 → 0.2.29.
+- Next candidates: Your courses follow-ups; Plan my week fixes.

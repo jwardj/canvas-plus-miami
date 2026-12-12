@@ -36,7 +36,7 @@
     shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><div class="app"></div><span class="sr" role="status" aria-live="polite"></span>`;
     const app = shadow.querySelector('.app'), say = (m) => { shadow.querySelector('[role="status"]').textContent = m; };
     const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', showDone: localStorage.getItem('docket:done') === '1', at: 0, error: '', loading: true, saving: {}, saved: {},
-      cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', remind: false, keep: new Set(), badPh: new Set(), people: [], pat: 0, popen: {}, copied: '', target: D.target(localStorage.getItem('docket:target')), plans: {}, planKey: null, walk: null };
+      cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', remind: false, keep: new Set(), badPh: new Set(), people: [], pat: 0, popen: {}, copied: '', target: D.target(localStorage.getItem('docket:target')), plans: {}, planKey: null, walk: null, weekAll: false };
     const colorOf = (it) => it.color || FALLBACK[Math.abs(String(it.courseId ?? it.course).split('').reduce((h, c) => h * 31 + c.charCodeAt(0), 7)) % FALLBACK.length];
 
     localStorage.removeItem('docket:v1'); // the item cache used to live here; it now ends with the tab
@@ -214,7 +214,7 @@
         return `<li class="day${i === 0 ? ' today' : ''}${wk}">${d.items.length
           ? `<button type="button" class="dbtn" data-act="day-${i}" data-id="${esc(d.items[0].id)}" aria-label="${esc(`${label}: ${d.items.length} due${pc}. Go to ${d.items[0].title}`)}">${inner}</button>`
           : `<span class="dbtn" role="img" aria-label="${esc(`${label}: nothing due${pc}`)}">${inner}</span>`}</li>`;
-      }).join('')}</ol>${[h ? `Heaviest: ${dname(h.date)}, ${h.count} things${h.points ? `, ${h.points} pts` : ''}` : '',
+      }).join('')}</ol>${[h && !over ? `Heaviest: ${dname(h.date)}, ${h.count} things${h.points ? `, ${h.points} pts` : ''}` : '',
         over ? `${dname(ds[over.i].date)}: ${over.count} planned${over.points ? `, ${over.points} pts` : ''}. Move one?` : '',
         load.some((d) => d.items.length) ? 'Outlined: planned. Solid: due.' : ''].filter(Boolean).map((l) => `<p class="heavy${l.endsWith('?') ? ' over' : ''}">${esc(l)}</p>`).join('')}`;
     }
@@ -239,7 +239,7 @@
           <span class="et">${e.allDay ? 'All day' : esc(clock(e.start))}</span>
           <span class="main">
             ${e.url ? `<a class="etitle" data-ev="${esc(e.id)}" href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.title)}</a>` : `<span class="etitle">${esc(e.title)}</span>`}
-            <span class="meta">${[e.org, e.place].filter(Boolean).map(esc).join(', ')}${e.more ? ` <span>(${e.more + 1} days)</span>` : ''}<a class="ics" download="${esc(C.icsName(e.title))}" href="${esc(`data:text/calendar;charset=utf-8,${encodeURIComponent(C.toIcs(e, t))}`)}" aria-label="${esc(`Add to calendar: ${e.title}`)}">Add to calendar</a><button type="button" class="ics" data-save="${esc(e.id)}" aria-pressed="${saved(e)}" aria-label="${esc(`${saved(e) ? 'Saved' : 'Save'}: ${e.title}`)}">${saved(e) ? 'Saved' : 'Save'}</button></span>
+            <span class="meta">${[e.org, e.place].filter(Boolean).map(esc).join(', ')}${e.more ? ` <span>(${e.more + 1} days)</span>` : ''}<a class="ics" download="${esc(C.icsName(e.title))}" href="${esc(`data:text/calendar;charset=utf-8,${encodeURIComponent(C.toIcs(e, t))}`)}" aria-label="${esc(`Add to calendar: ${e.title}`)}">Add to calendar</a><button type="button" class="ics" data-save="${esc(e.id)}" aria-pressed="${saved(e)}"><span aria-hidden="true">${saved(e) ? 'Saved' : 'Save'}</span><span class="sr">${esc(`Save ${e.title}`)}</span></button></span>
           </span>
         </li>`;
       // Miami's academic dates (exam week, breaks): "Mon, Dec 14", "Mon, Dec 14 – Mon, Jan 4", "Fri, Dec 11, 3:00 PM".
@@ -262,6 +262,8 @@
       </section>`;
     }
 
+    // Coming up shows 5 rows until "Show all N"; a search or the picked row past 5 shows every row.
+    const cap = (g, pick) => (g.key !== 'week' || state.weekAll || state.q.trim() || g.items.slice(5).some((i) => i.id === pick?.id) ? g.items : g.items.slice(0, 5));
     let byCourse = new Map(), plans = {}, walkIds = []; // set by render
     const wdFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
     // Your courses: one block per course, its Canvas colour as the rule rows use. Grade against "Aim for", the next exam, what's left
@@ -353,14 +355,15 @@
             <label class="sel"><span class="sr">Course</span>
               <select data-act="course"><option value="">All courses</option>${courses.map((c) => `<option value="${esc(c)}" ${c === state.course ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
             </label>
-            <label class="chk"><input type="checkbox" data-act="done" ${state.showDone ? 'checked' : ''}> Show done</label>
-            <button type="button" data-act="refresh" ${state.loading ? 'aria-disabled="true"' : ''}>Refresh</button>
-            <span class="status" aria-live="polite">${esc(status)}</span>
           </div>
         </header>
         <div class="cols"><div class="work">
         ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ''}
-        ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>${prog ? `<p class="prog">${prog}</p>` : ''}${walkHtml(t)}
+        ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>`}
+        <div class="prog">${state.error && !state.items.length || !prog ? '' : `<span>${prog}</span>`}<span class="pctl"><label class="chk"><input type="checkbox" data-act="done" ${state.showDone ? 'checked' : ''}> Show done</label>
+          <button type="button" data-act="refresh" ${state.loading ? 'aria-disabled="true"' : ''}>Refresh</button>
+          <span class="status" aria-live="polite">${esc(status)}</span></span></div>
+        ${state.error && !state.items.length ? '' : `${walkHtml(t)}
         ${pick?.url ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(pick.url)}">Open ${esc(pick.title)}</a></span>` : ''}
         ${after}
         ${state.mpartial ? '<p class="note">Some overdue work couldn\'t load. Refresh to try again.</p>' : ''}
@@ -369,7 +372,7 @@
         ${gs.length ? '<h3 class="sr">Your work</h3>' : ''}
         ${gs.length ? gs.map((g) => `<details class="group g-${g.key}" data-key="${g.key}" ${state.q.trim() || (state.open[g.key] ?? !['later', 'undated', 'done'].includes(g.key)) ? 'open' : ''}>
           <summary><span>${esc(g.label)}</span>${g.items.length ? `<span class="n">${g.items.length}</span>` : ''}</summary>
-          <ul>${g.items.map((it) => row(it, g.key, pick && it.id === pick.id, t)).join('')}${g.old ? `<li><details class="old" data-key="old" ${state.q.trim() || state.open.old ? 'open' : ''}>
+          <ul>${cap(g, pick).map((it) => row(it, g.key, pick && it.id === pick.id, t)).join('')}${cap(g, pick).length < g.items.length ? `<li><button type="button" class="morerows" data-act="week-all">Show all ${g.items.length}</button></li>` : ''}${g.old ? `<li><details class="old" data-key="old" ${state.q.trim() || state.open.old ? 'open' : ''}>
             <summary>${g.old.length} old or closed</summary><ul>${g.old.map((it) => row(it, g.key, false, t)).join('')}</ul></details></li>` : ''}</ul>
         </details>`).join('') : state.q.trim() ? `<p class="empty">Nothing matches "${esc(state.q.trim())}".</p>` : state.loading || state.error || state.mpartial ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
         ${remindHtml(t)}
@@ -454,7 +457,7 @@
       if (e.target.dataset?.fold) localStorage.setItem(`docket:open-${e.target.dataset.fold}`, e.target.open ? '1' : ''); }, true);
     // Runway day -> its first item: clear a search that hides it, open its group, focus its title (or checkbox).
     function jump(id) {
-      if (!box(id) && state.q) { state.q = ''; render(); }
+      if (!box(id)) { state.q = ''; state.weekAll = true; render(); } // a search or the Coming up cap hid it
       const b = box(id), g = b?.closest('details');
       if (!b) return;
       if (g && !g.open) { g.open = true; state.open[g.dataset.key] = true; }
@@ -468,6 +471,7 @@
       if (act.startsWith('cday-')) { state.cday = +act.slice(5); state.call = false; render(); }
       if (act.startsWith('kind-')) { const k = act.slice(5); state.kind = state.kind === k ? '' : k; state.cday = null; state.call = false; localStorage.setItem('docket:kind', state.kind); render(); }
       if (act === 'all') { state.course = ''; localStorage.removeItem('docket:course'); render(); shadow.querySelector('[data-act="course"]').focus(); }
+      if (act === 'week-all') { state.weekAll = true; render(); const r = shadow.querySelectorAll('.g-week > ul > .row')[5]; (r?.querySelector('a.title') || r?.querySelector('input'))?.focus(); }
       if (act === 'call') { state.call = true; render(); shadow.querySelectorAll('.events .ev')[10]?.querySelector('a, button')?.focus(); } // first newly shown event: its title, else its first link
       const cf = e.target.closest?.('[data-cf]')?.dataset.cf; // a course's "N left": filter to it, again for All courses
       if (cf != null) { state.course = state.course === cf ? '' : cf; localStorage.setItem('docket:course', state.course); render(); say(state.course ? `Showing ${cf} only` : 'Showing all courses'); }
