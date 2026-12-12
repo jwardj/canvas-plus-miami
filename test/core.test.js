@@ -349,24 +349,49 @@ test('loadError: last saved list only when one is on screen', () => {
   assert.equal(D.loadError(e, false), out);
 });
 
-test('remindList: open, unsubmitted work due in the next 25 h only', () => {
-  const H = 36e5, at = (h) => new Date(+now + h * H);
+test('remindList: open, unsubmitted work due in the next 8 days only, links made absolute', () => {
+  const H = 36e5, at = (h) => new Date(+now + h * H), o = 'https://x.instructure.com';
   const base = { type: 'assignment', title: 'T', course: 'ECE 306', url: 'https://x.instructure.com/a', done: false, submitted: false };
   const list = [
     { ...base, id: 'ok', due: at(20) },
-    { ...base, id: 'edge', due: at(25) },
+    { ...base, id: 'rel', due: at(72), url: '/courses/1/assignments/1' },
+    { ...base, id: 'edge', due: at(8 * 24) },
+    { ...base, id: 'nourl', due: at(5), url: null },
     { ...base, id: 'done', due: at(5), done: true },
     { ...base, id: 'sub', due: at(5), submitted: true },
     { ...base, id: 'ev', due: at(5), type: 'calendar_event' },
     { ...base, id: 'ann', due: at(5), type: 'announcement' },
     { ...base, id: 'past', due: at(-1) },
-    { ...base, id: 'far', due: at(26) },
+    { ...base, id: 'far', due: at(8 * 24 + 1) },
     { ...base, id: 'nodue', due: null },
   ];
-  assert.deepEqual(D.remindList(list, now), [
+  assert.deepEqual(D.remindList(list, now, o), [
     { id: 'ok', title: 'T', course: 'ECE 306', url: 'https://x.instructure.com/a', due: +at(20) },
-    { id: 'edge', title: 'T', course: 'ECE 306', url: 'https://x.instructure.com/a', due: +at(25) },
+    { id: 'rel', title: 'T', course: 'ECE 306', url: 'https://x.instructure.com/courses/1/assignments/1', due: +at(72) },
+    { id: 'edge', title: 'T', course: 'ECE 306', url: 'https://x.instructure.com/a', due: +at(8 * 24) },
+    { id: 'nourl', title: 'T', course: 'ECE 306', url: null, due: +at(5) },
   ]);
+  assert.equal(D.remindList([{ ...base, id: 'r', due: at(1), url: '/c' }], now, 'null')[0].url, null); // no usable origin: no link
+});
+
+test('remindSave: the list belongs to one Canvas user', () => {
+  const a = [{ id: 'a' }], b = [{ id: 'b' }];
+  const s1 = D.remindSave({}, 'A', a);
+  assert.deepEqual(s1, { rlist: a, ruid: 'A', rsent: {} });
+  const s2 = D.remindSave({ ...s1, rsent: { k: 1 } }, 'A', a);
+  assert.deepEqual(s2.rsent, { k: 1 }); // same user: sent notices kept
+  const s3 = D.remindSave(s2, 'B', b);
+  assert.deepEqual(s3, { rlist: b, ruid: 'B', rsent: {} }); // another user: A's list and notices gone
+  assert.deepEqual(D.remindSave(s3, null, []), { rlist: [], ruid: null, rsent: {} }); // signed out
+});
+
+test('dueText: same day as the list, midnight reads as the day before', () => {
+  const sun0 = new Date(2026, 11, 13, 0, 0), sat = new Date(2026, 11, 12, 23, 59);
+  const wd = (d) => d.toLocaleDateString(undefined, { weekday: 'short' }), tm = (d) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  assert.equal(D.dueText(+sun0), `${wd(sat)} ${tm(sat)}`);
+  assert.equal(D.dayDiff(sun0, new Date(2026, 11, 12, 9)), 0); // the list puts it on Sat too
+  const fri = new Date(2026, 11, 11, 17, 0);
+  assert.equal(D.dueText(+fri), `${wd(fri)} ${tm(fri)}`);
 });
 
 test('reminders: one 24 h notice, one 3 h notice, re-fire on a moved due date', () => {
@@ -382,6 +407,10 @@ test('reminders: one 24 h notice, one 3 h notice, re-fire on a moved due date', 
   assert.deepEqual(D.reminders([rec], rec.due - H, sent), []);
   // First seen inside 3 h: only the 3 h notice.
   assert.deepEqual(D.reminders([{ ...rec, due: t + 2 * H }], t, {}).map((r) => r.key), [`assignment:1@${t + 2 * H}:3`]);
+  // First seen 3 h 05 min out (inside 6 h): no 24 h notice now, only the 3 h one once inside 3 h.
+  const late = { ...rec, due: t + 3 * H + 5 * 6e4 };
+  assert.deepEqual(D.reminders([late], t, {}), []);
+  assert.deepEqual(D.reminders([late], t + 15 * 6e4, {}).map((r) => r.key), [`assignment:1@${late.due}:3`]);
   // Moved due date: new key, fires again even with the old ones sent.
   const moved = { ...rec, due: rec.due + 4 * H };
   assert.deepEqual(D.reminders([moved], t + H, sent).map((r) => r.key), [`assignment:1@${moved.due}:24`]);

@@ -48,7 +48,8 @@
       render();
     });
     // Reminders are off until the stored choice says otherwise; the service worker gets only remindList records.
-    const pushRemind = () => { if (remind && state.remind) remind.push(D.remindList(state.items, now())); };
+    // Every push carries the Canvas user id: the worker never fires another user's list. Signed out pushes an empty list.
+    const pushRemind = () => { if (remind && state.remind && state.uid) remind.push(D.remindList(state.items, now(), location.origin), state.uid); };
     remind?.get().then((on) => { state.remind = !!on; render(); }, () => {});
     try { const c = JSON.parse(sessionStorage.getItem('docket:campus') || 'null'); if (c) Object.assign(state, { cev: c.events, cat: c.at, cpartial: c.partial }); } catch { /* refetch */ }
 
@@ -78,7 +79,7 @@
         await seenBaseline().catch(() => {}); // storage full or blocked: just no "since" line
         pushRemind();
       } catch (e) {
-        if (e.status === 401) { sessionStorage.removeItem(cacheKey); state.items = []; state.at = 0; } // signed out: drop the old login's list
+        if (e.status === 401) { sessionStorage.removeItem(cacheKey); state.items = []; state.at = 0; state.uid = null; if (state.remind) remind?.push([], null); } // signed out: drop the old login's list and reminders
         state.loadErr = e; state.error = D.loadError(e, state.items.length > 0);
       }
       state.loading = false; render();
@@ -209,7 +210,7 @@
               <select data-act="course"><option value="">All courses</option>${courses.map((c) => `<option value="${esc(c)}" ${c === state.course ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
             </label>
             <label class="chk"><input type="checkbox" data-act="done" ${state.showDone ? 'checked' : ''}> Show done</label>
-            ${remind ? `<label class="chk" title="Desktop reminder 24 h and 3 h before unsubmitted work is due"><input type="checkbox" data-act="remind" ${state.remind ? 'checked' : ''}> Remind me<span class="sr">: desktop reminder 24 h and 3 h before unsubmitted work is due</span></label>` : ''}
+            ${remind ? `<label class="chk" title="Desktop reminders 24 h and 3 h before work is due (if it wasn't submitted when you last opened Canvas)"><input type="checkbox" data-act="remind" ${state.remind ? 'checked' : ''}> Remind me<span class="sr">: desktop reminders 24 h and 3 h before work is due (if it wasn't submitted when you last opened Canvas)</span></label>` : ''}
             <button type="button" data-act="refresh" ${state.loading ? 'aria-disabled="true"' : ''}>Refresh</button>
             <span class="status" aria-live="polite">${esc(status)}</span>
           </div>

@@ -12,8 +12,8 @@ if (location.pathname === '/' && document.getElementById('dashboard') && !docume
     const store = chrome.storage.local;
     const remind = {
       get: async () => !!(await store.get('remind')).remind,
-      set: (on) => (on ? store.set({ remind: true }) : store.set({ remind: false }).then(() => store.remove('rlist'))),
-      push: (items) => { chrome.runtime.sendMessage({ type: 'docket:remind', items }).catch(() => {}); },
+      set: (on) => (on ? store.set({ remind: true }) : store.set({ remind: false }).then(() => store.remove(['rlist', 'ruid', 'rsent']))), // bg clears the alarm
+      push: (items, uid) => { chrome.runtime.sendMessage({ type: 'docket:remind', items, uid }).catch(() => {}); },
     };
     const css = chrome.runtime.getURL('src/docket.css');
     try { Docket.mount(host, { load: Docket.loadCanvas, setDone: Docket.setDoneCanvas, user: Docket.userId, css, campus, remind }); } catch (e) { console.error(e); Docket.fail(host, css); } // never vanish

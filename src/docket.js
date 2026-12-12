@@ -153,20 +153,26 @@
     return out;
   }
 
-  // Reminders: open, unsubmitted work due in the next 25 h, as minimal records for the service worker (no done/event/announcement).
-  const remindList = (items, now) => items.filter((i) => work(i) && !i.submitted && i.due && i.due > now && i.due - now <= 25 * 36e5)
-    .map((i) => ({ id: i.id, title: i.title, course: i.course, url: i.url, due: +i.due }));
+  // Reminders: open, unsubmitted work due in the next 8 days, as minimal records for the service worker (no done/event/announcement).
+  // Canvas links can be relative (/courses/1/assignments/1): made absolute against the Canvas origin so the worker can open them.
+  const absUrl = (u, origin) => { try { return u ? new URL(u, origin).href : null; } catch { return null; } };
+  const remindList = (items, now, origin) => items.filter((i) => work(i) && !i.submitted && i.due && i.due > now && i.due - now <= 8 * DAY)
+    .map((i) => ({ id: i.id, title: i.title, course: i.course, url: absUrl(i.url, origin), due: +i.due }));
+  // The stored list belongs to one Canvas user: a push from another user (or signed out, uid null) replaces it and forgets sent notices.
+  const remindSave = (stored, uid, items) => ({ rlist: items, ruid: uid ?? null, rsent: (stored.ruid ?? null) === (uid ?? null) ? stored.rsent || {} : {} });
   // Which notices are due now: one 24 h notice, one 3 h notice, keyed by id@due so a moved due date fires again.
-  // An item first seen inside 3 h only gets the 3 h one. sent = {key: ms} of notices already shown.
+  // The 24 h notice only fires more than 6 h out, so work first seen late gets just the 3 h one. sent = {key: ms} already shown.
   function reminders(list, now, sent = {}) {
     const out = [];
     for (const r of list) {
       const ms = r.due - now, k = (w) => `${r.id}@${r.due}:${w}`;
       if (ms > 0 && ms <= 3 * 36e5) { if (!sent[k(3)]) out.push({ key: k(3), ...r }); }
-      else if (ms > 3 * 36e5 && ms <= 24 * 36e5 && !sent[k(24)]) out.push({ key: k(24), ...r });
+      else if (ms > 6 * 36e5 && ms <= 24 * 36e5 && !sent[k(24)]) out.push({ key: k(24), ...r });
     }
     return out;
   }
+  // Due text for a notice, on the same day as the list (dueDay): due Sun 00:00 reads "Sat 11:59 PM".
+  const dueText = (ms) => { const d = dueDay(new Date(ms)); return `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`; };
 
   // ---- Canvas API (same-origin: runs inside the logged-in Canvas tab) ----
 
@@ -233,7 +239,7 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { DAY, startOfDay, dueDay, dayDiff, normalize, merge, relative, groups, days, summary, nextUp, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, readCache, courseFilter, loadError, remindList, reminders };
+  const api = { DAY, startOfDay, dueDay, dayDiff, normalize, merge, relative, groups, days, summary, nextUp, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, readCache, courseFilter, loadError, remindList, remindSave, reminders, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

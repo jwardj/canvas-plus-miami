@@ -12,10 +12,19 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     return true; // reply arrives after the fetches
   }
   if (msg?.type === 'docket:remind' && Array.isArray(msg.items)) {
-    store.set({ rlist: msg.items }).then(async () => {
+    store.get(['remind', 'ruid', 'rsent']).then(async (stored) => {
+      if (!stored.remind) return; // turned off while this push was in flight
+      await store.set(Docket.remindSave(stored, msg.uid, msg.items)); // another Canvas user's list is replaced, never fired
       if (!(await chrome.alarms.get('docket:remind'))) await chrome.alarms.create('docket:remind', { periodInMinutes: 15 });
       await check();
-    });
+    }).catch((e) => console.error(e));
+  }
+});
+
+// Turning reminders off forgets the list, the sent notices and the alarm.
+chrome.storage.onChanged.addListener((c, area) => {
+  if (area === 'local' && c.remind && !c.remind.newValue) {
+    store.remove(['rlist', 'ruid', 'rsent']).then(() => chrome.alarms.clear('docket:remind')).catch((e) => console.error(e));
   }
 });
 
@@ -26,13 +35,11 @@ async function check() {
   if (!remind) return;
   const now = Date.now();
   for (const r of Docket.reminders(rlist, now, rsent)) {
-    const d = new Date(r.due);
-    const when = `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
-    chrome.notifications.create(r.key, { type: 'basic', iconUrl: 'icon.png', title: r.title, message: `${r.course}, due ${when}` });
+    chrome.notifications.create(r.key, { type: 'basic', iconUrl: 'icon.png', title: r.title, message: `${r.course}, due ${Docket.dueText(r.due)}` });
     rsent[r.key] = now;
   }
   for (const k in rsent) if (now - rsent[k] > 2 * Docket.DAY) delete rsent[k];
-  await store.set({ rsent });
+  if ((await store.get("remind")).remind) await store.set({ rsent }); // turned off mid-check: leave nothing behind
 }
 
 // Opens the item only if it's a Canvas link (https, *.instructure.com).
