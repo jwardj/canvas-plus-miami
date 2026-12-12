@@ -7,8 +7,10 @@
 
   const time = (d) => (D.dueDay(d) === d ? d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : 'Midnight');
   const date = (d) => D.dueDay(d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); // midnight: the day it ends
+  const wday = (d) => D.dueDay(d).toLocaleDateString(undefined, { weekday: 'short' });
   function when(it, group) {
     if (!it.due) return '';
+    if (group === 'week') return `${wday(it.due)}, ${it.allDay ? 'All day' : time(it.due)}`;
     if (it.allDay) return group === 'later' || group === 'overdue' || group === 'done' ? `${date(it.due)}, All day` : 'All day';
     if (group === 'later' || group === 'overdue' || group === 'done') return `${date(it.due)}, ${time(it.due)}`;
     return time(it.due);
@@ -19,11 +21,13 @@
   }
 
   function mount(host, opts) {
-    const { load, setDone = async () => null, css, cacheKey = 'docket:v1', now = () => new Date() } = opts;
+    const { load, setDone = async () => null, css, cacheKey = 'docket:v1', now = () => new Date(), campus = null } = opts;
+    const C = root.Campus;
     const shadow = host.attachShadow({ mode: 'open' });
     shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><div class="app"></div>`; // link added once: no restyle flash per render
     const app = shadow.querySelector('.app');
-    const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', showDone: localStorage.getItem('docket:done') === '1', at: 0, error: '', loading: true, saving: {}, saved: {} };
+    const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', showDone: localStorage.getItem('docket:done') === '1', at: 0, error: '', loading: true, saving: {}, saved: {},
+      cev: [], cat: 0, cerr: '', cpartial: '', cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false };
     const colorOf = (it) => it.color || FALLBACK[Math.abs(String(it.courseId ?? it.course).split('').reduce((h, c) => h * 31 + c.charCodeAt(0), 7)) % FALLBACK.length];
 
     localStorage.removeItem('docket:v1'); // the item cache used to live here; it now ends with the tab
@@ -31,6 +35,21 @@
       const c = JSON.parse(sessionStorage.getItem(cacheKey) || 'null');
       if (c) { state.items = c.items.map((i) => ({ ...i, due: i.due ? new Date(i.due) : null })); state.at = c.at; }
     } catch { /* bad cache: ignore, we refetch anyway */ }
+    try { const c = JSON.parse(sessionStorage.getItem('docket:campus') || 'null'); if (c) Object.assign(state, { cev: c.events, cat: c.at, cpartial: c.partial }); } catch { /* refetch */ }
+
+    // Campus events: public Miami calendars, refreshed at most hourly (they change slowly).
+    async function refreshCampus(force) {
+      if (!campus || state.cloading || (!force && state.cat && +now() - state.cat < 36e5)) return;
+      state.cloading = true; state.cerr = ''; render();
+      try {
+        const r = await campus();
+        Object.assign(state, { cev: r.events || [], cat: +now(), cpartial: r.partial || '' });
+        sessionStorage.setItem('docket:campus', JSON.stringify({ at: state.cat, events: state.cev, partial: state.cpartial }));
+      } catch (e) {
+        state.cerr = `Couldn't load campus events (${e.message}). Your coursework above is not affected.`;
+      }
+      state.cloading = false; render();
+    }
 
     async function refresh() {
       state.loading = true; state.error = ''; render();
@@ -82,6 +101,40 @@
       }).join('')}</ol>`;
     }
 
+    const clock = (d) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    function campusHtml(t) {
+      if (!campus || !C) return '';
+      const all = C.list(state.cev, t, 7);
+      const evs = state.kind ? all.filter((e) => e.kinds.includes(state.kind)) : all;
+      const days = Array.from({ length: 7 }, (_, i) => { const d = D.startOfDay(t); d.setDate(d.getDate() + i); return d; });
+      const on = (d) => evs.filter((e) => +D.startOfDay(e.start) === +d);
+      const pick = state.cday ?? Math.max(0, days.findIndex((d) => on(d).length)); // first day that has something
+      const today = on(days[pick]), shown = state.call ? today : today.slice(0, 10);
+      const dayName = (d, i) => (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString(undefined, { weekday: 'short' }));
+      const long = days[pick].toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+      const ev = (e) => `<li class="ev">
+          <span class="et">${e.allDay ? 'All day' : esc(clock(e.start))}</span>
+          <span class="main">
+            ${e.url ? `<a class="etitle" data-ev="${esc(e.id)}" href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.title)}</a>` : `<span class="etitle">${esc(e.title)}</span>`}
+            <span class="meta">${[e.org, e.place].filter(Boolean).map(esc).join(', ')}${e.more ? ` <span>(${e.more + 1} days)</span>` : ''}</span>
+          </span>
+        </li>`;
+      return `<section class="campus" aria-labelledby="dk-campus">
+        <div class="sec-head">
+          <h3 id="dk-campus">On campus this week</h3>
+          <p class="src">Public events from Miami's events calendar and Miami Central. Titles open the event page, where you can RSVP.</p>
+        </div>
+        ${state.cerr ? `<p class="error" role="alert">${esc(state.cerr)}</p>` : ''}
+        ${state.cpartial ? `<p class="note">${esc(state.cpartial)} didn't answer, so some events are missing.</p>` : ''}
+        ${!state.cat && state.cloading ? '<p class="note">Loading campus events…</p>' : !state.cat ? '' : `
+        <div class="kinds" role="group" aria-label="Show only">${C.KINDS.map((k) => `<button type="button" data-act="kind-${k.k}" aria-pressed="${state.kind === k.k}">${esc(k.label)}</button>`).join('')}</div>
+        <div class="cdays" role="group" aria-label="Day">${days.map((d, i) => `<button type="button" data-act="cday-${i}" aria-pressed="${i === pick}"><span>${esc(dayName(d, i))}</span><span class="n">${on(d).length}</span></button>`).join('')}</div>
+        <h4 class="cday">${esc(long)}</h4>
+        ${today.length ? `<ul class="events">${shown.map(ev).join('')}</ul>` : `<p class="note">Nothing${state.kind ? ' like that' : ''} listed for this day.</p>`}
+        ${today.length > shown.length ? `<button type="button" class="more" data-act="call">Show all ${today.length} events</button>` : ''}`}
+      </section>`;
+    }
+
     function render() {
       const t = now();
       const courses = [...new Set(state.items.map((i) => i.course))].sort();
@@ -110,12 +163,13 @@
         </header>
         ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ''}
         ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>
-        ${next?.url ? `<a class="go" data-act="go" href="${esc(next.url)}">Open ${esc(next.title)}</a>` : ''}
+        ${next?.url ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(next.url)}">Open ${esc(next.title)}</a></span>` : ''}
         ${runway(items, t)}`}
         ${gs.length ? gs.map((g) => `<details class="group g-${g.key}" data-key="${g.key}" ${state.open[g.key] ?? !['later', 'undated', 'done'].includes(g.key) ? 'open' : ''}>
           <summary><span>${esc(g.label)}</span><span class="n">${g.items.length}</span></summary>
           <ul>${g.items.map((it) => row(it, g.key, next && it.id === next.id)).join('')}</ul>
         </details>`).join('') : state.loading || state.error ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
+        ${campusHtml(t)}
       </section>`;
       restore(key);
     }
@@ -125,13 +179,14 @@
     const link = (id) => box(id)?.closest('.row').querySelector('a.title');
     function keyOf(el) {
       if (el.dataset.act) return { act: el.dataset.act };
+      if (el.dataset.ev) return { ev: el.dataset.ev };
       const id = el.closest('.row')?.querySelector('input[data-id]').dataset.id;
       return id ? { id, link: el.tagName === 'A', near: D.neighbors([...shadow.querySelectorAll('input[data-id]')].map((b) => b.dataset.id), id) } : null;
     }
     function restore(key) {
       if (!key) return;
       // A row that left the list hands focus to the nearest focusable row title link (not in a closed group), never a checkbox.
-      const el = key.act ? shadow.querySelector(`[data-act="${key.act}"]`) : key.link ? link(key.id) : box(key.id);
+      const el = key.act ? shadow.querySelector(`[data-act="${key.act}"]`) : key.ev ? [...shadow.querySelectorAll('[data-ev]')].find((a) => a.dataset.ev === key.ev) : key.link ? link(key.id) : box(key.id);
       for (const e of el ? [el] : key.near?.map(link) ?? []) { e?.focus({ preventScroll: true }); if (e && shadow.activeElement === e) break; }
     }
 
@@ -159,7 +214,11 @@
     shadow.addEventListener('toggle', (e) => { if (e.target.dataset?.key) state.open[e.target.dataset.key] = e.target.open; }, true);
     shadow.addEventListener('click', (e) => {
       if (e.target.getAttribute?.('aria-disabled') === 'true') return e.preventDefault(); // saving checkbox, or Refresh while loading
-      if (e.target.dataset?.act === 'refresh') refresh();
+      const act = e.target.closest?.('[data-act]')?.dataset.act || '';
+      if (act === 'refresh') { refresh(); refreshCampus(true); }
+      if (act.startsWith('cday-')) { state.cday = +act.slice(5); state.call = false; render(); }
+      if (act.startsWith('kind-')) { const k = act.slice(5); state.kind = state.kind === k ? '' : k; state.cday = null; state.call = false; localStorage.setItem('docket:kind', state.kind); render(); }
+      if (act === 'call') { state.call = true; render(); }
     });
 
     // Keep up with the clock: rows cross midnight, "Updated" ages. render() restores focus by key, so a tick doesn't move it.
@@ -167,10 +226,12 @@
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) return;
       if (D.stale(state.at, now()) && !state.loading) refresh(); else render();
+      refreshCampus();
     });
 
     render();
     refresh();
+    refreshCampus();
     return { refresh };
   }
 

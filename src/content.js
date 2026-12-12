@@ -4,6 +4,10 @@ if (location.pathname === '/' && !document.getElementById('docket-root')) {
   if (content) {
     const host = Object.assign(document.createElement('div'), { id: 'docket-root' });
     content.prepend(host);
-    Docket.mount(host, { load: Docket.loadCanvas, setDone: Docket.setDoneCanvas, css: chrome.runtime.getURL('src/docket.css') });
+    // Campus events are Miami's: only Miami's Canvas gets them. The service worker fetches the public calendars.
+    const campus = location.hostname === 'miamioh.instructure.com'
+      ? async () => { const r = await chrome.runtime.sendMessage('docket:campus'); if (!r || r.error) throw new Error(r?.error || 'no answer'); return r; }
+      : null;
+    Docket.mount(host, { load: Docket.loadCanvas, setDone: Docket.setDoneCanvas, css: chrome.runtime.getURL('src/docket.css'), campus });
   }
 }

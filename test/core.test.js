@@ -19,7 +19,7 @@ test('done follows Canvas: override wins, else submission', () => {
 
 test('groups come out in order and skip done unless asked', () => {
   const keys = D.groups(items, now).map((g) => g.key);
-  assert.deepEqual(keys, ['overdue', 'today', 'tomorrow', 'd2', 'd3', 'd4', 'd5', 'd6', 'later', 'undated']);
+  assert.deepEqual(keys, ['overdue', 'today', 'tomorrow', 'week', 'later', 'undated']);
   assert.equal(D.groups(items, now, { showDone: true }).at(-1).key, 'done');
   const overdue = D.groups(items, now)[0].items.map((i) => i.title);
   assert.deepEqual(overdue, ['Homework 11: Joint distributions', 'Lab 10 prelab: UART receiver']);
@@ -86,7 +86,7 @@ test('day buckets and runway survive DST (New York)', () => {
     return { zone: Intl.DateTimeFormat().resolvedOptions().timeZone, g, ds };
   });
   assert.equal(r.zone, 'America/New_York');
-  assert.deepEqual(r.g, ['d2']);
+  assert.deepEqual(r.g, ['week']);
   assert.deepEqual(r.ds, Array.from({ length: 14 }, (_, i) => [2026, 10, 1 + i, 0]));
 });
 

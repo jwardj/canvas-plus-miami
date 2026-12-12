@@ -1,0 +1,143 @@
+// Campus events from Miami's two public calendars: events.miamioh.edu (Localist JSON) and Miami Central
+// (CampusGroups .ics, where student orgs post). Read-only, no cookies, nothing about the student is sent.
+// Parsing and filtering only; the service worker (bg.js) does the fetching. No DOM. Loaded by bg.js, the
+// content script and node tests.
+(function (root) {
+  const DAY = 864e5;
+  const LOCALIST = 'https://events.miamioh.edu/api/2/events';
+  const CENTRAL = 'https://miamicentral.miamioh.edu/ical/miamioh/ical_miamioh.ics';
+  const https = (u) => (/^https:\/\/[^/\\]/i.test(u || '') ? u : null); // links open off Canvas, so only plain https
+  const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+  const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const iso = (d) => (d && !isNaN(d) ? d.toISOString() : null);
+  // Events meant for employees, or closed to most students.
+  const STAFF = /^(faculty|staff)\b|\bfaculty (and|&) staff\b|\bemployees? only\b/i;
+  const CLOSED = /^(invitation only|staff\/faculty)$/i;
+  // Quick filters a student actually picks by. Each matches Miami Central tags and types, and Localist types.
+  const KINDS = [
+    ['food', 'Food provided', /food provided|free food/i],
+    ['people', 'Meet people', /meet new people|social|reception/i],
+    ['career', 'Career', /career|workshop|training|networking/i],
+    ['arts', 'Arts', /arts|performing|entertainment|music|theat/i],
+    ['sports', 'Sports', /athletic|recreation|sport/i],
+    ['wellness', 'Wellness', /wellness|health/i],
+  ];
+  const kinds = (e) => KINDS.filter(([, , re]) => [e.type, ...(e.tags || [])].some((t) => re.test(t))).map(([k]) => k);
+
+  // Localist: one entry per instance (a recurring event has several).
+  function fromLocalist(json) {
+    const out = [];
+    for (const { event: e } of json?.events || []) {
+      if (!e || e.private || e.status !== 'live') continue;
+      const type = e.filters?.event_types?.[0]?.name || '';
+      const tags = [...(e.filters?.event_types || []).map((t) => t.name), ...(e.tags || []), ...(e.keywords || [])].map(String);
+      for (const { event_instance: i } of e.event_instances || []) {
+        if (!i) continue;
+        out.push({
+          id: `mu:${i.id}`, title: String(e.title || '').trim(), start: i.start, end: i.end || null, allDay: !!i.all_day,
+          place: [e.location_name, e.room_number].filter(Boolean).join(', '), org: '', type, tags, url: https(e.localist_url), src: 'mu',
+        });
+      }
+    }
+    return out;
+  }
+
+  // iCalendar date: 20261211T230000Z (UTC), 20261211T180000 (floating = local, i.e. Oxford), 20261211 (all day).
+  function icsDate(v) {
+    const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(v || '');
+    if (!m) return null;
+    const [, y, mo, d, h, mi, s, z] = m;
+    if (h === undefined) return { date: new Date(y, mo - 1, d), allDay: true };
+    return { date: z ? new Date(Date.UTC(y, mo - 1, d, h, mi, s)) : new Date(y, mo - 1, d, h, mi, s), allDay: false };
+  }
+  const unescape = (v) => String(v ?? '').replace(/\\([,;\\nN])/g, (_, c) => (c === 'n' || c === 'N' ? ' ' : c)).trim();
+
+  // Miami Central's feed is the whole semester (about 2 MB), so keep only what overlaps [from, to).
+  function fromIcs(text, from, to) {
+    const out = [];
+    let ev = null;
+    for (const line of String(text).replace(/\r?\n[ \t]/g, '').split(/\r?\n/)) { // unfold continuation lines
+      if (line === 'BEGIN:VEVENT') { ev = {}; continue; }
+      if (line === 'END:VEVENT') { if (ev) add(ev); ev = null; continue; }
+      const m = ev && /^([A-Z-]+)((?:;(?:[^:";]|"[^"]*")*)*):(.*)$/.exec(line); // NAME;PARAM="a:b":value
+      if (!m) continue;
+      const [, key, params, value] = m;
+      if (key === 'CATEGORIES') { const c = /X-CG-CATEGORY=(\w+)/.exec(params); if (c) ev[c[1]] = (ev[c[1]] ? `${ev[c[1]]},` : '') + value; }
+      else if (key === 'ORGANIZER') ev.org = ((/CN="?([^";]*)/.exec(params) || [])[1] || '').trim();
+      else ev[key] = value;
+    }
+    function add(e) {
+      const s = icsDate(e.DTSTART), f = icsDate(e.DTEND);
+      if (!s || isNaN(s.date)) return;
+      let end = f && f.date > s.date ? f.date : null; // Miami Central sometimes writes an end before the start
+      if (s.allDay && end) end = new Date(+end - 1); // DTEND is exclusive for all-day events
+      if ((end || s.date) < from || s.date >= to) return;
+      const place = unescape(e.LOCATION); // "Goggin Ice Center, 501 E. High St, ..." shows as "Goggin Ice Center"
+      const tags = String(e.event_tags || '').split(',').map((t) => t.trim()).filter(Boolean);
+      if (tags.some((t) => CLOSED.test(t))) return;
+      out.push({
+        id: `mc:${e.UID || `${e.DTSTART}:${e.SUMMARY}`}`, title: unescape(e.SUMMARY), start: iso(s.date), end: iso(end), allDay: s.allDay,
+        place: /sign in to/i.test(place) ? '' : place.replace(/\s*,\s*\d+\s.*$/, ''), org: e.org || '', type: e.event_type || '', tags, url: https(e.URL), src: 'mc',
+      });
+    }
+    return out;
+  }
+
+  // What a student sees for the next `days` days: events that start today or later and aren't over, staff-only
+  // events dropped, repeats folded into their first upcoming date ("+3 more dates"), and the same event listed by
+  // both calendars shown once. Week-long drives and exhibits that started earlier are left out: they'd sit at the
+  // top of every day.
+  function list(events, now, days = 7) {
+    const today = startOfDay(now), to = new Date(today); to.setDate(to.getDate() + days);
+    const evs = (events || []).map((e) => {
+      const start = new Date(e.start), end = e.end ? new Date(e.end) : null;
+      const allDay = !!e.allDay || (start.getHours() === 0 && start.getMinutes() === 0); // a 12:00 AM start is an all-day listing
+      return { ...e, start, end, allDay, kinds: kinds(e) };
+    })
+      .filter((e) => e.title && !isNaN(e.start) && !STAFF.test(e.title) && e.start >= today && e.start < to)
+      .filter((e) => {
+        const over = e.end || (e.allDay ? new Date(+startOfDay(e.start) + DAY - 1) : new Date(+e.start + 36e5)); // no end: assume an hour
+        return over >= now && over - e.start <= 2 * DAY;
+      })
+      .sort((a, b) => a.start - b.start || a.title.localeCompare(b.title));
+    const first = new Map(), at = new Set(), out = [];
+    for (const e of evs) {
+      const same = `${norm(e.title)}|${+e.start}`; // listed by both calendars at the same minute
+      if (at.has(same)) continue;
+      at.add(same);
+      const k = e.allDay && `${norm(e.title)}|${norm(e.org)}`; // an all-day listing repeated daily (exhibit, break): show once
+      if (k && first.has(k)) { first.get(k).more++; continue; }
+      const kept = { ...e, more: 0 };
+      if (k) first.set(k, kept);
+      out.push(kept);
+    }
+    return out;
+  }
+
+  // Fetch both calendars (bg.js passes its fetch). One failing still shows the other.
+  async function load(fetchFn, now = new Date()) {
+    const from = startOfDay(now), to = new Date(+from + 15 * DAY);
+    const get = async (u) => { const r = await fetchFn(u, { credentials: 'omit', referrerPolicy: 'no-referrer' }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r; };
+    const [mu, mc] = await Promise.allSettled([
+      (async () => {
+        const out = [];
+        for (let p = 1; p <= 5; p++) { // 100 per page; a busy semester week is a few hundred instances
+          const j = await (await get(`${LOCALIST}?days=14&pp=100&page=${p}`)).json();
+          out.push(...fromLocalist(j));
+          if (!(j.page?.total > p)) break;
+        }
+        return out;
+      })(),
+      get(CENTRAL).then((r) => r.text()).then((t) => fromIcs(t, from, to)),
+    ]);
+    if (mu.status === 'rejected' && mc.status === 'rejected') throw new Error(String(mu.reason?.message || mu.reason));
+    return {
+      events: [...(mu.value || []), ...(mc.value || [])],
+      partial: mu.status === 'rejected' ? "Miami's events calendar" : mc.status === 'rejected' ? 'Miami Central' : '',
+    };
+  }
+
+  const api = { LOCALIST, CENTRAL, KINDS: KINDS.map(([k, label]) => ({ k, label })), fromLocalist, fromIcs, icsDate, list, load };
+  if (typeof module !== 'undefined') module.exports = api;
+  else root.Campus = api;
+})(typeof self !== 'undefined' ? self : globalThis);

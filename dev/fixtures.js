@@ -37,6 +37,42 @@
       item(105, 'assignment', 'Reading response 9', at(now, -1, 23, 59), 10, { submitted: true, late: true }),
     ];
   }
-  const api = Object.assign(fixture, { courses, colors });
+  // Synthetic campus calendars in the two real formats: Localist JSON (events.miamioh.edu) and the
+  // CampusGroups .ics that Miami Central publishes. Made-up events, real shapes.
+  function campus(now = new Date()) {
+    const t = (days, h, m = 0) => { const d = new Date(now); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d; };
+    const z = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); // 20261211T230000Z
+    let id = 0;
+    const lo = (title, start, mins, place, type, extra = {}) => ({ event: {
+      id: ++id, title, status: 'live', private: false, location_name: place, room_number: '', localist_url: `https://events.miamioh.edu/event/demo-${id}`,
+      filters: { event_types: type ? [{ name: type }] : [] }, tags: [], keywords: [],
+      event_instances: [{ event_instance: { id: 1000 + id, start: start.toISOString(), end: mins ? new Date(+start + mins * 6e4).toISOString() : null, all_day: false } }], ...extra } });
+    const localist = { events: [
+      lo('Winter Jazz Ensemble Concert', t(0, 19, 30), 90, 'Hall Auditorium', 'Arts & Entertainment'),
+      lo('Career Fair Prep: Resume Review Drop-ins', t(1, 13), 120, 'Armstrong Student Center, 3020', 'Career'),
+      lo('Faculty and Staff: Benefits Q&A', t(1, 10), 60, 'Roudebush Hall', 'Meetings & Conferences'),
+      lo('Public Skate', t(2, 15, 15), 105, 'Goggin Ice Center', 'Reception & Social'),
+      lo("Women's Basketball vs. Ball State", t(3, 19), 120, 'Millett Hall', 'Athletics'),
+      lo('Mindful Monday Yoga', t(4, 12, 10), 30, 'Rec Center Studio B', 'Health & Wellness'),
+      lo('Engineering Research Talk: Low-Power Sensors', t(5, 16), 60, 'Benton Hall 102', 'Lectures & Presentations'),
+    ] };
+    const ve = (uid, title, start, mins, org, place, type, tags) => ['BEGIN:VEVENT', `ORGANIZER;CN="${org}":mailto:noreply@example.edu`,
+      'CATEGORIES;X-CG-CATEGORY=club_acronym:DEMO', `CATEGORIES;X-CG-CATEGORY=event_type:${type}`, `CATEGORIES;X-CG-CATEGORY=event_tags:${tags}`,
+      `DTSTART:${z(start)}`, `DTEND:${z(new Date(+start + mins * 6e4))}`, `UID:demo-${uid}@example`, `SUMMARY;ENCODING=QUOTED-PRINTABLE:${title}`,
+      `LOCATION:${place}`, `URL:https://miamicentral.miamioh.edu/rsvp?id=${uid}`, 'END:VEVENT'].join('\r\n');
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0',
+      ve(1, 'General Body Meeting', t(0, 18), 60, 'Robotics Club', 'Benton Hall 006, 501 E. High Street, Oxford, OH 45056, United States', 'Meeting', 'Open to all students,Meet new people'),
+      ve(2, 'Pizza and Board Games Night', t(0, 20), 120, 'Tabletop Gaming Society', 'Armstrong Room 1082 , 501 E. High Street, Oxford, OH 45056, United States', 'Social event', 'Free,Food provided,Meet new people'),
+      ve(3, 'Hackathon Kickoff', t(1, 17), 180, 'ACM at Miami', 'McVey Data Science Building', 'Workshops and Training', 'Career oriented,Food provided'),
+      ve(4, 'Officer Retreat', t(1, 9), 240, 'Student Government', 'Sign in to download the location', 'Meeting', 'Invitation only'),
+      ve(5, 'Service Saturday: Oxford Food Pantry', t(2, 10), 180, 'Volunteer Corps', 'Oxford Community Choice Pantry', 'Service and Fundraising', 'Service/ volunteer,Meet new people'),
+      ve(6, 'Open Mic Night', t(3, 21), 120, 'Poetry Collective', 'Brick Street Commons', 'Arts and Entertainment', 'Performing arts,Free'),
+      ve(7, 'Intramural Broomball', t(4, 22), 60, 'Recreational Sports', 'Goggin Ice Center, 501 E. High Street, Oxford, OH 45056, United States', 'Athletics and Recreation', 'Open to all students'),
+      ve(8, 'Info Session: Co-op and Internship Search', t(5, 17, 30), 60, 'Center for Career Exploration', 'Armstrong Pavilion', 'Workshops and Training', 'Career oriented,Food provided'),
+      ve(9, 'Late Night Study Break', t(6, 22), 120, 'Student Engagement and Activities', 'King Library', 'Social event', 'Free,Food provided'),
+      'END:VCALENDAR'].join('\r\n');
+    return { localist, ics };
+  }
+  const api = Object.assign(fixture, { courses, colors, campus });
   if (typeof module !== 'undefined') module.exports = api; else root.DocketFixture = api;
 })(typeof window !== 'undefined' ? window : globalThis);

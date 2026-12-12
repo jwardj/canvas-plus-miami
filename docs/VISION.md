@@ -2,9 +2,18 @@
 
 **Who:** a college student with 4 to 6 courses who opens Canvas on a laptop between classes. Heavy weeks (labs, problem sets, finals) are the normal case, not the edge case.
 
-**The job:** in under 3 seconds, answer three questions: *Is anything overdue? What do I do next? How bad are the next two weeks?* Then let them act: open it, or mark it done.
+**The job:** in under 3 seconds, answer four questions: *Is anything overdue? What do I do next? How bad are the next two weeks? What's on campus this week that I'd go to?* Then let them act: open it, mark it done, or RSVP.
 
-**Why Canvas isn't enough:** the To Do sidebar is short and mixes in noise. The Planner is day-by-day and makes you scroll to see the week. Neither shows how heavy each day is. Overdue work drops off quickly.
+**The bar (Josh, Dec 11):** small polish isn't enough. Docket has to be 2 to 4 times better than Canvas at these jobs, good enough to be every Miami student's default. `docs/RESEARCH.md` lists what students and teachers say is broken, with sources, and the measured targets ("4 places to check becomes 1", "7 items becomes all of them").
+
+## Big bets (in order; each is split into M-sized milestones in BACKLOG `## Now`)
+
+1. **Nothing drops off.** Missing work from every course, merged from `missing_submissions`, at the top, saying how late each item is. (Research 1, 2)
+2. **Since you last looked.** One short digest: new work posted, due dates that moved, things graded or with new feedback. This replaces the pile of Canvas emails. (Research 3)
+3. **Find anything due.** Type to filter every item in every course; `/` jumps to the box. (Research 5)
+4. **Reminders you asked for.** Opt-in desktop reminder for unsubmitted work, 24 h and 3 h before it's due, from the service worker. (Research 7)
+5. **Big weeks coming.** Exams and finals flagged with a countdown; heavy days on the runway named ("Tue: 3 things, 90 pts"). (Research 6)
+6. **On campus, part 2.** Save events you're interested in, add one to your calendar, and Miami's "Dates & deadlines" (drop dates, registration) in the due list. (Research 8)
 
 ## Scorecard
 
@@ -27,6 +36,9 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 | Personal to-dos | ? | ✓ "Add To Do" [^4] | ✓ custom + weekly recurring [^6] | ✓ custom assignments [^7] | ~ shows Canvas To Do notes, can't add one [^9] |
 | Feedback / new activity | ✓ "Recent Feedback", 4 weeks [^8] | ✓ "New Activity", Feedback/Replies/Graded pills [^4][^9] | ? | ? | ✗ fields fetched but dropped [^9] |
 | Zero setup (no token, no account) | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Campus events next to coursework | ✗ | ✗ | ✗ | ✗ | ✓ events.miamioh.edu + Miami Central, by day, quick filters [^12] |
+| What changed since your last visit | ~ emails per change [^12] | ~ "New Activity" pills [^4] | ? | ? | ✗ (bet 2) |
+| Search everything due | ✗ [^12] | ✗ | ? | ? | ✗ (bet 3) |
 
 [^1]: Sidebar To Do shows at most 7 items (https://community.canvaslms.com/t5/Canvas-Question-Forum/To-Do-Items/m-p/587703); PSU and Iowa reported To Do/List View missing assigned work (https://www.it.psu.edu/?p=239160, https://its.uiowa.edu/alert/10226, https://its.uiowa.edu/alert/10876).
 [^2]: Missing-items banner reads the opportunities feed with no date window (canvas-lms `ui/shared/planner/components/MissingAssignments/index.tsx`).
@@ -42,11 +54,14 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 
 [^11]: Iteration 7: ux-researcher read Better Canvas `js/content.js` (github.com/UseBetterCanvas/bettercanvas): `formatTodoDate` appends "(in 2 hours)"/"(2 days ago)", the `relative_dues` option shows "in 3h"/"3h ago"; its To Do lists only assignments, discussions, quizzes and announcements (no calendar events). Docket's `when()` (`src/ui.js:10-15`) prints only a clock time or date. qa-expert: an item due exactly 00:00 lands in "Tomorrow" (`src/docket.js:66-70`).
 
+[^12]: Dec 11 research pass (`docs/RESEARCH.md`). Canvas's own search is per course; notification overload from Oregon State and App Store reviews; campus feeds tested live (Localist JSON with `access-control-allow-origin: *`, Miami Central `.ics` of about 2 MB per semester).
+
 ## Non-goals
 
 Grade or GPA calculators, themes, social features, and AI summaries. Others do these. They don't help someone decide what to do next.
 
 ## Lines we don't cross
 
-- Student data never leaves the Canvas page: no servers, no analytics, no third-party requests.
+- Student data never leaves the Canvas page: no servers, no analytics, nothing about the student sent anywhere.
+- The only other network reads are Miami's two public event calendars (events.miamioh.edu and Miami Central). The service worker fetches them with no cookies and no referrer.
 - The only thing Docket writes to Canvas is the planner "mark done" override.

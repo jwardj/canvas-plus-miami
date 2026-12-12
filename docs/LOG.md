@@ -109,3 +109,15 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - Kept the yellow highlight alongside the button, though ui-designer notes next-up is now marked twice; dropping the highlight is a later call.
   - Fixed the stale `--red` comment ("header band only") myself.
 - Next candidates: signed out means gone (S); tick doesn't wreck the page (S, now merged with the stale-refresh item)
+
+## Josh's redirect: big bets, campus events, miamioh.edu look (2026-12-11 20:25, main session, not a numbered run)
+- Why: Josh, Dec 11: features must be 2 to 4 times better than Canvas, "the new default for all students", based on what people complain about; add Miami's newsletters and events so getting involved is easy; look a lot cleaner and more like Miami's websites.
+- Shipped:
+  - On campus this week: a Light Tan band under the coursework with Miami's public events for the next 7 days (events.miamioh.edu plus Miami Central, where student orgs post). Day tabs with counts, and quick filters: Food provided, Meet people, Career, Arts, Sports, Wellness. Staff-only and invitation-only events are dropped. Titles open the event page to RSVP. Miami's Canvas only.
+  - Looks like miamioh.edu: Georgia headlines (Miami's own serif), Lato/Proxima body, square corners, white panel, Light Tan bands, and the big red button with Miami's offset outline.
+  - Days 2 to 6 merged into one "Coming up" group (each row says its weekday), so the list is about half as tall and the campus band is in view.
+- Research: docs/RESEARCH.md (8 complaint themes with sources and the measured "2 to 4 times" targets). VISION.md now has 6 big bets, and BACKLOG.md has a new `## Now` section, worked top-down.
+- Protocol: ITERATE.md gains lean runs (no review panel while `## Now` has work, except every 4th run) to spend the remaining weekly usage on features.
+- Checks: tests 21/21 (4 new in test/campus.test.js: .ics unfolding/escapes/UTC/all-day/sign-in places/https-only links, staff and invitation-only filtering, window and repeat rules, one calendar failing). Live check: both real calendars load through `Campus.load(fetch)` in node. Not yet run inside real Chrome (needs the unpacked extension and a Canvas login).
+- Screens: docs/screens/miami-web-light.png, -dark.png, -narrow.png
+- Decided without Josh: the email newsletters themselves can't be read by an extension, so Docket reads the public calendars they're built from. The service worker fetches them because Miami Central's .ics has no CORS header; this adds host permissions for events.miamioh.edu, miamicentral.miamioh.edu and campusgroups.com (Chrome will show them). Version 0.2.0.

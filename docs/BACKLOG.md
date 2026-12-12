@@ -1,6 +1,16 @@
 # Backlog
 
-Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size. Trust bugs (wrong date, missing item, wrong done state, data leaving origin, another user's data) go first.
+Owned by product-manager. Keep it under 50 lines. Ordered by value; S/M/L = size. `## Now` is Josh's bar (Dec 11): big improvements, 2 to 4 times better than Canvas (see `docs/RESEARCH.md`). Work it top-down, one milestone per run. A trust bug in shipped work (wrong date, missing item, wrong done state, data leaving origin, another user's data) still jumps the queue.
+
+## Now (big bets, in order)
+- [ ] Bet 1, nothing drops off: merge `GET /api/v1/users/self/missing_submissions?filter[]=submittable` (all time) into the list, dedupe with planner items by assignment id; Overdue rows say how late ("2 days late"), upcoming within 24 h say "in 3 h", absolute date in `title` (M; research 1-2, ux7 #1)
+- [ ] Bet 2a, since you last looked: per-user snapshot (`/api/v1/users/self` id, key `docket:seen:<id>`, ids + due + graded only, no titles) in localStorage; one line under the headline: "Since Tue: 2 new, 1 moved (Lab 11 is now Thu 5 PM), 1 graded", each a link; Dismiss clears it (M; research 3)
+- [ ] Bet 2b, feedback and replies: "New feedback", "Graded 18/20", "3 replies" tags from planner `new_activity`, submissions `has_feedback`, `unread_count`; counted in the digest (S)
+- [ ] Bet 3, find anything due: search box in the panel (not the band), `/` focuses it, filters title and course across every group including Later and No due date; Esc clears (S; research 5)
+- [ ] Bet 4, reminders: off by default; turning it on asks Chrome for this Canvas host only (`chrome.permissions.request`), then a service-worker alarm every 30 min reads planner items and notifies once per item at 24 h and 3 h if not submitted; clicking opens the item (M; research 7)
+- [ ] Bet 5, big weeks: exams flagged (title or event matches exam, midterm, final, test; not "test cases") with a countdown; the runway names the heaviest day in the next 7 ("Tue: 3 things, 90 pts") (S/M)
+- [ ] Bet 6, campus part 2: save events you're interested in (saved first, local only); "Add to calendar" (.ics: Localist `localist_ics_url`, Miami Central built as a download); Miami "Dates & deadlines" (drop dates, registration) from Localist into the due list as events; research the API filter first (M; research 8)
+- [ ] Week progress: "6 of 11 done this week" next to the headline; ticked rows stay struck through until the next load (S; research 6, ux6 #3)
 
 ## Next
 - [ ] Signed out means gone: cache key per Canvas user id (none = no cached paint); 401 on save takes the refresh() 401 path; re-check url origin + hex color when reading cache (S, review5 #1-#3, review6 #4, review7 #1 #2)
@@ -14,14 +24,14 @@ Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size
 - [ ] No empty state until the first load succeeds; copy "Nothing open in your courses." (S, qa #2, ui5 #5)
 - [ ] Wrong labels/numbers: `shortCode` `\d{3,4}`, 2 dp, "1 point", blank-title fallback (S, qa #5)
 - [ ] Test the one write: stubbed-fetch test for `setDoneCanvas`/`csrf`; integer-check cached `overrideId`; readable 422 (missing csrf); PUT 404 retries once as POST (S, review5 #4, review7 #5)
-- [ ] Say how close or late: overdue "2 days late", within 24 h "in 3 h", absolute date in `title` (S, ux7 #1; Better Canvas formatTodoDate)
 - [ ] Follow Canvas, not the OS: theme from Canvas body luminance; `color-scheme` on `:host` + dark rules; 1px `--rule` edge, radius 6px; `.error` no tint; `header select{max-width:14em}`; then `.g-overdue summary` to `--ink-2` (S, ui6 #2 #4 #5, ui7 #2 + note)
-- [ ] Shorter list: "Rest of this week" group (days 3-7); tighter rows (`summary` 8px/2px, `.row` 5px); `.docket{max-width:760px}`; days 8-14 dashed; delete `.wknd .stack`; narrow: `.sum{text-wrap:balance}`, controls full-width under 640px, points in meta line (S, ui7 #3-#5, ux7 #4, ux6 #4 #5)
+- [ ] Shorter list, rest: tighter rows; days 8-14 dashed on the runway; narrow: `.sum{text-wrap:balance}`, controls full-width under 640px, points in meta line (S, ui7 #3-#5, ux6 #4 #5)
+- [ ] Campus band polish: event rows keep focus on the minute tick (done by `data-ev`); verify the service worker in real Chrome (host permissions, 2 MB .ics under a second); hide the band when both calendars fail twice (S)
 - [ ] Runway days are links that open and scroll to their group (S, ux7 #3)
 - [ ] Calendar events as a muted line, no checkbox (S, ux7 #5; Better Canvas To Do excludes events)
 - [ ] Screen reader: headers are h3, "Sunday, Dec 13, 1 item"; checkbox name fixed "Done: title, course"; sr ", next up" + forced-colors `Mark`; reduced motion `*, ::before, ::after` and 0 ms hide delay (S, a11y7 #2 #4 #5)
 - [ ] Runway a11y: forced-colors bars + today outline; dark today ring `--bad` (2.87:1), 1px bar edge (fallback bars 2.73-3.07:1); `.stack` aria-hidden (S, a11y7 #3)
-- [ ] Overdue never drops off: merge `/users/self/missing_submissions`, dedupe (M, ux6 #2; TfC). Summary "2 overdue, 1 missing", drop "worth N points" (S)
+- [ ] Summary "2 overdue, 1 missing", drop "worth N points" (S, after bet 1)
 - [ ] Undo in place: ticked row stays struck through until next load; later per-day "2 done" replaces Show done (S then M, ux6 #3, ux5 #2)
 - [ ] Feedback/Replies tags from `new_activity`, `has_feedback`, `unread_count` (S). "Add a to-do in Canvas" links the Planner (S, ux5 #1 #4)
 - [ ] Mount only when `#dashboard` exists (S). Long titles 2-line clamp (S). Tidy: one `when()` branch, one cache `save()`, `.gitattributes` LF (S). Toolbar badge: counts only (M). Harden normalize: `sub_assignment`, wiki `todo_date` (M). Keyboard j/k, x, Enter (S)
@@ -30,6 +40,7 @@ Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size
 - [ ] Toolbar popup (M); per-item effort (M); custom Canvas domains (M); course nicknames; hide/snooze; `.ics` export; icons + store listing (S each); Gradescope (L, research first)
 
 ## Shipped
+- [x] Dec 11, main session: miamioh.edu look (Georgia headlines, square corners, Light Tan bands, offset-outline red button); "On campus this week" band from events.miamioh.edu + Miami Central (day tabs, quick filters, staff and invite-only dropped); days 2-6 merged into "Coming up"
 - [x] Iter 7: due 00:00 counts as the day before ("Midnight"); big red "Open <next title>" button under the summary
 - [x] Iter 6: next-up skips past-due work; course labels survive null or missing courses
 - [x] Iter 5: keeps up with the clock: re-render each minute; on tab visible, refresh if last load > 30 min, else re-render

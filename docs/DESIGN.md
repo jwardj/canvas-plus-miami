@@ -1,6 +1,8 @@
 # Docket design rules
 
-Docket should feel like **Miami**: it uses Miami University's own brand colors (source: [miamioh.edu/brand/style](https://miamioh.edu/brand/style/)) and sits calmly on top of a busy Canvas page. The reference point Josh liked is *One Stop Planner (Unofficial)*, a Miami student's Chrome extension. It has a Miami Red header band with white text, a plain "unofficial, your data stays on this device" line, white panels, red primary buttons with outlined secondary ones, and nothing that reads as AI slop. His one ask for it was **a big red button for the main action**.
+Docket should feel like **Miami's own websites** (miamioh.edu, events.miamioh.edu): Miami's brand colors (source: [miamioh.edu/brand/style](https://miamioh.edu/brand/style/)), Georgia headlines over a plain sans, square corners, white panels with Light Tan bands, and solid red buttons. It sits calmly on top of a busy Canvas page. Josh, Dec 11: "everything needs to look a lot cleaner and like Miami's websites."
+
+What miamioh.edu actually does (read from its CSS and screenshots, Dec 11): `--font-serif: Georgia`, `--font-sans: proxima-nova, Arial`; border-radius 0 almost everywhere; a Miami Red header band with a darker utility strip; section bands in Light Tan #EDECE2; solid red buttons with a 2px red outline offset down and right; event titles in Miami Red bold sans on the events calendar; selected tabs underlined or solid red. The reference point Josh liked is *One Stop Planner (Unofficial)*, a Miami student's Chrome extension. It has a Miami Red header band with white text, a plain "unofficial, your data stays on this device" line, white panels, red primary buttons with outlined secondary ones, and nothing that reads as AI slop. His one ask for it was **a big red button for the main action**.
 
 **Spend boldness in one place.** The red band says "Miami". Corn Yellow marks the next thing to do. Everything else stays quiet.
 
@@ -14,10 +16,11 @@ Docket should feel like **Miami**: it uses Miami University's own brand colors (
 | Black | #000000 | `--ink` | Text only |
 | Medium Gray | #666666 | `--ink-2` | Secondary text |
 | Medium Tan | #CCC9B8 | `--rule` | Dividers, control borders |
+| Light Tan | #EDECE2 | `--band` | The campus band, runway wells (as Miami's section bands) |
 | Corn Yellow | #FDE778 | `--mark` | Next-up highlighter **only** (tertiary: "for emphasis, sparingly") |
 | Accent Red | #AD102A | `--bad` | Overdue, missing, errors |
 | Slate Blue | #3E5468 | `--focus` | Focus ring |
-| Light Tan / Dark Tan | #EDECE2 / #70685C | | Available for quiet fills or the dark theme |
+| Dark Tan | #70685C | | Available for the dark theme |
 
 Miami's rules, followed here:
 - Red and white dominate.
@@ -31,7 +34,9 @@ Dark theme has no brand spec. It's a warm dark (#1C1A17) with Warm White text an
 
 Course colors come from the student's own Canvas choices, and appear only as thin rules and runway bars.
 
-**Type:** Miami's web fonts (Gotham, Proxima Nova) are licensed, so Docket uses the system stack (Segoe UI Variable on Windows), the same as One Stop Planner. Tabular numerals for times and points. The summary sentence is the largest text, and sentence case is used everywhere: no all-caps labels, even though Miami print uses them.
+**Type:** headlines (the summary sentence, "On campus this week", the Docket name) in **Georgia**, which is miamioh.edu's own serif. Body in Miami's web sans stack: `proxima-nova` if installed, else **Lato** (Canvas already loads it, and it's close), then Segoe UI and Arial. Tabular numerals for times and points. The summary sentence is the largest text. Sentence case everywhere: no all-caps labels, even though Miami's site uses some.
+
+**Shape:** square corners on everything (Miami uses radius 0). The big red button carries Miami's offset outline; nothing else does. Selected filters and day tabs are solid Miami Red with white text. Event titles are Miami Red bold, as on events.miamioh.edu (Warm White in dark theme).
 
 ## Banned (these are the slop tells; reviewers score against this list)
 

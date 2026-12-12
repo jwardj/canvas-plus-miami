@@ -7,6 +7,7 @@
 <style>body { margin: 0; padding: 32px; background: #fff; } body.dark { background: #12110f; } @media (max-width: 640px) { body { padding: 12px; } }</style>
 <div id="host"></div>
 <script src="../src/docket.js"></script>
+<script src="../src/campus.js"></script>
 <script src="../src/ui.js"></script>
 <script src="fixtures.js"></script>
 <script>
@@ -14,7 +15,8 @@
   const host = document.getElementById('host');
   if (q.get('theme')) host.dataset.theme = q.get('theme');
   if (q.get('theme') === 'dark' || (!q.get('theme') && matchMedia('(prefers-color-scheme: dark)').matches)) document.body.classList.add('dark');
-  if (!q.has('keep')) sessionStorage.removeItem('docket:v1'); // ?keep reuses the last list, like a real page load
+  if (!q.has('keep')) { sessionStorage.removeItem('docket:v1'); sessionStorage.removeItem('docket:campus'); } // ?keep reuses the last lists, like a real page load
+  // ?campus=fail fails the campus calendars; ?campus=off hides the section (a non-Miami Canvas).
   // ?fail=401 makes the load fail as if Canvas signed you out.
   // ?loadMs= and ?saveMs= slow the fake Canvas down; window.saves logs every setDone call (for testing mark done).
   const wait = (ms) => new Promise((r) => setTimeout(r, +ms || 0));
@@ -25,6 +27,12 @@
     css: '../src/docket.css',
     now: () => new Date(Date.now() + skew),
     load: async (now) => { await wait(q.get('loadMs')); if (q.get('fail')) throw Object.assign(new Error(`Canvas answered ${q.get('fail')}`), { status: +q.get('fail') }); return DocketFixture(now).map((p) => Docket.normalize(p, DocketFixture.courses, DocketFixture.colors)); },
+    campus: q.get('campus') === 'off' ? null : async () => {
+      await wait(q.get('loadMs'));
+      if (q.get('campus') === 'fail') throw new Error('HTTP 503');
+      const t = new Date(Date.now() + skew), from = Docket.startOfDay(t), to = new Date(+from + 15 * Docket.DAY), f = DocketFixture.campus(t);
+      return { events: [...Campus.fromLocalist(f.localist), ...Campus.fromIcs(f.ics, from, to)], partial: '' };
+    },
     setDone: async (it, done) => { saves.push({ id: it.id, done, overrideId: it.overrideId ?? null }); await wait(q.get('saveMs')); return it.overrideId || Date.now(); },
   });
 </script>

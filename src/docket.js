@@ -60,7 +60,7 @@
   function groups(items, now = new Date(), { showDone = false } = {}) {
     const map = new Map();
     const put = (key, label, it) => { if (!map.has(key)) map.set(key, { key, label, items: [] }); map.get(key).items.push(it); };
-    const order = ['overdue', 'today', 'tomorrow', 'd2', 'd3', 'd4', 'd5', 'd6', 'later', 'undated', 'done'];
+    const order = ['overdue', 'today', 'tomorrow', 'week', 'later', 'undated', 'done'];
     for (const it of items) {
       if (it.type === 'announcement' || past(it, now)) continue;
       if (it.done) { if (showDone) put('done', 'Done', it); continue; }
@@ -70,7 +70,7 @@
       if (t < now.getTime()) put('overdue', 'Overdue', it);
       else if (d <= 0) put('today', 'Today', it); // -1 only when now is that exact midnight
       else if (d === 1) put('tomorrow', 'Tomorrow', it);
-      else if (d < 7) put(`d${d}`, dueDay(it.due).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }), it);
+      else if (d < 7) put('week', 'Coming up', it); // days 2-6 in one group: the runway already shows each day
       else put('later', 'Later', it);
     }
     return order.filter((k) => map.has(k)).map((k) => (map.get(k).items.sort(byDue), map.get(k)));
