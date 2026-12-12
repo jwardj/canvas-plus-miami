@@ -124,10 +124,16 @@
   // "ECE 287 Final, Benton 102" count but "test cases", "testbench" and "Final project report" don't.
   // Practice, review sessions, solutions and grade posts aren't the exam: "Exam review session", "Midterm grades posted".
   const isExam = (it) => (it.type === 'quiz' || it.type === 'calendar_event')
-    && (/\b(exams?|midterms?)\b/i.test(it.title) || /\b(final|test)\b(?!\s+[a-z])/i.test(it.title))
-    && !/\b(practice|review|prep|solutions?|grades?|makeup|sign-?up|study|mock|pre-test|self-test)\b/i.test(it.title);
+    && (/\b(exams?|mid-?terms?)\b/i.test(it.title) || /\b(final|(?<!-)test)\b(?!\s+[a-z])/i.test(it.title)) // "Self-test", "Pre-test" aren't
+    && !/\b(practice|review|prep|solutions?|grades?|makeup|sign-?up|study|mock|(?:pre|self|post)-test)\b/i.test(it.title);
   // Countdown in words for the exam tag: "today", "tomorrow", "in 3 days"; '' once it's past.
   const countdown = (due, now = new Date()) => { const d = due && !isNaN(due) ? dayDiff(due, now) : -1; return d < 0 || due < now ? '' : d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`; };
+
+  // Soonest open exam within 7 days, for the headline: "Midterm 2 in 4 days". Name = title up to its first colon or comma.
+  const nextExam = (items, now = new Date()) => {
+    const e = items.filter((i) => !i.done && isExam(i) && countdown(i.due, now) && dayDiff(i.due, now) < 7).sort(byDue)[0];
+    return e ? `${e.title.replace(/^[\s:,]+/, '').split(/[:,]/)[0].trim() || e.title} ${countdown(e.due, now)}` : '';
+  };
 
   // Heaviest day for the runway line, from days(): among days with 2+ open items, the most points (then most items).
   // null unless one day stands out: fewer than 2 items everywhere, a tie for the top, or a single item outweighing it means no line.
@@ -286,7 +292,7 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { DAY, startOfDay, dueDay, dayDiff, normalize, merge, relative, groups, days, isExam, countdown, heaviest, summary, headline, progress, nextUp, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, readCache, courseFilter, loadError, remindList, remindSave, reminders, nextReminder, dueText };
+  const api = { DAY, startOfDay, dueDay, dayDiff, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, nextUp, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, readCache, courseFilter, loadError, remindList, remindSave, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

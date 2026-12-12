@@ -144,10 +144,12 @@
         const wk = d.date.getDay() % 6 === 0 ? ' wknd' : '';
         const label = d.date.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
         const bars = d.items.map((it) => `<span class="bar" style="--c:${esc(colorOf(it))};--h:${(Math.max(5, it.points || 0) / max) * 100}%" title="${esc(`${it.course}: ${it.title}`)}"></span>`).join('');
-        return `<li class="day${i === 0 ? ' today' : ''}${wk}" aria-label="${esc(`${label}: ${d.items.length} due`)}">
-          <span class="stack">${bars}</span>
-          <span class="dl"><span>${d.date.toLocaleDateString(undefined, { weekday: 'short' })}</span>${d.date.getDate()}</span>
-        </li>`;
+        const inner = `<span class="stack">${bars}</span>
+          <span class="dl"><span>${d.date.toLocaleDateString(undefined, { weekday: 'short' })}</span>${d.date.getDate()}</span>`;
+        // A day with work is a button that jumps to its first item in the list below.
+        return `<li class="day${i === 0 ? ' today' : ''}${wk}">${d.items.length
+          ? `<button type="button" class="dbtn" data-act="day-${i}" data-id="${esc(d.items[0].id)}" aria-label="${esc(`${label}: ${d.items.length} due. Go to ${d.items[0].title}`)}">${inner}</button>`
+          : `<span class="dbtn" role="img" aria-label="${esc(`${label}: nothing due`)}">${inner}</span>`}</li>`;
       }).join('')}</ol>${h ? `<p class="heavy">Heaviest: ${esc(`${h.date.toLocaleDateString(undefined, { weekday: 'short' })} ${h.date.getDate()}, ${h.count} things${h.points ? `, ${h.points} pts` : ''}`)}</p>` : ''}`;
     }
 
@@ -206,10 +208,12 @@
       const next = D.nextUp(items, t);
       const gs = D.groups(D.search(items, state.q), t, { showDone: state.showDone, keep: state.keep }); // search narrows the list only, not the headline or runway
       const where = state.course ? ` in ${esc(state.course)}` : '', all = D.summary(state.items, t).week;
+      let exam;
       const sentence = [
         s.overdue ? `<span class="bad">${s.overdue} overdue.</span>` : '',
         state.loading && !state.at ? 'Loading your Canvas work…' : D.headline(s, where), // no list yet: not an empty week
-      ].join(' ') + (state.course ? ` <span class="all">${all !== s.week ? `(${all} in all courses) ` : ''}<button type="button" data-act="all">Show all</button></span>` : '');
+        (exam = D.nextExam(items, t)) ? `<span class="exam">${esc(`${exam}.`)}</span>` : '',
+      ].filter(Boolean).join(' ') + (state.course ? ` <span class="all">${all !== s.week ? `(${all} in all courses) ` : ''}<button type="button" data-act="all">Show all</button></span>` : '');
       const p = D.progress(items, t);
       const prog = p.total ? `<p class="prog">${p.done} of ${p.total} done this week${p.missing ? `. <span class="bad">${p.missing} missing overall</span>` : ''}</p>` : '';
       const status = state.loading ? 'Updating…' : state.at ? `Updated ${ago(t - state.at)}` : '';
@@ -301,6 +305,15 @@
     });
     // While searching every group is forced open; don't let that overwrite the student's own open/closed choice.
     shadow.addEventListener('toggle', (e) => { if (e.target.dataset?.key && !state.q.trim()) state.open[e.target.dataset.key] = e.target.open; }, true);
+    // Runway day -> its first item: clear a search that hides it, open its group, focus its title (or checkbox).
+    function jump(id) {
+      if (!box(id) && state.q) { state.q = ''; render(); }
+      const b = box(id), g = b?.closest('details');
+      if (!b) return;
+      if (g && !g.open) { g.open = true; state.open[g.dataset.key] = true; }
+      const el = link(id) || b;
+      el.focus({ preventScroll: true }); el.closest('.row').scrollIntoView({ block: 'center' });
+    }
     shadow.addEventListener('click', (e) => {
       if (e.target.getAttribute?.('aria-disabled') === 'true') return e.preventDefault(); // saving checkbox, or Refresh while loading
       const act = e.target.closest?.('[data-act]')?.dataset.act || '';
@@ -309,6 +322,7 @@
       if (act.startsWith('kind-')) { const k = act.slice(5); state.kind = state.kind === k ? '' : k; state.cday = null; state.call = false; localStorage.setItem('docket:kind', state.kind); render(); }
       if (act === 'all') { state.course = ''; localStorage.removeItem('docket:course'); render(); shadow.querySelector('[data-act="course"]').focus(); }
       if (act === 'call') { state.call = true; render(); }
+      if (act.startsWith('day-')) jump(e.target.closest('[data-act]').dataset.id);
       if (act === 'dismiss') { seenReset(); render(); (shadow.querySelector('[data-act="go"]') || shadow.querySelector('[data-act="refresh"]')).focus(); }
     });
 

@@ -74,7 +74,10 @@ header :focus-visible { outline-color: #fff; }
 
 /* Runway: 14 days of open work. Bar height = share of points, so heavy days look heavy. */
 .runway { list-style: none; margin: 0 0 14px; padding: 0; display: grid; grid-template-columns: repeat(14, 1fr); gap: 3px; }
-.day { display: flex; flex-direction: column; gap: 4px; }
+.day, .dbtn { display: flex; flex-direction: column; gap: 4px; }
+button.dbtn { width: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+button.dbtn:hover .dl { color: var(--ink); text-decoration: underline; }
+.day:not(.today) button.dbtn:hover .stack { box-shadow: inset 0 0 0 1px var(--ink-2); }
 .stack { height: 56px; display: flex; flex-direction: column-reverse; gap: 2px; padding: 3px; background: var(--band); }
 .wknd .stack { background: transparent; box-shadow: inset 0 0 0 1px var(--band); }
 .today .stack { box-shadow: inset 0 0 0 2px var(--red); }
@@ -82,6 +85,7 @@ header :focus-visible { outline-color: #fff; }
 .dl { display: flex; justify-content: center; gap: 3px; font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .today .dl { color: var(--ink); font-weight: 700; }
 .today .dl span { color: var(--bad); }
+.exam { white-space: nowrap; }
 .heavy { margin: -6px 0 14px; font-size: 13px; color: var(--ink-2); }
 
 /* List */

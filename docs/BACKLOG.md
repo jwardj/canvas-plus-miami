@@ -3,7 +3,6 @@
 Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size. `## Now` is Josh's bar (Dec 11): 2 to 4 times better than Canvas (`docs/RESEARCH.md`). One milestone per run. A trust bug in shipped work (wrong date, missing item, wrong done state, data leaving origin, another user's data) jumps the queue.
 
 ## Now (in order)
-- [ ] Bet 5, big weeks, part 2: runway days jump to their group; exam countdown in the headline when one is within 7 days ("Midterm 2 in 4 days"); hyphen edge cases ("Mid-term 2" missed, "Self-test" excluded by word list) (S, ux20 #5, qa21 #3)
 - [ ] Bet 6, campus part 2: save events (local); "Add to calendar" .ics; Miami "Dates & deadlines" as events; research the API filter first (M; research 8)
 
 ## Next
@@ -25,13 +24,14 @@ Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size
 - [ ] Screen reader + forced colors: h3 group headers with counts; "Done: title, course"; reduced motion `*, ::before, ::after`; selected filter/next-up use Highlight; disabled Refresh 2.88:1 (S, a11y20 #5, a11y16, a11y12 #5)
 - [ ] Test the one write: stubbed-fetch test for `setDoneCanvas`/`csrf`; 401 on save; PUT 404 retries as POST (S, review5 #4, review7 #5)
 - [ ] Code tidy: drop `*.campusgroups.com`; `use_dynamic_url` on docket.css; `progress()` local `work` shadows module `work`; one cache-write helper; failed-mount timers (S, review20 #3 #4, qa14)
+- [ ] Runway a11y: empty days as 14 separate "image" stops is noisy (aria-hidden + count in the runway label); day focus keyed by date, not index, across midnight (S, ui22, qa22)
 - [ ] Small: long titles get `title` tooltip / 2-line clamp; collapsed groups keyed by date; narrow layout; planner_note "+ To-do" (S each, qa20 #5, ux16 #4)
 
 ## Later
 - [ ] Item preview disclosure (first 200 chars, DOMParser) (M, ux20 #4); toolbar badge (M); j/k/x (S); custom Canvas domains (M); snooze; store listing; Gradescope (L)
 
 ## Shipped
-- [x] Iter 21: "Exam" tag + countdown on quizzes/events named final/midterm/exam/test (not review/practice/solutions); "Heaviest: Wed 16, 2 things, 150 pts" under the day strip
+- [x] Iter 21-22: "Exam" tag + countdown; "Midterm 2 in 4 days." in the headline; "Heaviest: Wed 16, 2 things, 150 pts"; runway days jump to their first item
 - [x] Iter 20: trust sweep: reminders off forgets everything; cache re-validated; points coerced; "Loading your Canvas work…"
 - [x] Iter 19: course filter headline "2 due in ENG 313 ... (8 in all courses) Show all"
 - [x] Iter 18: "1 of 8 done this week. 2 missing overall"; ticked rows stay struck through until the next load

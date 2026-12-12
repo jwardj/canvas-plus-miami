@@ -506,3 +506,15 @@ test('heaviest: most points among days with 2+ items, null when nothing stands o
   // Fixture: day 4 (Tue 15 at the test's now) has Lab 11 (50) and Midterm 2 (100).
   assert.deepEqual(D.heaviest(D.days(items, now)), { date: new Date(2026, 11, 15), count: 2, points: 150 });
 });
+
+test('isExam hyphens and nextExam headline phrase', () => {
+  const q = (title) => D.isExam({ title, type: 'quiz' });
+  for (const t of ['Mid-term 2', 'Mid-Term exam', 'Final-exam']) assert.equal(q(t), true, t);
+  for (const t of ['Self-test 4', 'Post-test', 'Pre-test', 'Mid-term review', 'Chapter 4 Exam Self-Test', 'Final Exam Pre-test', 'Exam 1 - Post-test']) assert.equal(q(t), false, t);
+  const ex = (title, due, done = false) => ({ id: title, title, type: 'quiz', due, done });
+  assert.equal(D.nextExam([ex('ECE 287 Final, Benton 102', new Date(2026, 11, 16, 9)), ex('Midterm 2: Amps', new Date(2026, 11, 14, 18))], now), 'Midterm 2 in 3 days');
+  assert.equal(D.nextExam([ex('Midterm 2: Amps', new Date(2026, 11, 14, 18), true)], now), '');
+  assert.equal(D.nextExam([ex('Final exam', new Date(2026, 11, 19, 9))], now), ''); // 8 days out
+  assert.equal(D.nextExam([ex(': Midterm 2', new Date(2026, 11, 13, 9))], now), 'Midterm 2 in 2 days');
+  assert.equal(D.nextExam([ex('Unit 3 Test', new Date(2026, 11, 12, 9))], now), 'Unit 3 Test tomorrow');
+});
