@@ -37,7 +37,7 @@
       item(101, 'calendar_event', 'ECE 287 Final Exam', at(now, 0, 10), null, {}, { plannable: { title: 'ECE 287 Final Exam', start_at: at(now, 0, 10), end_at: at(now, 0, 12), location_name: 'Benton 102' } }),
       item(null, 'planner_note', 'Email Prof. about final grade', at(now, 12, 12), null, {}, { context_type: undefined, context_name: undefined, html_url: '/api/v1/planner_notes/42' }),
       item(101, 'assignment', 'Optional: FPGA timing bonus challenge', null, 5),
-      item(103, 'assignment', 'Problem set 12: DTFT', at(now, -3, 23, 59), 20, { submitted: true, graded: true, has_feedback: true, submitted_at: at(now, -3, 21, 42) }, { new_activity: true }),
+      item(103, 'assignment', 'Problem set 12: DTFT', at(now, -3, 23, 59), 20, { submitted: true, graded: true, has_feedback: true, submitted_at: at(now, -3, 21, 42), score: 18 }, { new_activity: true }),
       item(102, 'quiz', 'Quiz 8: BJT biasing', at(now, -6, 9), 15, { submitted: true }),
       item(105, 'assignment', 'Reading response 9', at(now, -1, 23, 59), 10, { submitted: true, late: true, submitted_at: at(now, 0, 1, 15) }),
       item(102, 'quiz', 'Quiz 10: Frequency response', at(now, 0, 0, 30), 10, { submitted: true, submitted_at: at(now, 0, 0, 20) }), // done this week

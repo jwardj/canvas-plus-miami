@@ -1,7 +1,7 @@
 // Docket UI: renders into a shadow root so Canvas's CSS can't touch it (and ours can't leak out).
 (function (root) {
   const D = root.Docket;
-  const { esc, clockText: clock } = D; // one escaper and one clock, shared with docket.js
+  const { esc, clock } = D; // one escaper and one clock, shared with docket.js
   const TYPE = { quiz: 'Quiz', discussion_topic: 'Discussion', wiki_page: 'Page', calendar_event: 'Event', planner_note: 'Note', assessment_request: 'Peer review' };
   const FALLBACK = ['#2F6FB3', '#7A4FA0', '#2E8A6A', '#B5651D', '#A3366B', '#4F6B7A'];
 
@@ -39,9 +39,12 @@
     // link added once: no restyle flash per render. The status span lives outside .app so re-renders never replace it (and re-announce).
     shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><div class="app"></div><span class="sr" role="status" aria-live="polite"></span>`;
     const app = shadow.querySelector('.app'), say = (m) => { shadow.querySelector('[role="status"]').textContent = m; };
-    const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', showDone: localStorage.getItem('docket:done') === '1', at: 0, error: '', loading: true, saving: {}, saved: {},
+    const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', at: 0, error: '', loading: true, saving: {}, saved: {},
       cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', remind: false, keep: new Set(), badPh: new Set(), people: [], pat: 0, popen: {}, copied: '', target: D.target(localStorage.getItem('docket:target')), plans: {}, planKey: null, walk: null, weekAll: false, tday: null, peek: null };
-    const det = new Map(); // Peek: item id -> null (loading), {d} or {err}; kept for the session
+    let det = new Map(); // Peek: item id -> null (loading), {d} or {err}; a new map on every load and sign-out
+    // Reads one item's details into the map current when it starts, so an answer that lands after a refresh never fills the new map.
+    const fetchDet = (it) => { const m = det; if (!detail || !D.detailUrl(it) || m.has(it.id)) return;
+      m.set(it.id, null); detail(it).then((d) => m.set(it.id, { d }), () => m.set(it.id, { err: true })).then(() => m === det && state.peek === it.id && render()); };
     const colorOf = (it) => it.color || FALLBACK[Math.abs(String(it.courseId ?? it.course).split('').reduce((h, c) => h * 31 + c.charCodeAt(0), 7)) % FALLBACK.length];
 
     localStorage.removeItem('docket:v1'); // the item cache used to live here; it now ends with the tab
@@ -98,10 +101,11 @@
       state.loading = true; state.error = ''; state.loadErr = null; render();
       try {
         const started = Date.now();
-        const got = await load(now()); det.clear(); // Peek re-reads details from the fresh load
+        const got = await load(now()); det = new Map(); // Peek re-reads details from the fresh load
         for (const id of state.keep) if (!(state.saved[id]?.at >= started)) state.keep.delete(id); // a tick saved mid-load stays struck through
         state.items = D.overlay(got, state.saved, started); state.saved = {}; state.mpartial = !!got.partial;
         state.at = +now(); // same clock as render, so "Updated N min ago" and staleness agree
+        const pk = state.peek && state.items.find((i) => i.id === state.peek); if (pk) fetchDet(pk); // the open Peek reads again
         state.uid = user ? await user().catch(() => null) : null; // read every load: another login in this tab gets its own cache
         loadPlans();
         sessionStorage.setItem(cacheKey, JSON.stringify({ uid: state.uid, at: state.at, items: state.items, partial: state.mpartial }));
@@ -109,7 +113,7 @@
         pushRemind();
         refreshPeople();
       } catch (e) {
-        if (e.status === 401) { det.clear(); sessionStorage.removeItem(cacheKey); sessionStorage.removeItem('docket:people'); state.people = []; state.pat = 0; state.items = []; state.at = 0; state.uid = null; loadPlans(); if (state.remind) remind?.push([], null); } // signed out: drop the old login's list and reminders
+        if (e.status === 401) { det = new Map(); sessionStorage.removeItem(cacheKey); sessionStorage.removeItem('docket:people'); state.people = []; state.pat = 0; state.items = []; state.at = 0; state.uid = null; loadPlans(); if (state.remind) remind?.push([], null); } // signed out: drop the old login's list and reminders
         state.loadErr = e; state.error = D.loadError(e, state.items.length > 0);
       }
       state.loading = false; render();
@@ -162,15 +166,13 @@
     }
 
     function row(it, group, next, t) {
-      const tags = [
+      const tags = group === 'done' ? `<span>${esc(D.doneText(it, t))}</span>` : [
         TYPE[it.type],
         D.isExam(it) ? `<span><b class="tag">Exam</b>${it.done ? '' : ` ${esc(D.examCountdown(it, t))}`}</span>` : '',
         D.isExam(it) && D.examWhere(it) ? `<span>${esc(D.examWhere(it))}</span>` : '',
         D.isExam(it) && !it.done && it.score != null && D.examCountdown(it, t) ? `<span>${esc(D.standing(it.score, it.grade, state.target, true))}</span>` : '',
         it.missing && !it.done ? '<b class="tag bad">Missing</b>' : '',
         D.closed(it, t) && !it.done ? '<b class="tag">Closed</b>' : '',
-        it.done && it.graded ? '<b class="tag">Graded</b>' : '',
-        it.done && it.submittedAt ? `<span>Submitted ${esc(D.stamp(it.submittedAt, t))}</span>` : it.done && it.submitted && !it.graded ? '<b class="tag">Submitted</b>' : '',
         it.late ? '<b class="tag">Late</b>' : '',
         it.newFeedback ? '<b class="tag">New feedback</b>' : '',
         it.unread ? `<b class="tag">${esc(it.unread)} new repl${it.unread === 1 ? 'y' : 'ies'}</b>` : '',
@@ -337,11 +339,10 @@
     const brief = (c) => [c.score == null ? '' : D.scoreText(c.score, c.grade, state.target), `${c.left} left`].filter(Boolean).join(', ');
     const stripHtml = (cs) => (cs.some((c) => c.first) ? `<details class="cstrip" data-fold="cstrip" ${opened('cstrip')}><summary>${cs.filter((c) => c.first).length} courses</summary><ul aria-label="Your courses">${cs.filter((c) => c.first).map((c) => `<li style="--c:${esc(c.color)}">${filterBtn(c, 'cs', brief(c), `<b>${esc(c.code)}</b>${esc(brief(c))}`)}</li>`).join('')}</ul></details>` : '');
 
-    // The utility line under the list: "Updated just now. Refresh", Show done, then the reminder opt-in and what's true
+    // The utility line under the list: "Updated just now. Refresh", then the reminder opt-in and what's true
     // (next notice, nothing coming, or why it failed).
     function utilHtml(t, status) {
-      return `<div class="remind"><p><span><span class="status" aria-live="polite">${esc(status && !status.endsWith('…') ? `${status}.` : status)}</span> <button type="button" data-act="refresh" ${state.loading ? 'aria-disabled="true"' : ''}>Refresh</button></span>
-        <label class="chk"><input type="checkbox" data-act="done" ${state.showDone ? 'checked' : ''}> Show done</label></p>${remindHtml(t)}</div>`;
+      return `<div class="remind"><p><span><span class="status" aria-live="polite">${esc(status && !status.endsWith('…') ? `${status}.` : status)}</span> <button type="button" data-act="refresh" ${state.loading ? 'aria-disabled="true"' : ''}>Refresh</button></span></p>${remindHtml(t)}</div>`;
     }
     function remindHtml(t) {
       if (!remind) return '';
@@ -397,7 +398,7 @@
       const goUrl = lq?.url || pick?.url, pickName = pick && (D.isExam(pick) ? D.dropCode(pick.title) : pick.title);
       const shownItems = state.tday ? D.onDay(items, fin, state.tday) : items; // the row's own filing: a running window is today's
       // Events aren't work: no row, no checkbox. Each open one is a quiet line in its group's header; the leading exam shows only up top.
-      const gs = D.groups(D.search(shownItems, state.q, (i) => labels.get(D.courseKey(i)) ?? i.course), t, { showDone: state.showDone, keep: state.keep, plans: state.plans, fin: !!fin, row: fin && !state.q.trim() && !state.tday ? fin.row : null, open: lq?.id })
+      const gs = D.groups(D.search(shownItems, state.q, (i) => labels.get(D.courseKey(i)) ?? i.course), t, { keep: state.keep, plans: state.plans, row: fin && !state.q.trim() && !state.tday ? fin.row : null, open: lq?.id })
         // raw plans: a row ticked in Planned for today stays there. Search narrows the list only, not the headline or runway.
         // An exam on a finals day is a quiet line under its day (ex; the open exam only up top): groups() leaves it out of the rows, except the running exam's own quiz.
         .map((g) => ({ ...g, ex: g.day ? g.day.exams.filter((e) => e.id !== lead?.id) : [], evs: g.items.filter((i) => i.type === 'calendar_event' && !i.done && i !== lead),
@@ -411,15 +412,27 @@
         exam ? `<span class="exam">${esc(`${exam}.`)}</span>` : '',
       ].filter(Boolean).join(' ') + (state.course ? ` <span class="all">${all !== s.week ? `(${all} in all courses) ` : ''}<button type="button" data-act="all">Show all</button></span>` : '');
       byCourse = new Map(state.people.map((c) => [String(c.id), c]));
-      const p = D.progress(ticking(items), t);
-      // The week's count moves here when the headline names the pick; done of total is the bar's.
-      const prog = [pick ? D.headline(s, where) : '', p.missing ? `<span class="bad">${p.missing} missing overall.</span>` : '',
+      // Scoreboard: one labelled bar, a segment per item (a tick fills its segment at once). Finals: through the last exam day, exams left.
+      const p = D.progress(ticking(items), t, fin ? Math.max(7, fin.row.length) : 7), xl = fin ? fin.row.reduce((n, d) => n + d.exams.length, 0) : 0;
+      const score = [p.total ? `${p.done} of ${p.total} done` : '', p.pts ? `${p.got} of ${p.pts} pts turned in` : '', xl ? `${xl} exam${xl === 1 ? '' : 's'} left` : ''].filter(Boolean).join(', ');
+      const prog = [score ? esc(`${fin ? 'Finals' : 'This week'}: ${score}.`) : '',
         state.planKey && (walkIds.length || state.walk) ? `<button type="button" data-act="plan" aria-controls="dk-walkbox" aria-expanded="${!!state.walk}">Plan the rest (${walkIds.length})</button>` : ''].filter(Boolean).join(' ');
       const also = then.map((i) => `${short(i)} ${esc(dayWord(i, t))}`);
       // Then: not when Planned for today or Today already lists all of it; one shared day is named once ("Then, all today: A, B").
       const top = new Set(gs.filter((g) => ['planned', 'today', D.ymd(t)].includes(g.key)).flatMap((g) => g.items.map((i) => i.id))), dw = new Set(then.map((i) => dayWord(i, t)));
-      const after = also.length && !then.every((i) => top.has(i.id)) ? `<p class="also">${then.length > 1 && dw.size === 1 ? `Then, all ${esc([...dw][0])}: ${then.map(short).join(', ')}` : `Then ${also.join(', ')}`}</p>` : '';
+      const after = !fin && also.length && !then.every((i) => top.has(i.id)) ? `<p class="also">${then.length > 1 && dw.size === 1 ? `Then, all ${esc([...dw][0])}: ${then.map(short).join(', ')}` : `Then ${also.join(', ')}`}</p>` : '';
       const status = state.loading ? 'Updating…' : state.at ? `Updated ${ago(t - state.at)}` : '';
+      // One group: a quiet "free" line, an exam day with no work, or a fold of rows (Overdue carries the old-or-closed fold).
+      const groupHtml = (g, i, t) => (quiet(g) ? quietLine(gs, i, t) : g.day && !g.items.length && !g.evs.length ? `<p class="free x">${esc(`${dayHead(g, t)}: ${g.ex.map((e) => exLine(e, t)).join('; ')}`)}</p>` : `<details class="group g-${g.key}" data-key="${g.key}" ${state.q.trim() || (state.open[g.key] ?? !['later', 'undated'].includes(g.key)) ? 'open' : ''}>
+          <summary data-k="${esc(`g:${g.key}`)}"><span class="gl">${esc(g.day ? dayHead(g, t) : g.label)}</span>${g.items.length ? `<span class="n">${g.items.length}</span>` : ''}</summary>
+          ${g.ex.map((e) => `<p class="gev">${esc(exLine(e, t))}</p>`).join('')}${g.evs.map((e) => `<p class="gev">${esc(`${e.title} (${when(e, g.key)})`)}</p>`).join('')}
+          <ul>${cap(g, pick).map((it) => row(it, g.key, pick && it.id === pick.id, t)).join('')}${cap(g, pick).length < g.items.length ? `<li><button type="button" class="morerows" data-act="week-all">Show all ${g.items.length}</button></li>` : ''}${g.old ? `<li><details class="old" data-key="old" ${state.q.trim() || state.open.old ? 'open' : ''}>
+            <summary data-k="g:old">${g.old.length} old or closed</summary><ul>${g.old.map((it) => row(it, g.key, false, t)).join('')}</ul></details></li>` : ''}</ul>
+        </details>`);
+      // Done this week: closed until opened, right under Today (or where Today would be). Each row says what Canvas did with it.
+      const dl = p.items.filter((i) => i.done), list = gs.map((g, i) => groupHtml(g, i, t));
+      if (dl.length) list.splice(gs.findIndex((g) => g.key === 'today' || g.key === D.ymd(t)) + 1 || gs.filter((g) => g.key === 'planned' || g.key === 'overdue').length, 0,
+        `<details class="group g-done" data-key="done" ${state.open.done ? 'open' : ''}><summary data-k="g:done"><span class="gl">Done this week</span><span class="n">${dl.length}</span></summary><ul>${dl.map((it) => row(it, 'done', false, t)).join('')}</ul></details>`);
 
       const key = shadow.activeElement && keyOf(shadow.activeElement); // only move focus that was already in the panel
       const tops = ['.side', '.campus'].map((q) => shadow.querySelector(q)?.scrollTop || 0); // the right column keeps its scroll
@@ -443,21 +456,16 @@
         <div class="cols">${peekHtml(t)}<div class="work">
         ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ''}
         ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>`}
-        ${state.error && !state.items.length ? '' : `${fin ? timeline(fin, t) : p.total ? `<div class="wbar" role="img" aria-label="${esc(`${p.done} of ${p.total} done this week`)}">${segs(p.items)}</div>` : ''}
-        ${prog ? `<p class="prog">${prog}</p>` : ''}
+        ${state.error && !state.items.length ? '' : `${fin ? timeline(fin, t) : ''}
+        ${prog ? `<p class="prog">${prog}</p>` : ''}${p.total ? `<div class="wbar" aria-hidden="true">${segs(p.items)}</div>` : ''}
         ${walkHtml(t)}
         ${goUrl ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(goUrl)}">${esc(`Open ${lead ? D.examName(lead) : pickName}`)}</a></span>` : ''}
         ${after}
         ${state.mpartial ? '<p class="note">Some overdue work couldn\'t load. Refresh to try again.</p>' : ''}
         ${sinceHtml(t)}
         ${stripHtml(cs)}`}
-        ${gs.length ? '<h3 class="sr">Your work</h3>' : ''}
-        ${gs.length ? gs.map((g, i) => quiet(g) ? quietLine(gs, i, t) : g.day && !g.items.length && !g.evs.length ? `<p class="free x">${esc(`${dayHead(g, t)}: ${g.ex.map((e) => exLine(e, t)).join('; ')}`)}</p>` : `<details class="group g-${g.key}" data-key="${g.key}" ${state.q.trim() || (state.open[g.key] ?? !['later', 'undated', 'done'].includes(g.key)) ? 'open' : ''}>
-          <summary data-k="${esc(`g:${g.key}`)}"><span class="gl">${esc(g.day ? dayHead(g, t) : g.label)}</span>${g.items.length + (g.extra || 0) ? `<span class="n">${g.items.length + (g.extra || 0)}</span>` : ''}</summary>
-          ${g.ex.map((e) => `<p class="gev">${esc(exLine(e, t))}</p>`).join('')}${g.evs.map((e) => `<p class="gev">${esc(`${e.title} (${when(e, g.key)})`)}</p>`).join('')}
-          <ul>${g.key === 'overdue' && g.items.length ? '<li class="sub">Still accepted</li>' : ''}${cap(g, pick).map((it) => row(it, g.key, pick && it.id === pick.id, t)).join('')}${cap(g, pick).length < g.items.length ? `<li><button type="button" class="morerows" data-act="week-all">Show all ${g.items.length}</button></li>` : ''}${g.old ? `<li><details class="old" data-key="old" ${state.q.trim() || state.open.old ? 'open' : ''}>
-            <summary data-k="g:old">${[g.extra ? `${g.extra} more with no close date` : '', g.old.length - g.extra ? `${g.old.length - g.extra} old or closed` : ''].filter(Boolean).join(', ')}</summary><ul>${g.old.map((it) => row(it, g.key, false, t)).join('')}</ul></details></li>` : ''}</ul>
-        </details>`).join('') : state.tday ? '<p class="empty">Nothing due that day.</p>' : state.q.trim() ? `<p class="empty">Nothing matches "${esc(state.q.trim())}".</p>` : state.loading || state.error || state.mpartial ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
+        ${list.length ? '<h3 class="sr">Your work</h3>' : ''}${list.join('')}
+        ${gs.length ? '' : state.tday ? '<p class="empty">Nothing due that day.</p>' : state.q.trim() ? `<p class="empty">Nothing matches "${esc(state.q.trim())}".</p>` : state.loading || state.error || state.mpartial ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
         ${utilHtml(t, status)}
         </div>${side ? `<div class="side">${side}</div>` : ''}</div>
       </section>`;
@@ -496,7 +504,6 @@
       if (el.dataset.plan != null) { // Do on: saved at once, no Canvas write
         savePlans(el.dataset.plan, el.value); render(); return say(el.value ? `Do on ${dayLabel(el.value, now())}` : 'Not planned');
       }
-      if (el.dataset.act === 'done') { state.showDone = el.checked; localStorage.setItem('docket:done', el.checked ? '1' : ''); return render(); }
       if (el.dataset.act === 'remind') {
         const on = el.checked; // read once: a second click during the await must not change this one's outcome
         state.remind = on; state.rerr = '';
@@ -537,7 +544,7 @@
       if (!it) return;
       state.peek = id;
       if (det.get(id)?.err) det.delete(id);
-      if (detail && D.detailUrl(it) && !det.has(id)) { det.set(id, null); detail(it).then((d) => det.set(id, { d }), () => det.set(id, { err: true })).then(() => state.peek === id && render()); }
+      fetchDet(it);
       render(); const h = shadow.querySelector('.peek h3'); h.focus({ preventScroll: true }); h.closest('.peek').scrollIntoView({ block: 'nearest' });
     }
     // Closing hands focus back to the row's title (its group opened if it was folded).

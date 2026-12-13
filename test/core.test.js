@@ -17,10 +17,10 @@ test('done follows Canvas: override wins, else submission', () => {
   assert.equal(D.normalize({ ...p, submissions: { submitted: true, redo_request: true } }).done, false);
 });
 
-test('groups come out in order and skip done unless asked', () => {
+test('groups come out in order and skip done work', () => {
   const keys = D.groups(items, now).map((g) => g.key);
   assert.deepEqual(keys, ['overdue', 'today', 'tomorrow', 'week', 'later', 'undated']);
-  assert.equal(D.groups(items, now, { showDone: true }).at(-1).key, 'done');
+  assert.ok(!D.groups(items, now).some((g) => g.items.some((i) => i.done)));
   const overdue = D.groups(items, now)[0].items.map((i) => i.title);
   assert.deepEqual(overdue, ['Lab 12 prelab: DFT in MATLAB', 'Lab 10 prelab: UART receiver', 'Homework 11: Joint distributions']); // soonest close first, no close date last
 });
@@ -61,7 +61,7 @@ test('events and announcements are never overdue; all-day events are due at end 
   assert.deepEqual(gs[0].items.map((i) => i.title), ['All day']);
   assert.equal(gs[0].items[0].due.getTime(), new Date(2026, 11, 12, 23, 59, 59, 999).getTime());
   assert.equal(D.summary(its, now).overdue, 0);
-  const all = D.groups(its, now, { showDone: true }).flatMap((g) => g.items.map((i) => i.title));
+  const all = D.groups(its, now).flatMap((g) => g.items.map((i) => i.title));
   assert.ok(!all.includes('Ann') && !all.includes('Lecture 9am'));
 });
 
@@ -467,23 +467,25 @@ test('nextReminder: earliest 24 h or 3 h notice strictly after now', () => {
   assert.equal(D.nextReminder([], t), null);
 });
 
-test('progress: one set, open work due now through day 6 plus done work due in the last 7 days', () => {
+test('progress: one set, open and done work due from 6 days ago through day 6', () => {
   // Open (Fri-Thu, as summary's week): memo, reflection, Quiz 9, demo, HW 12, Lab 11, Midterm 2, PS 13, peer review. Done: PS 12 (Tue),
   // Quiz 8 (Sat, day -6), Reading response 9, Quiz 10, Lab 11 writeup. Overdue open work (HW 11, Lab 10/12 prelabs), events, the
   // announcement, Final project report (day 9) and the old/closed fold are out. HW 11 and closed Lab 9 prelab are missing.
   const pr = (l, t = now) => { const p = D.progress(l, t); return { done: p.done, total: p.total, missing: p.missing }; };
-  assert.deepEqual(pr(items), { done: 5, total: 14, missing: 2 });
+  assert.deepEqual(pr(items), { done: 5, total: 17, missing: 2 }); // iter 45: plus the 3 overdue prelabs/HW 11, so a tick never moves the total
   const it = (o) => ({ id: 'x', type: 'assignment', title: 'T', points: 10, due: new Date(2026, 11, 13, 12), done: false, missing: false, ...o });
   assert.deepEqual(pr([it({ type: 'calendar_event' }), it({ type: 'announcement' }), it({ due: new Date(2026, 11, 18, 9) }), it({ due: null })]), { done: 0, total: 0, missing: 0 });
   assert.deepEqual(pr([it({ done: true, due: new Date(2026, 11, 11, 8) }), it({ missing: true, due: new Date(2026, 9, 1) }), it({ missing: true, done: true })]), { done: 2, total: 2, missing: 1 });
-  // qa37 #2: at 3 PM one open item due 9 AM the same day is overdue, never "0 of 1 done".
+  // qa37 #2 / qa45 #3: at 3 PM an open item due 9 AM is overdue and still in the set ("0 of 1 done"), so ticking it reads "1 of 1", never "1 of 2".
   const three = new Date(2026, 11, 11, 15), nine = [it({ due: new Date(2026, 11, 11, 9) })];
   assert.equal(D.summary(nine, three).overdue, 1);
-  assert.equal(D.progress(nine, three).total, 0);
+  assert.deepEqual([pr(nine, three), pr([{ ...nine[0], done: true }], three)], [{ done: 0, total: 1, missing: 0 }, { done: 1, total: 1, missing: 0 }]);
+  const ticked = items.map((i) => (i.title.startsWith('Homework 11') ? { ...i, done: true } : i)); // the fixture's overdue HW 11, ticked
+  assert.deepEqual([pr(ticked).done, pr(ticked).total], [6, 17]);
   // Work finished Mon-Wed still counts on Fri; done 7+ days ago doesn't.
   assert.deepEqual(pr([it({ done: true, due: new Date(2026, 11, 7, 9) }), it({ done: true, due: new Date(2026, 11, 9, 23, 59) }), it({ done: true, due: new Date(2026, 11, 4, 9) })]), { done: 2, total: 2, missing: 0 });
-  // The bar's open count is the headline's week number, all day long, with and without the lab's done and overdue work.
-  for (let h = 0; h < 48; h += 1.5) { const t = new Date(+now + h * 36e5); const p = D.progress(items, t); assert.equal(p.total - p.done, D.summary(items, t).week, `at +${h} h`); }
+  // The bar's open count is the headline's week number plus its overdue count (all of the fixture's is under 7 days late), all day long.
+  for (let h = 0; h < 48; h += 1.5) { const t = new Date(+now + h * 36e5), p = D.progress(items, t), s = D.summary(items, t); assert.equal(p.total - p.done, s.week + s.overdue, `at +${h} h`); }
   assert.deepEqual(D.progress(items, now).items.map((i) => i.due), D.progress(items, now).items.map((i) => i.due).sort((a, b) => a - b)); // by due, for the bar
 });
 
@@ -501,7 +503,7 @@ test('qa37 #1: courses sharing a short code stay separate, by course id', () => 
   assert.equal(D.courseFilter('106', keys), '106');
   const pc = D.perCourse(its, now, 'B').filter((c) => c.code === 'ECE 306');
   assert.deepEqual(pc.map((c) => [c.id, c.left]), [[103, 2], [106, 1]]);
-  assert.deepEqual(pc.map((c) => [c.week.done, c.week.total, c.late]), [[1, 3, 0], [1, 1, 1]]); // the lab's overdue prelab isn't in its week, so no "Week cleared" while it's late
+  assert.deepEqual(pc.map((c) => [c.week.done, c.week.total, c.late]), [[1, 3, 0], [1, 2, 1]]); // the lab's overdue prelab is in its week (iter 45), and no "Week cleared" while it's late
   // qa37 fix: the section label is searchable; an old-fold item counts against "Week cleared".
   const shown = (i) => opts.find((o) => o.key === D.courseKey(i)).label;
   assert.deepEqual(D.search(its, '306 L', shown).map((i) => i.title).sort(), ['Lab 11 writeup: Sampling', 'Lab 12 prelab: DFT in MATLAB']);
@@ -718,16 +720,14 @@ test('finals week: old or closed overdue work folds away, never next up, not in 
   assert.ok(find('Lab 9 prelab').lockAt < now && D.closed(find('Lab 9 prelab'), now));
 });
 
-test('finals week: an exam today takes the main button until it ends', () => {
+test('finals week: the headline names a linked exam running today first, until it ends', () => {
   const linked = items.map((i) => ({ ...i, url: `/x/${i.id}` })); // node has no location, so normalize drops links
   const exam = linked.find((i) => i.title === 'ECE 287 Final Exam'); // today 10:00-12:00
-  assert.equal(D.examNow(linked, now).title, 'ECE 287 Final Exam'); // 10:30: running; the take-home (ends tomorrow) is later
-  assert.match(D.nextExam(linked, now), /^ECE 287 Final Exam /); // headline names the exam the button opens
-  assert.equal(D.examNow(linked, new Date(2026, 11, 11, 8)).title, 'ECE 287 Final Exam');
-  assert.equal(D.examNow([exam], new Date(2026, 11, 11, 12, 1)), null); // ended
-  assert.equal(D.examNow([{ ...exam, done: true }], now), null);
-  assert.equal(D.examNow([{ ...exam, url: null }], now), null); // nothing to open: next up keeps the button
-  assert.equal(D.examNow(linked.filter((i) => i.title.startsWith('Midterm 2')), now), null); // in 4 days
+  assert.equal(D.nextExam(linked, now), 'ECE 287 Final Exam today'); // 10:30: running; the take-home (ends tomorrow) is later
+  assert.equal(D.nextExam(linked, new Date(2026, 11, 11, 8)), 'ECE 287 Final Exam today');
+  assert.equal(D.nextExam([exam], new Date(2026, 11, 11, 12, 1)), ''); // ended
+  assert.equal(D.nextExam([{ ...exam, done: true }], now), '');
+  assert.equal(D.nextExam(linked.filter((i) => i.title.startsWith('Midterm 2')), now), 'Midterm 2 in 4 days');
 });
 
 test('finals week: exam meta shows until when and where, only what Canvas gave', () => {
@@ -1032,4 +1032,51 @@ test('qa44 #2: Peek status says Redo requested or Excused before graded or submi
   const n = (sub) => D.normalize({ plannable_type: 'assignment', plannable_id: 1, plannable: {}, submissions: sub }).done;
   assert.deepEqual([n({ graded: true, redo_request: true }), n({ submitted: true, graded: true, redo_request: true }), n({ graded: true }), n({ excused: true, redo_request: true })], [false, false, true, true]);
   assert.equal(D.r2(26 / 3), 8.67); // Peek's Points fact
+});
+
+// Iteration 45: finished work you can see, one scoreboard; riders.
+test('iter 45: progress counts work finished this week, with points done of total', () => {
+  const it = (o) => ({ id: o.title, type: 'assignment', title: 'T', points: 10, due: new Date(2026, 11, 13, 12), done: false, ...o });
+  const early = it({ title: 'early', done: true, due: new Date(2026, 11, 20, 23, 59), submittedAt: new Date(2026, 11, 9, 22) }); // day 9, turned in Wed
+  const stale = it({ title: 'stale', done: true, due: new Date(2026, 11, 20, 23, 59), submittedAt: new Date(2026, 10, 30, 22) }); // turned in 11 days ago
+  const lastWk = it({ title: 'lastWk', done: true, due: new Date(2026, 11, 2, 23, 59), submittedAt: new Date(2026, 11, 7, 22) }); // due 9 days ago, turned in late Mon
+  const far = it({ title: 'far', done: true, points: 50, due: new Date(2027, 0, 20, 23, 59), submittedAt: new Date(2026, 11, 10, 22) }); // qa45 #1: due next month
+  const p = D.progress([early, stale, lastWk, far, it({ title: 'open' }), it({ title: 'later', due: new Date(2026, 11, 19, 9), points: 50 })], now);
+  assert.deepEqual([p.items.map((i) => i.title), p.done, p.total, p.got, p.pts], [['lastWk', 'open'], 1, 2, 10, 20]); // early work counts once its due day is in the window
+  assert.deepEqual(D.progress([early, stale, far], now, 10).items.map((i) => i.title), ['early', 'stale']); // finals window reaches day 9 (done work due in it counts); never next month
+  assert.deepEqual(D.progress([it({ title: 'later', due: new Date(2026, 11, 19, 9) })], now, 10).total, 1); // finals: through the last exam day
+  assert.deepEqual([D.progress(items, now).done, D.progress(items, now).got], [5, 75]); // PS 12, Quiz 8, RR 9, Quiz 10, Lab 11 writeup
+});
+
+test('iter 45: doneText says what Canvas did with finished work', () => {
+  const t = new Date(2026, 11, 11, 10, 30), sub = new Date(2026, 11, 8, 23, 42);
+  const d = (o) => D.doneText({ done: true, points: 20, ...o }, t);
+  assert.equal(d({ graded: true, got: 18 }), 'Graded 18/20');
+  assert.equal(d({ graded: true, got: 7.456, points: null }), 'Graded 7.46 pts');
+  assert.equal(d({ graded: true }), 'Graded');
+  assert.match(d({ submitted: true, submittedAt: sub }), /^Submitted Tue 11:42\sPM, waiting for grade$/);
+  assert.equal(d({ submitted: true }), 'Submitted, waiting for grade');
+  assert.equal(d({ excused: true, graded: true }), 'Excused');
+  assert.equal(d({ redo: true, graded: true, got: 12 }), 'Redo requested'); // qa45 #2: marked done in Canvas, but a redo is asked for
+  assert.equal(D.doneText({ ...D.normalize({ plannable_type: 'assignment', plannable_id: 1, planner_override: { id: 2, marked_complete: true }, submissions: { redo_request: true, graded: true, score: 12 }, plannable: { title: 'A', points_possible: 20 } }), done: true }), 'Redo requested');
+  assert.equal(d({}), 'Marked done');
+  const p = { plannable_type: 'assignment', plannable_id: 1, plannable: { title: 'A', due_at: '2026-12-08T12:00:00Z' } };
+  assert.deepEqual(['graded', 'got'].map((k) => D.normalize({ ...p, submissions: { workflow_state: 'graded', score: '18' } })[k]), [true, 18]);
+  assert.equal(D.normalize({ ...p, submissions: { score: 'x' } }).got, null);
+  assert.equal(d({ ...find('Problem set 12'), done: true }), 'Graded 18/20'); // the fixture's graded row
+});
+
+test('qa45 #1: all_day only moves calendar events; an assignment due_at is an exact instant', () => {
+  const due = '2026-12-14T16:30:00Z';
+  const a = D.normalize({ plannable_type: 'assignment', plannable_id: 1, plannable: { title: 'A', due_at: due, all_day: true, all_day_date: '2026-12-20' } });
+  assert.deepEqual([+a.due, a.allDay], [+new Date(due), false]);
+  const e = D.normalize({ plannable_type: 'calendar_event', plannable_id: 2, plannable_date: due, plannable: { title: 'E', all_day: true, all_day_date: '2026-12-20' } });
+  assert.deepEqual([+e.due, e.allDay], [+new Date(2026, 11, 20, 23, 59, 59, 999), true]);
+});
+
+test('review45 #2: cached ids go through pos (positive integers from numbers or strings only); got revives as a number', () => {
+  const raw = (o) => JSON.stringify({ uid: 1, at: 0, items: [{ id: 'a', type: 'assignment', title: 'A', ...o }] });
+  for (const v of [true, [7], -3, 0, 1.5, '', '7x', null]) assert.deepEqual([D.readCache(raw({ overrideId: v, plannableId: v }), 1).items[0].overrideId, D.readCache(raw({ plannableId: v }), 1).items[0].plannableId], [null, null], String(v));
+  assert.deepEqual(['overrideId', 'plannableId', 'got'].map((k) => D.readCache(raw({ overrideId: '12', plannableId: 9, got: '18' }), 1).items[0][k]), [12, 9, 18]);
+  assert.equal(D.readCache(raw({ got: {} }), 1).items[0].got, null);
 });

@@ -601,3 +601,20 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - Left for later (qa): ticking a merged quiz moves it to its due day as a struck row; a planned exam quiz shows in Planned and in its exam day's line.
   - Manifest 0.2.36 → 0.2.37.
 - Next candidates: Finals scoreboard plus finished work; Peek follow-ups.
+
+## Iteration 45: Finished work you can see, one finals scoreboard (2026-12-13 08:30)
+- Why: the full panel ran at 04:17 in a run that died after the product-manager step (BACKLOG and VISION edited, no code). Its pick, top of `## Now`, came from ux45 #1 #5 #7, ui45 #2, ux44 #1 #4, ux41 #5 and ux42 #3: progress was grey text mid-sentence, and finished work sat behind a "Show done" checkbox and vanished on reload. Riders: assignments marked `all_day` (qa45 #1), the Peek cache surviving a refresh (qa45 #2, review45 #1), and work after the last exam folded into Later (qa45 #3).
+- Shipped:
+  - A labelled bar under the exam timeline: "Finals: 5 of 18 done, 75 of 535 pts turned in, 6 exams left." One segment per item in its course colour; ticking a row fills its segment at once.
+  - A "Done this week" fold under Today, with each row saying "Graded 18/20", "Submitted Fri 4:05 PM, waiting for grade", "Redo requested" or "Marked done". The Show done checkbox is gone.
+  - Every overdue item the headline counts is a row (no-close-date ones included); the fold says just "2 old or closed"; "Still accepted" is gone. In finals, days after the last exam get their own group.
+- Checks: tests 130→134/134. ui-designer: 3/3 pass, slop 1.0→1.0; three fixes made in the fix round (stale CSS comment, the fold's count in the count column, "pts turned in" so it doesn't read as a grade). qa-expert: check 3 and the riders passed. Check 1 failed on wrong data: work submitted early but due weeks out counted toward this week, and ticking an overdue item grew the total. Check 2 failed because a redo-requested item said "Graded". All three were fixed with tests in the fix round. I did not re-run the reviewers after it; I checked tests and screenshots myself.
+- Screens: docs/screens/iter-45-light.png
+- Decided without Josh:
+  - Recovery: the dirty tree was only the dead run's BACKLOG/VISION edits. I did not commit it as a separate "recovered" iteration. I treated this run as iteration 45, built the goal that panel had already picked, and did not re-run the panel. The lock was 4 h old, so stale.
+  - Role subagent types weren't available, so each role ran as a general-purpose agent with its role file's project context (and told to read the full file).
+  - The backlog wrote the scoreboard and done rows with " · ", which DESIGN.md bans (`A · B · C` meta strings), so I used commas.
+  - The scoreboard set is open and done work due from 6 days ago through the end of the window (7 days, or to the last exam in finals), not old or closed. That keeps the total stable when you tick something. Course cards use the same set, so a card can read "1 of 2" where it read "1 of 1".
+  - Graded scores come from the planner's `submissions.score`, which QA thinks Canvas may not send. If it doesn't, live rows say just "Graded". Logged in Next to confirm against a real response.
+  - `## Now` is left empty so the next run holds the full panel. Manifest 0.2.37 → 0.2.38. src 1913 → 1926 lines.
+- Next candidates: Done-fold follow-ups (confirm `score` source); Calm the top, round 2.

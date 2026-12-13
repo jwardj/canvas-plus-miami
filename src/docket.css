@@ -125,6 +125,7 @@ header :focus-visible { outline-color: #fff; }
 .cw { color: var(--ink-2); }
 .prog { margin: -4px 0 12px; font-size: 13px; color: var(--ink-2); }
 .sum + .prog { margin-top: -10px; }
+.prog + .wbar { margin-top: -6px; }
 .prog button, .remind button { padding: 0; border: 0; }
 /* Plan the rest: inline, one item at a time, between two rules. */
 .walk { margin: -2px 0 14px; padding: 8px 0 10px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); font-size: 13px; }
@@ -169,8 +170,6 @@ details[open] > summary::before { transform: rotate(45deg); }
 /* Old or closed overdue work: one quiet collapsed line at the end of Overdue. */
 .g-overdue .old summary { color: var(--ink-2); font-weight: 400; padding: 6px 0; }
 .old ul { margin: 0; }
-/* "Still accepted": a quiet sub-label over the overdue work Canvas still takes. */
-.g-overdue .sub { padding: 0 0 2px 14px; font-size: 13px; color: var(--ink-2); }
 ul { list-style: none; margin: 0 0 10px; padding: 0; }
 
 .row { display: grid; grid-template-columns: 20px 3px 1fr auto 56px; align-items: center; column-gap: 12px; padding: 7px 0; }
