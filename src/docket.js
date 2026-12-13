@@ -50,7 +50,7 @@
     // Same rule as Canvas's planner: an explicit override wins, otherwise the submission decides.
     // Graded but missing (a zero for nothing turned in) is still open, and so is anything with a redo requested.
     const done = override ? !!override.marked_complete
-      : !!((!sub.redo_request && (sub.submitted || (sub.graded && !sub.missing))) || sub.excused);
+      : !!((!sub.redo_request && (sub.submitted || (sub.graded && !sub.missing))) || sub.excused || (p.plannable_type === 'assessment_request' && pl.workflow_state === 'completed')); // a peer review is done when Canvas says completed
     const date = (v) => (v && !isNaN(new Date(v)) ? new Date(v) : null);
     const color = colors[`course_${p.course_id}`];
     return {
@@ -120,7 +120,7 @@
   // Today, Tomorrow and Coming up; work after the last exam day but within 7 days gets its own day group (no exams), later work is Later.
   // Every overdue item the headline counts is a row in Overdue; .old holds old or closed work only.
   // With row, an exam a row day lists (an unpaired quiz, an event, a merged quiz) shows once, in that day's heading, not as a row; open: the
-  // running exam's own quiz id, which keeps its tickable row. A merged quiz files on its block's day (as finals().row and onDay), not its due day.
+  // running exam's own quiz id, which keeps its tickable row. A merged quiz files on its block's day (as finals().row), not its due day.
   function groups(items, now = new Date(), { keep = null, plans = {}, row = null, open = null } = {}) {
     const map = new Map(), today = ymd(now), qday = new Map((row || []).flatMap((r) => r.exams.filter((e) => e.quiz).map((e) => [e.quiz.id, r.day])));
     const head = new Set([...qday.keys(), ...(row || []).flatMap((r) => r.exams.map((e) => e.id))]);
@@ -202,7 +202,8 @@
     return (it.type === 'quiz' || it.type === 'calendar_event')
       && (/\b(exams?|mid-?terms?)\b/i.test(head) || /\b(final|(?<!-)test)\b(?!\s+(?!quiz\b)[a-z])/i.test(head)) // "Self-test", "Pre-test" aren't
       && !/\b(practice|review|prep|solutions?|grades?|makeup|sign[-\s]?ups?|study|mock|feedback|surveys?|wrappers?|corrections?|accommodation\s+requests?|reflections?|(?:pre|self|post)-test|room\s+assignments?|seating(?:\s+charts?)?)\b/i.test(t)
-      && !/\b(break|office\s+hours?|help|q\s*&\s*a|sessions?|schedules?|opens|(?:exams?|finals?|mid-?terms?)\s+weeks?|no[-\s]+(?:exams?|class(?:es)?|finals?|mid-?terms?|tests?))\b/i.test(head); }; // "Midterm break", "No exam", "No class: exam week"
+      && !/\b(break|office\s+hours?|help|q\s*&\s*a|sessions?|schedules?|opens|(?:exams?|finals?|mid-?terms?)\s+weeks?|no[-\s]+(?:exams?|class(?:es)?|finals?|mid-?terms?|tests?))\b/i.test(head)
+      && !/\b(begins?|ends?|period|last\s+day|deadline|info(?:rmation)?|location|conflicts?|forms?(?!\s+\w)|regrades?|bring)\b/i.test(head.split(/[:,]/)[0]); }; // notices, not "Final Exam, Location: Benton 102" // "Midterm break", "No exam", "No class: exam week"
   // Countdown in words for the exam tag: "today", "tomorrow", "in 3 days"; '' once it's past.
   // end: a timed event still running reads "today" until it ends, even one that started days ago. ev: see dueDay.
   const countdown = (due, now = new Date(), end = null, ev = false) => {
@@ -221,12 +222,12 @@
   const examName = (e) => { const t = dropCode(e.title); return t.replace(/^[\s:,]+/, '').split(/[:,]/)[0].trim() || t; };
   // Soonest open exam within 7 days, for the headline: "Midterm 2 in 4 days". Name = title up to its first colon or comma.
   const nextExam = (items, now = new Date()) => {
-    const e = items.filter((i) => !i.done && i.url && !old(i, now) && isExam(i) && examCountdown(i, now) === 'today').sort((a, b) => (a.end || a.due) - (b.end || b.due))[0] // running today with a link: the button's exam
+    items = live(items); const e = items.filter((i) => !i.done && i.url && !old(i, now) && isExam(i) && examCountdown(i, now) === 'today').sort((a, b) => (a.end || a.due) - (b.end || b.due))[0] // running today with a link: the button's exam
       || items.filter((i) => !i.done && isExam(i) && examCountdown(i, now) && dayDiff(i.due, now, isEv(i)) < 7).sort(byDue)[0];
     return e ? `${examName(e)} ${examCountdown(e, now)}` : '';
   };
 
-  // ---- Finals week: in Miami's exam week (campus examWeek) or with 2+ finals in the next 10 days, the exam timeline replaces the week bar ----
+  // ---- Finals week: in Miami's exam week (campus examWeek) or with 2+ finals in the next 10 days, the finals board replaces the week bar ----
   // Exams: open, not over, through day 10. A quiz and a calendar event for the same exam (same course; same day or same name, as
   // studyFirst) are one exam: the event's time, end and room, the quiz's link. Midterms show, but only titles saying final count toward 2.
   // row: one entry per day from today to the last exam day ('yyyy-mm-dd'), its exams (a running window under today) and the
@@ -245,11 +246,13 @@
       if (e) evOf.set(q, e);
     }
     return evOf; };
+  // An exam event whose quiz (paired over every item, done or not) is done is over too: a take-home turned in early never leads.
+  const live = (items) => { const gone = new Set([...examPairs(items.filter(isExam))].filter(([q]) => q.done).map(([, e]) => e)); return items.filter((i) => !gone.has(i)); };
   // The one open quiz for exam event e (none when two match, as finals): the big button opens it and the list doesn't repeat it.
   const examQuiz = (items, e, now = new Date()) => { const qs = [...examPairs(items.filter((i) => !i.done && isExam(i) && examCountdown(i, now)))].filter(([, x]) => x === e);
     return qs.length === 1 ? qs[0][0] : null; };
   function finals(items, now = new Date(), { examWeek = false } = {}) {
-    const all = items.filter((i) => !i.done && isExam(i) && examCountdown(i, now) && dayDiff(i.due, now, isEv(i)) <= 10).sort(byDue);
+    const all = live(items).filter((i) => !i.done && isExam(i) && examCountdown(i, now) && dayDiff(i.due, now, isEv(i)) <= 10).sort(byDue);
     const evOf = examPairs(all);
     // An event two quizzes match ("Final Exam Part 1", "Part 2") merges neither: every part keeps its own block.
     // Toward the 2-finals rule an event and every quiz it matched are one exam, merged or not.
@@ -267,14 +270,14 @@
       return { day: k, exams: exams.filter((e) => day(e) === k), due: items.filter((i) => tracked(i) && i.due && !isExam(i) && !old(i, now) && ymd(dueDay(i.due)) === k).sort(byDue) }; });
     return { count: exams.length, row };
   }
-  // Finals mode is decided on every course; a course filter only narrows the timeline's exams and ticks (null stays null).
+  // Finals mode is decided on every course; a course filter only narrows the row's exams and work (null stays null).
   const finalsIn = (f, keep) => f && { ...f, row: f.row.map((r) => ({ ...r, exams: r.exams.filter(keep), due: r.due.filter(keep) })) };
-  // The list under a picked timeline day: that day's exams as the row files them (a merged quiz sits on its event's day,
-  // never its own due day) plus everything else due that day.
-  const onDay = (items, f, day) => { const r = f.row.find((d) => d.day === day); if (!r) return items;
-    const mine = new Set(r.exams.flatMap((e) => [e.id, e.quiz?.id])), moved = new Set(f.row.flatMap((d) => d.exams.map((e) => e.quiz?.id)));
-    return items.filter((i) => mine.has(i.id) || (!moved.has(i.id) && i.due && ymd(dueDay(i.due, isEv(i))) === day)); };
-  // An exam's time on the timeline: an event's start ("8 AM"), "until Sun 9 AM" while its window runs ("to Sun 9 AM"), "all day"; a quiz alone is "due 10 AM", never "starts".
+  // Finals board: one card per exam of finals(), soonest first, with its course's open work due before it starts (before it closes, once running),
+  // overdue included, old or closed not. Exams (a merged quiz too) are never "before it". pts: their points.
+  const board = (f, items, now = new Date()) => f.row.flatMap((r) => r.exams).map((e) => { const by = e.due > now ? e.due : runsUntil(e.due, e.end);
+    const before = items.filter((i) => work(i) && i.due && i.due <= by && e.courseId != null && i.courseId === e.courseId && !isExam(i) && !old(i, now)).sort(byDue);
+    return { e, before, pts: r2(before.reduce((s, i) => s + (num(i.points) || 0), 0)) }; });
+  // An exam's time in its day line: an event's start ("8 AM"), "until Sun 9 AM" while its window runs ("to Sun 9 AM"), "all day"; a quiz alone is "due 10 AM", never "starts".
   const examWhen = (e, now = new Date()) => (!isEv(e) ? `due ${dueDay(e.due) === e.due ? clk(e.due) : 'midnight'}` : e.due < now && e.end > now ? `to ${dayAt(e.end, now, true)}` : e.allDay ? 'all day' : clk(e.due));
 
   // ---- Study first: where each upcoming exam's course stands against a target letter, from Canvas's own current score ----
@@ -305,7 +308,7 @@
   // line come first, then those above it, each closest to the line first; no score goes last. Personal events have no course: one row each.
   function studyFirst(items, now = new Date(), aim = 'B') {
     const line = LINES[target(aim)], per = new Map();
-    for (const e of items.filter((i) => !i.done && isExam(i) && !past(i, now) && examCountdown(i, now) && dayDiff(i.due, now, isEv(i)) < 14).sort(byDue)) {
+    for (const e of live(items).filter((i) => !i.done && isExam(i) && !past(i, now) && examCountdown(i, now) && dayDiff(i.due, now, isEv(i)) < 14).sort(byDue)) {
       const k = e.courseId ?? e.id, cur = per.get(k);
       if (!cur || (isEv(cur) && !isEv(e) && (dayDiff(e.due, cur.due) === 0 || examName(e).toLowerCase() === examName(cur).toLowerCase()))) per.set(k, e);
     }
@@ -367,7 +370,7 @@
   const queue = (items, now = new Date()) => items.filter((i) => i.due && !old(i, now) && (work(i) ? i.due >= now : !i.done && isEv(i) && isExam(i) && deadline(i, now)))
     .sort((a, b) => deadline(a, now) - deadline(b, now) || byDue(a, b));
   // Exams running now (a take-home window, or one that started with no end from Canvas), soonest to close first. They lead.
-  const examsOpen = (items, now = new Date()) => items
+  const examsOpen = (items, now = new Date()) => live(items)
     .filter((i) => isEv(i) && !i.done && !i.allDay && isExam(i) && i.due && i.due <= now && runsUntil(i.due, i.end) > now)
     .sort((a, b) => runsUntil(a.due, a.end) - runsUntil(b.due, b.end));
   // The headline and big button for a running exam: "Exam open: ECE 306 A Take-home midterm exam, closes Sun 9 AM".
@@ -652,7 +655,7 @@
     return out.join('');
   }
 
-  const api = { detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, onDay, runsUntil, examOpenText, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, planLoad, overloaded, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, doneText, queue, examsOpen, dayAt, why, examName, standing, scoreText, gradeLine, studyFirst, target, courseMap, old, closed, stamp, clock, esc, statusText, r2, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, reminders, nextReminder, dueText };
+  const api = { detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, board, runsUntil, examOpenText, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, planLoad, overloaded, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, doneText, queue, examsOpen, dayAt, why, examName, standing, scoreText, gradeLine, studyFirst, target, courseMap, old, closed, stamp, clock, esc, statusText, r2, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

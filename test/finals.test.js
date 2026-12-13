@@ -132,16 +132,13 @@ test('qa40 #1 #3 #4: merge keeps both parts, takes a midnight quiz, needs matchi
   assert.deepEqual(ids(D.finals([lab, fq, z], now)).sort(), ['fq', 'lab', 'z']); // "Final Exam" stays its own block
 });
 
-test('review40 #1: a merged quiz counts on the day its block sits, in the row and the day filter', () => {
+test('review40 #1: a merged quiz counts on the day its block sits, in the row', () => {
   const ev = evt('e', 1, 'Final Exam', 2, 19, 21), q = { ...ex('q', 1, 3, 0, { title: 'Final Exam' }), due: at(3, 0, 30) };
   const h = hw('h', 1, 4, 9), items = [ev, q, h, fin('z', 2, 5, 9)], f = D.finals(items, now);
   const mon = D.ymd(at(2, 9)), tue = D.ymd(at(3, 9));
   assert.deepEqual(f.row.find((d) => d.day === mon).exams.map((e) => e.quiz?.id), ['q']);
   const r = f.row.find((d) => d.day === tue);
-  assert.deepEqual([r.exams.length, r.due.length], [0, 0]); // Tuesday: no block, no tick ...
-  assert.deepEqual(D.onDay(items, f, tue), []); // ... and an empty list
-  assert.deepEqual(D.onDay(items, f, mon).map((i) => i.id), ['e', 'q']);
-  assert.deepEqual(D.onDay(items, f, D.ymd(at(4, 9))).map((i) => i.id), ['h']);
+  assert.deepEqual([r.exams.length, r.due.length], [0, 0]); // Tuesday: no block, no tick
 });
 
 test('fix40 qa #2: an all-day exam is over at midnight, never "today" the morning after', () => {
@@ -271,12 +268,66 @@ test('fix 43: the Overdue group count matches the headline, finals or not; the f
 });
 
 // Iteration 44 riders.
-test('qa44 #1: a merged quiz due the day after its exam sits on the exam day in the row, the list and the day filter', () => {
+test('qa44 #1: a merged quiz due the day after its exam sits on the exam day in the row and the list', () => {
   const ev = evt('e', 1, 'Final Exam', 3, 20, 22), q = { ...ex('q', 1, 4, 9), title: 'Final Exam' }, items = [ev, q, fin('z', 2, 5, 9)];
   const f = D.finals(items, now), tue = D.ymd(at(3, 9)), wed = D.ymd(at(4, 9)), day = (g, k) => g.find((x) => x.key === k);
   assert.equal(f.row.find((d) => d.day === tue).exams[0].quiz.id, 'q');
   const g = D.groups(items, now, { row: f.row });
   assert.deepEqual([day(g, tue).items.length, day(g, wed).items.length], [0, 0]); // in Tuesday's heading, never a Wednesday row
-  assert.deepEqual([D.onDay(items, f, tue).map((i) => i.id), D.onDay(items, f, wed)], [['e', 'q'], []]);
   assert.deepEqual(day(D.groups(items, now, { row: f.row, open: 'q' }), tue).items.map((i) => i.id), ['q']); // the running exam's quiz: a row, same day
+});
+
+// Iteration 46: the finals board and its riders.
+test('board: one card per exam, soonest first, with the course\'s open work due before it; a merged quiz counts once and is never "before it"', () => {
+  const ev = { id: 'e', type: 'calendar_event', title: 'Final Exam', courseId: 1, course: 'C 1', due: at(3, 8), end: at(3, 10), done: false };
+  const q = { ...ex('q', 1, 3, 10), title: 'Final Exam' }, b = fin('b', 2, 2, 9);
+  const items = [ev, q, b, hw('h1', 1, 1, 23), hw('h2', 1, 2, 9, { points: 25 }), hw('after', 1, 4, 9), hw('late', 1, -1, 9), hw('old', 1, -40, 9), hw('done', 1, 1, 9, { done: true }), hw('other', 2, 1, 9)];
+  const cards = D.board(D.finals(items, now), items, now);
+  assert.deepEqual(cards.map((c) => c.e.id), ['b', 'e']);
+  assert.deepEqual(cards[1].before.map((i) => i.id), ['late', 'h1', 'h2']);
+  assert.equal(cards[1].pts, 45);
+  assert.deepEqual(cards[0].before.map((i) => i.id), ['other']);
+  // Ticking one updates the card at once (the UI passes items with the pending tick applied).
+  const ticked = items.map((i) => (i.id === 'h1' ? { ...i, done: true } : i));
+  assert.deepEqual([D.board(D.finals(ticked, now), ticked, now)[1].before.length, D.board(D.finals(ticked, now), ticked, now)[1].pts], [2, 35]);
+  // A running window counts work due before it closes; a personal exam (no course) has nothing before it.
+  const run = { id: 'w', type: 'calendar_event', title: 'Take-home final exam', courseId: 3, course: 'C 3', due: at(-1, 9), end: at(1, 9), done: false };
+  const pers = { id: 'p', type: 'calendar_event', title: 'CHM 141 Final Exam', courseId: null, course: 'Personal', due: at(2, 8), done: false };
+  const c2 = D.board(D.finals([run, pers, hw('x', 3, 0, 23), hw('y', 3, 1, 23)], now), [run, pers, hw('x', 3, 0, 23), hw('y', 3, 1, 23)], now);
+  assert.deepEqual(c2.map((c) => [c.e.id, c.before.map((i) => i.id)]), [['w', ['x']], ['p', []]]);
+});
+
+test('qa46 #1: a take-home whose same-name quiz is done is over: not open, not on the board, not next, not study first', () => {
+  const sun = new Date(2026, 11, 13, 10), d = (day, h) => new Date(2026, 11, day, h);
+  const th = { id: 'th', type: 'calendar_event', title: 'Take-home midterm exam', course: 'ECE 306', courseId: 3, due: d(12, 9), end: d(14, 9), url: '/cal/th', done: false };
+  const q = { id: 'q', type: 'quiz', title: 'Take-home midterm exam', course: 'ECE 306', courseId: 3, due: d(14, 9), url: '/q', done: true };
+  const lab = { id: 'lab', type: 'assignment', title: 'Lab 11 report', course: 'ECE 306', courseId: 3, due: d(13, 13), points: 50, done: false };
+  const other = [fin('f1', 1, 3, 9), fin('f2', 2, 4, 9)].map((e) => ({ ...e, due: new Date(+e.due + 14 * 36e5) }));
+  const items = [th, q, lab, ...other];
+  assert.deepEqual(D.examsOpen(items, sun), []);
+  assert.equal(D.queue(items, sun)[0].id, 'lab');
+  assert.ok(!D.nextExam(items, sun).includes('Take-home'));
+  assert.ok(!D.studyFirst(items, sun).some((e) => e.id === 'th'));
+  const f = D.finals(items, sun);
+  assert.ok(!D.board(f, items, sun).some((c) => c.e.id === 'th'));
+  assert.deepEqual(D.examsOpen([th, { ...q, done: false }, lab], sun).map((e) => e.id), ['th']); // quiz not done: still open
+});
+
+test('qa46 #2: finals-period notices are not exams; "Final Exams Begin" and "End" alone never start finals mode', () => {
+  const dec10 = new Date(2026, 11, 10, 12), allDay = (id, title, day) => ({ id, type: 'calendar_event', title, courseId: 1, course: 'C 1', allDay: true, due: new Date(2026, 11, day, 23, 59, 59, 999), done: false });
+  const items = [allDay('b', 'Final Exams Begin', 14), allDay('e', 'Final Exams End', 18)];
+  assert.equal(D.finals(items, dec10), null);
+  assert.equal(D.nextExam(items, dec10), '');
+  for (const t of ['Final Exams Begin', 'Final Exams End', 'Final Exam Period', 'Last Day of Final Exams', 'Midterm deadline to drop', 'Final Exam Info', 'Final Exam Location Change', 'Exam conflicts form', 'Exam 2 regrades due', 'Bring calculator to exam', 'Final exam request form', 'Final Exam Information'])
+    assert.equal(D.isExam({ type: 'calendar_event', title: t }), false, t);
+  for (const t of ['Final Exam', 'Midterm 2', 'ECE 287 Final, Benton 102', 'Final Exam Part 1', 'Exam 1 (no break, 75 min)', 'Take-home midterm exam', 'Exam 2 Form A', 'Final Exam Form 2', 'ECE 287 Final, Location: Benton 102', 'Take-home final exam, deadline Mon 9 AM', 'Final Exam: bring a calculator', 'Final Exam: Ends at 10 AM', 'Exam 2 Form Blue', 'Midterm 2, Form AB'])
+    assert.equal(D.isExam({ type: 'quiz', title: t }), true, t);
+});
+
+test('qa46 #3: a completed peer review is done: not overdue, no reminder', () => {
+  const p = (ws) => D.normalize({ plannable_type: 'assessment_request', plannable_id: 7, course_id: 1, plannable: { title: 'Peer review', todo_date: at(-1, 9).toISOString(), workflow_state: ws }, submissions: false });
+  assert.equal(p('completed').done, true);
+  assert.equal(p('assigned').done, false);
+  assert.equal(D.summary([p('completed')], now).overdue, 0);
+  assert.deepEqual(D.remindList([{ ...p('completed'), due: at(1, 9) }], now, 'https://x.test'), []);
 });

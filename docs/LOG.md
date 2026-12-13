@@ -618,3 +618,19 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - Graded scores come from the planner's `submissions.score`, which QA thinks Canvas may not send. If it doesn't, live rows say just "Graded". Logged in Next to confirm against a real response.
   - `## Now` is left empty so the next run holds the full panel. Manifest 0.2.37 → 0.2.38. src 1913 → 1926 lines.
 - Next candidates: Done-fold follow-ups (confirm `score` source); Calm the top, round 2.
+
+## Iteration 46: Finals board, every exam and what's due before it (2026-12-13 08:48)
+- Why: `## Now` was empty, so the full panel ran. The product-manager picked ux46 #5's Finals board (BetterCampus deep-dive: no competitor ties coursework to the exam it comes before), backed by ui46 #1 (three stacked progress readouts, an 18-segment bar nobody can read). It went ahead of the wrong-data findings because each is size S and wouldn't show on its own. qa46 #1-#3 rode along as checks.
+- Shipped:
+  - In finals, one card per exam at the top, soonest first: "ECE 287 Final Exam, Today 10 AM, Benton 102, in 1 h. Before it: Lab 10 prelab (late). 1 left, 10 pts", or "Nothing left before it". Click a card to see only that course; click again for all. The 11-day timeline, the 18-segment bar and the course cards' mini bars are gone in finals.
+  - A take-home you already submitted no longer leads the headline, button, board or Study first.
+  - Calendar notices such as "Final Exams Begin" / "Ends" / "Period", "Final Exam Info" or "Exam conflicts form" no longer count as exams or switch on finals mode. A completed peer review counts as done: not overdue, no reminder.
+- Checks: tests 134→138/138 (also TZ=America/Los_Angeles). ui-designer: 4/4 pass, slop 1.0→1.5 (a grid of matching cards, mixed date formats). qa-expert: 5/6 pass. Check 4 failed: the new notice words also hit real exams with a trailing note ("ECE 287 Final, Location: Benton 102", "Final Exam: bring a calculator", "Exam 2 Form Blue"). Fix round (done by me, not the frontend-developer): the notice words are now tested only on the title before its first ":" or ",", "Form X" keeps the exam, "Information" counts as a notice; all six titles are in the tests. Also dropped the trailing periods on card lines (ui46v #2). I didn't re-run the reviewers after the fix; I checked the tests and screenshots myself. a11y: each card is a button with `aria-pressed` and a full aria-label.
+- Screens: docs/screens/iter-46-light.png
+- Decided without Josh:
+  - Role subagent types weren't available, so each role ran as a general-purpose agent told to read its full role file first.
+  - The frontend-developer's `forms?` exclusion turned "Exam 2 Form A" into a non-exam. I kept "Form A"/"Form 2"/"Form Blue" as exams and only treat a trailing "form" as a notice ("Final exam request form").
+  - `onDay` and the timeline's day filter were deleted with the timeline (the board replaces it). Personal exams always say "Nothing left before it" and filter to Personal.
+  - The PM filed the Done-fold duplicate-checkbox focus bug (review46 #1, a11y46 #1) in Next instead of riding along. It is first in Next.
+  - Manifest 0.2.38 → 0.2.39. src 1926 → 1913 lines.
+- Next candidates: Done fold and Peek trust (focus loss after a tick); Calm the top, round 2.
