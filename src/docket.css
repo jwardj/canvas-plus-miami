@@ -162,6 +162,9 @@ summary::-webkit-details-marker { display: none; }
 summary::before { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform 0.15s; align-self: center; }
 details[open] > summary::before { transform: rotate(45deg); }
 .n { font-weight: 400; font-variant-numeric: tabular-nums; }
+/* Events (exam windows, Reading day): no row, one quiet line each under the group label. */
+.group > summary { flex-wrap: wrap; row-gap: 2px; }
+.gev { flex-basis: 100%; padding-left: 14px; font-weight: 400; color: var(--ink-2); }
 .g-overdue summary { color: var(--bad); }
 /* Old or closed overdue work: one quiet collapsed line at the end of Overdue. */
 .g-overdue .old summary { color: var(--ink-2); font-weight: 400; padding: 6px 0; }

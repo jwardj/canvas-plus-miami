@@ -39,9 +39,9 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 | Campus events next to coursework | ✗ | ✗ | ✗ | ✗ | ? | ✓ events.miamioh.edu + Miami Central, by day, quick filters [^12] |
 | What changed since your last visit | ~ emails per change [^12] | ~ "New Activity" pills [^4] | ~ recent announcements, no due-date changes [^18] | ? | ? | ~ "Since Tue" line; announcements never shown [^14][^18] |
 | Search everything due | ✗ [^12] | ✗ | ? | ? | ? | ✓ header search, `/` [^14] |
-| Opt-in desktop reminder before due | ? | ? | ? | ? | ? | ~ opens the item, tied to the Canvas user; turning off can leave the list and alarm behind [^15][^16] |
-| Exams and finals flagged | ? | ? | ? | ✗ no exam signal in options [^16] | ? | ~ "Exam" tag, countdown, headline; a midnight exam shows a day early, a multi-day exam drops from the headline once started, no room or end time [^17][^21] |
-| Grade next to the work | ? | ? | ? | ? | ✓ Course Grades widget; What-If on the Grades page, off when totals hidden [^19][^20] | ✗ |
+| Opt-in desktop reminder before due | ? | ? | ? | ~ in-page pop-up on other sites at 6 h and 2 h, needs all-websites access [^26] | ? | ~ opens the item, tied to the Canvas user; turning off can leave the list and alarm behind [^15][^16] |
+| Exams and finals flagged | ? | ? | ? | ✗ no exam signal in options [^16] | ? | ~ timeline of exam days with time and room; a second exam quiz vanishes, an exam with no end time drops out once started, a midnight quiz shows as a separate exam [^17][^21][^27] |
+| Grade next to the work | ? | ? | ? | ✓ dashboard grades, GPA calculator with editable cutoffs [^26] | ✓ Course Grades widget; What-If on the Grades page, off when totals hidden [^19][^20] | ✗ |
 | Contact instructors with the assignment in hand | ? | ? | ? | ? | ~ People widget sends an Inbox message, filter by course or role; no assignment context [^19] | ✗ |
 | Plan when you'll do each task | ? | ? | ? | ~ BetterCampus Planner: drag or guided "Plan tasks" onto a day, free; time slots, multiple work sessions, Work Times are Pro ($19/mo, $119/yr); separate sidebar app, account needed [^22] | ? | ✗ due dates only |
 
@@ -96,3 +96,7 @@ Grade or GPA calculators, themes, social features, and AI summaries. Others do t
 [^24]: Iteration 37 review. qa-expert: `courseMap` gives "ECE 306 A FS26" and "ECE 306 L FS26" the same code, and `src/ui.js:316` filters by that string, so both show together; `progress` (`src/docket.js:272`) counts an open item due 9 AM at 3 PM the same day, giving "0 of 1 done this week" beside "Nothing due in the next 7 days". ux-researcher: Docket's only progress signal is the grey 13px clause at `src/ui.js:334`; Tasks for Canvas reviewers on Firefox (https://addons.mozilla.org/api/v5/ratings/rating/?addon=tasks-for-canvas&page_size=25, 2022-2025) credit its filling course rings for seeing how much work is left.
 
 [^25]: Iteration 39 ux-researcher: the 2026 dashboard's default widgets (Course work, Course grades, Announcements, People) and optional ones (To-do, Recent grades & feedback, Progress overview, Inbox); none of the three sources mentions a day or week view, exam flags or a timeline (https://www.rmit.edu.vn/students/student-news-and-events/student-news/2026/a-new-canvas-dashboard-to-help-you-stay-organised , https://canvas.rutgers.edu/2026/05/25/canvas-student-dashboard-changes/ , https://canvas.web.baylor.edu/news/story/2026/new-canvas-functionality-students).
+
+[^26]: Iteration 40 ux-researcher: Better Canvas README ("Dashboard grades", GPA calculator; https://github.com/UseBetterCanvas/bettercanvas) and `js/content.js` main (`gpa_calc_bounds` at 309 and 1648; reminder pop-up on non-Canvas pages for unfinished work due within 6 h and 2 h at 145-153; https://raw.githubusercontent.com/UseBetterCanvas/bettercanvas/main/js/content.js).
+
+[^27]: Iteration 40 qa-expert (scratch script against `src/docket.js:209-226`): only the first matching quiz attaches to an exam event, so "Final Exam Part 2" disappears; an exam whose Canvas end equals its start drops out of `finals()` once it starts; a quiz due 00:00 doesn't merge with its same-name event later that day.

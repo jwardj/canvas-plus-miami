@@ -93,3 +93,70 @@ test('remindList labels the course as the picker does', () => {
   const r = D.remindList([hw('r', 1, 1, 9)], now, 'https://x.test', () => 'ECE 306 L');
   assert.equal(r[0].course, 'ECE 306 L');
 });
+
+// Iteration 40 riders: wrong data in the iter 39 timeline.
+const evt = (id, course, title, days, h, endH, extra = {}) => ({ id, type: 'calendar_event', title, courseId: course, course: `C ${course}`,
+  due: at(days, h), end: endH == null ? null : at(days, endH), url: `/cal/${id}`, done: false, ...extra });
+
+test('qa40 #2: an exam that started with no end (or end = start) still runs 3 h and leads', () => {
+  const t = new Date(2026, 11, 12, 9, 30), chm = { ...evt('chm', null, 'CHM 141 Final Exam', 2, 8, null), course: 'Personal' };
+  for (const end of [null, at(0, 9)]) {
+    const x = { ...evt('x', 3, 'ECE 306 Final Exam', 0, 9, null), end };
+    const f = D.finals([x, chm], t);
+    assert.ok(f, `finals with end ${end}`);
+    assert.deepEqual(f.row[0].exams.map((e) => e.id), ['x']);
+    assert.equal(D.examsOpen([x, chm], t)[0], x);
+    assert.equal(D.examOpenText(x, t, 'ECE 306'), 'Exam open: ECE 306 Final Exam, started 9 AM');
+    assert.equal(D.nextExam([x, chm], t), 'ECE 306 Final Exam today');
+    assert.equal(D.queue([x, chm], t)[0], x);
+    assert.equal(D.why(x, t), 'ends in 2 h');
+    assert.equal(+D.runsUntil(x.due, x.end), +at(0, 12));
+  }
+  assert.equal(D.countdown(null), '');
+  assert.equal(D.countdown(null, t, at(0, 12), true), '');
+  // A real end: "closes", and a quiz past due never reads as running.
+  const w = evt('w', 3, 'Take-home midterm exam', -1, 9, null, { end: at(1, 9) });
+  assert.equal(D.examOpenText(w, now, 'ECE 306 A'), 'Exam open: ECE 306 A Take-home midterm exam, closes Sun 9 AM');
+  assert.equal(D.countdown(at(0, 9), t), '');
+});
+
+test('qa40 #1 #3 #4: merge keeps both parts, takes a midnight quiz, needs matching names', () => {
+  const ev = evt('e', 1, 'ECE 306 Final Exam', 3, 8, 10), z = fin('z', 2, 5, 9);
+  const p1 = { ...ex('p1', 1, 3, 9), title: 'Final Exam Part 1' }, p2 = { ...ex('p2', 1, 3, 10), title: 'Final Exam Part 2' };
+  assert.deepEqual(ids(D.finals([ev, p1, p2, z], now)), ['e', 'p1', 'p2', 'z']); // both parts show
+  const mid = { ...ex('q', 1, 3, 0), title: 'Final Exam', url: '/quiz/q' }, f = D.finals([ev, mid, z], now);
+  assert.deepEqual(ids(f), ['e', 'z']); // due 00:00 Dec 15 merges into the Dec 15 8 AM exam
+  assert.equal(f.row[3].exams[0].quiz.id, 'q');
+  assert.equal(f.row[3].exams[0].url, '/quiz/q');
+  const lab = evt('lab', 1, 'Lab Practical Exam', 3, 14, 16), fq = { ...ex('fq', 1, 3, 23), title: 'Final Exam' };
+  assert.deepEqual(ids(D.finals([lab, fq, z], now)).sort(), ['fq', 'lab', 'z']); // "Final Exam" stays its own block
+});
+
+test('review40 #1: a merged quiz counts on the day its block sits, in the row and the day filter', () => {
+  const ev = evt('e', 1, 'Final Exam', 2, 19, 21), q = { ...ex('q', 1, 3, 0, { title: 'Final Exam' }), due: at(3, 0, 30) };
+  const h = hw('h', 1, 4, 9), items = [ev, q, h, fin('z', 2, 5, 9)], f = D.finals(items, now);
+  const mon = D.ymd(at(2, 9)), tue = D.ymd(at(3, 9));
+  assert.deepEqual(f.row.find((d) => d.day === mon).exams.map((e) => e.quiz?.id), ['q']);
+  const r = f.row.find((d) => d.day === tue);
+  assert.deepEqual([r.exams.length, r.due.length], [0, 0]); // Tuesday: no block, no tick ...
+  assert.deepEqual(D.onDay(items, f, tue), []); // ... and an empty list
+  assert.deepEqual(D.onDay(items, f, mon).map((i) => i.id), ['e', 'q']);
+  assert.deepEqual(D.onDay(items, f, D.ymd(at(4, 9))).map((i) => i.id), ['h']);
+});
+
+test('fix40 qa #2: an all-day exam is over at midnight, never "today" the morning after', () => {
+  const day = { ...evt('d', 1, 'Final Exam', 0, 9, null), allDay: true, due: new Date(2026, 11, 12, 23, 59, 59, 999) }, sun1 = new Date(2026, 11, 13, 1);
+  assert.equal(D.examCountdown(day, new Date(2026, 11, 12, 20)), 'today');
+  assert.equal(D.examCountdown(day, sun1), '');
+  assert.deepEqual(D.examsOpen([day], sun1), []);
+  assert.deepEqual(D.queue([day], sun1), []);
+  assert.equal(D.nextExam([day], sun1), '');
+});
+
+test('fix40 qa #3: an event and its quiz parts count as one final', () => {
+  const ev = evt('e', 1, 'ECE 306 Final Exam', 3, 8, 10);
+  const p1 = { ...ex('p1', 1, 3, 9), title: 'Final Exam Part 1' }, p2 = { ...ex('p2', 1, 3, 10), title: 'Final Exam Part 2' };
+  assert.equal(D.finals([ev, p1, p2], now), null);
+  assert.equal(D.finals([ev, p1], now), null); // merged: one
+  assert.deepEqual(ids(D.finals([ev, p1, p2, fin('z', 2, 5, 9)], now)), ['e', 'p1', 'p2', 'z']); // a second final turns it on
+});

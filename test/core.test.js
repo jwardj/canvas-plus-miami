@@ -605,7 +605,8 @@ test('a timed event stays listed until it ends; without end_at it goes at its st
   assert.equal(D.nextExam([exam], at(12, 1)), '');
   const bare = { ...exam, end: null };
   assert.deepEqual(listed(at(10, 1), [bare]), []);
-  assert.equal(D.nextExam([bare], at(10, 1)), '');
+  assert.equal(D.nextExam([bare], at(10, 1)), 'ECE 287 Final Exam today'); // qa40 #2: a started exam with no end runs 3 h
+  assert.equal(D.nextExam([bare], at(13, 1)), '');
   assert.equal(D.nextExam([bare], at(9, 59)), 'ECE 287 Final Exam today');
   // the session cache revives end as a Date
   globalThis.location = { origin: 'https://canvas.test' };

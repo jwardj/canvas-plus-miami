@@ -518,3 +518,19 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - Exam blocks are outlined, not filled: white on some course colours (#B5651D) fails AA.
   - Line endings kept as in HEAD (docket.js and core.test.js CRLF, the rest LF) after the build flipped five files. Manifest 0.2.31 → 0.2.32. src 1695 → 1702 lines.
 - Next candidates: Work list is work only; Focus and screen reader.
+
+## Iteration 40: exams lead, work list is work only (2026-12-12 22:31)
+- Why: full review panel (N=40, `## Now` empty). ux-researcher (deep-dive: Better Canvas / BetterCampus, README and content.js) found the headline and red button pointing at a 5-pt discussion while a take-home exam was open, and events with checkboxes (ux40 #1); ui-designer proposed the same as the sweeping feature. Wrong-data riders from iter 39: a started exam with no end time dropped out and flipped finals mode off (qa40 #2); Part 2 of a two-part final vanished, a midnight quiz split into a phantom exam, a "Final Exam" quiz merged into "Lab Practical Exam" (qa40 #1 #3 #4); a merged quiz listed on a day the timeline called empty (review40 #1).
+- Shipped:
+  - When an exam is open or running, the headline says "Exam open: ECE 306 A Take-home midterm exam, closes Sun 9 AM" and the red button says "Open Take-home midterm exam" (links to the quiz when one was merged). The next piece of work moves to "Then".
+  - Calendar events (exam windows, Reading day, the finals in Later) no longer get a checkbox and points: each is one quiet line under its day heading. The open exam shows once, in the timeline and headline. A done event keeps its checkbox so it can be unticked.
+  - Exam times are right: one `runsUntil` for countdown, deadline and open exams (start + 3 h with no end time); an all-day exam is over at midnight; quizzes merge with their exam only by name, including at midnight; Part 1 and Part 2 both show and count as one final.
+- Checks: tests 108→113/113, also with TZ=America/Los_Angeles. ui-designer: check 1 behaviour pass, button text failed (repeated the headline, truncated at 500px), fixed in the fix round; check 2 pass; slop 2→1. qa-expert: 6/6 pass; 4 new bugs (done events couldn't be unticked, all-day exam "today" after midnight, Parts turning on finals mode, button linked the event not the quiz), all fixed in the fix round with 2 new tests. a11y: no new focusable elements; event lines are plain text inside the group summary.
+- Screens: docs/screens/iter-40-light.png
+- Decided without Josh:
+  - Role subagent types weren't available, so each role ran as a general-purpose agent told to read its own role file first.
+  - The PM parked the ux-researcher's "what you need on each final" candidate in Later as "Josh to decide" (VISION lists grade calculators as a non-goal). qa40 #5 #6 and review40 #2 went to Next.
+  - The headline keeps the fixture's full title ("Take-home midterm exam"), not the shorter "take-home" in the check text. Without an end time the headline says "started 9 AM" rather than guessing a close time.
+  - "Planned for today kept out of Then" and `dayAt`-style times on event lines were not done; they are in Next as "Exams-lead follow-ups". The done-event row and quiz link have no render test.
+  - Line endings kept as in HEAD after VISION.md, BACKLOG.md and manifest.json were flipped to CRLF by tools. Manifest 0.2.32 → 0.2.33. src 1702 → 1736 lines.
+- Next candidates: Exams-lead follow-ups; Focus and screen reader.
