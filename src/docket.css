@@ -65,11 +65,12 @@ header :focus-visible { outline-color: #fff; }
 .go { position: relative; z-index: 1; display: block; padding: 11px 20px; background: var(--red); color: #fff; font-weight: 700; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .go:hover { background: #ad102a; } /* Accent Red as a literal: dark theme repoints --bad to a light pink */
 /* Under the button: an exam window that's open, then the next 3. */
-.gosub { margin: 0 0 8px; font-size: 13px; color: var(--ink-2); }
-.also { margin: 0 0 2px; font-size: 13px; color: var(--ink-2); }
-.also a, .since a, .cx a, .mdates a, .fl button, .remind button, .since button, .morerows { color: var(--ink); font-weight: 600; text-decoration: none; text-underline-offset: 2px; }
-:is(.also, .since, .cx, .mdates) a:is(:hover, :focus-visible), :is(.fl button, .remind button, .since button, .morerows):is(:hover, :focus-visible), a.etitle:is(:hover, :focus-visible) { text-decoration: underline; }
-.also + :not(.also) { margin-top: 10px; }
+.day24 { margin: 0 0 12px; font-size: 14px; color: var(--ink-2); }
+.day24 .stop { padding: 0; border: 0; font: inherit; color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+.day24 .stop.bad { color: var(--bad); }
+.since a, .cx a, .mdates a, .fl button, .remind button, .since button, .morerows { color: var(--ink); font-weight: 600; text-decoration: none; text-underline-offset: 2px; }
+.day24 .stop:is(:hover, :focus-visible) { text-decoration-color: currentColor; }
+:is(.since, .cx, .mdates) a:is(:hover, :focus-visible), :is(.fl button, .remind button, .since button, .morerows):is(:hover, :focus-visible), a.etitle:is(:hover, :focus-visible) { text-decoration: underline; }
 /* Since you last looked: folds to one quiet line (native details). */
 .since summary { display: block; padding: 1px 0; font-size: 13px; font-weight: 400; color: var(--ink-2); }
 .since summary::before { display: inline-block; vertical-align: 0.15em; margin: 0 8px 0 1px; }

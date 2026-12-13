@@ -380,16 +380,15 @@
       const items = state.course ? state.items.filter((i) => D.courseKey(i) === state.course) : state.items;
       plans = D.prunePlans(state.plans, state.items, t); // a plan for a day now past reads as unplanned again
       walkIds = D.unplanned(items, plans, t).map((i) => i.id);
-      // One next thing: an exam running now leads (headline and red button), else q[0], which the highlighter marks too.
-      const lead = D.examsOpen(items, t)[0] || null, q = D.queue(items, t), pick = lead || q[0] || null;
+      // One next thing (D.lead): a running exam or the next work leads the red button; mark is the row Corn Yellow marks.
+      const { lead, mark } = D.lead(items, t), pick = lead || mark;
       const lq = lead && D.examQuiz(items, lead, t); // the running exam's own quiz: opened by the big button, not repeated below
-      const then = q.filter((i) => i !== pick && i !== lq).slice(0, 3);
       // Finals week: Miami's exam week is on today, or 2+ finals in 10 days. Then the exam schedule takes the runway's place.
       const listed = state.at && !(state.error && !state.items.length);
       const fall = listed ? D.finals(state.items, t, { examWeek: !!C && C.examWeek(state.cdates, t) }) : null; // all courses decide; a filter narrows the row
       const fin = state.course ? D.finalsIn(fall, (i) => D.courseKey(i) === state.course) : fall;
       const s = D.summary(items, t);
-      const goUrl = lq?.url || pick?.url, pickName = pick && (D.isExam(pick) ? D.dropCode(pick.title) : pick.title);
+      const goUrl = lq?.url || pick?.url;
       // Events aren't work: no row, no checkbox. Each open one is a quiet line in its group's header; the leading exam shows only up top.
       const lab = (i) => labels.get(D.courseKey(i)) ?? i.course, sq = D.search(items, state.q, lab);
       const gs = D.groups(sq, t, { keep: state.keep, plans: state.plans, row: fin && !state.q.trim() ? fin.row : null, open: lq?.id })
@@ -399,28 +398,25 @@
           items: g.items.filter((i) => i.type !== 'calendar_event' || i.done) })) // a done event keeps its row, so it can be unticked
         .filter((g) => g.items.length || g.evs.length || g.day); // old or closed work lives in Missing
       const where = state.course ? ` in ${esc(labels.get(state.course))}` : '', all = D.summary(state.items, t).week;
-      // One clause: the overdue count, else the week. The pick's close or due time is one quiet line under the button.
-      const sentence = (s.overdue ? ((o) => `<span class="bad">${esc(o[0])}</span>${esc(o[1])}`)(D.overdueLine(items, t))
+      // Work due within 3 h leads the sentence; then one clause: the overdue count, else the week.
+      const soon = !lead && pick && pick.due - t <= 3 * 36e5 ? `${esc(`${D.examName(pick)} ${D.why(pick, t)}${pick.points ? `, ${+pick.points} pts` : ''}`)}. ` : '';
+      const sentence = soon + (s.overdue ? ((o) => `<span class="bad">${esc(o[0])}</span>${esc(o[1])}`)(D.overdueLine(items, t))
         : state.loading && !state.at ? 'Loading your Canvas work…' : D.headline(s, where)) + (state.course ? ` <span class="all">${all !== s.week ? `(${all} in all courses) ` : ''}<button type="button" data-act="all">Show all</button></span>` : '');
       byCourse = new Map(state.people.map((c) => [String(c.id), c]));
       const plan = state.planKey && (walkIds.length || state.walk) ? `<button type="button" data-act="plan" aria-controls="dk-walkbox" aria-expanded="${!!state.walk}">Plan the rest (${walkIds.length})</button>` : '';
-      const also = then.map((i) => `${short(i)} ${esc(dayWord(i, t))}`);
-      // Then: not when Planned for today or Today already lists all of it; one shared day is named once ("Then, all today: A, B").
-      const top = new Set(gs.filter((g) => ['planned', 'today', D.ymd(t)].includes(g.key)).flatMap((g) => g.items.map((i) => i.id))), dw = new Set(then.map((i) => dayWord(i, t)));
-      const after = !fin && also.length && !then.every((i) => top.has(i.id)) ? `<p class="also">${then.length > 1 && dw.size === 1 ? `Then, all ${esc([...dw][0])}: ${then.map(short).join(', ')}` : `Then ${also.join(', ')}`}</p>` : '';
       const status = state.loading ? 'Updating…' : state.at ? `Updated ${ago(t - state.at)}` : '';
       // One group: a quiet "free" line, an exam day with no work, or a fold of rows.
       const groupHtml = (g, i, t) => (quiet(g) ? quietLine(gs, i, t) : g.day && !g.items.length && !g.evs.length ? `<p class="free x">${esc(`${dayHead(g, t)}: ${g.ex.map((e) => exLine(e, t)).join('; ')}`)}</p>` : `<details class="group g-${g.key}" data-key="${g.key}" ${state.q.trim() || (state.open[g.key] ?? !['later', 'undated'].includes(g.key)) ? 'open' : ''}>
           <summary data-k="${esc(`g:${g.key}`)}"><span class="gl">${esc(g.day ? dayHead(g, t) : g.label)}</span>${g.items.length ? `<span class="n">${g.items.length}</span>` : ''}</summary>
           ${g.ex.map((e) => `<p class="gev">${esc(exLine(e, t))}</p>`).join('')}${g.evs.map((e) => `<p class="gev">${esc(`${e.title} (${when(e, g.key)})`)}</p>`).join('')}
-          <ul>${cap(g, pick).map((it) => row(it, g.key, pick && it.id === pick.id, t)).join('')}${cap(g, pick).length < g.items.length ? `<li><button type="button" class="morerows" data-act="week-all">Show all ${g.items.length}</button></li>` : ''}</ul>
+          <ul>${cap(g, mark).map((it) => row(it, g.key, mark && it.id === mark.id, t)).join('')}${cap(g, mark).length < g.items.length ? `<li><button type="button" class="morerows" data-act="week-all">Show all ${g.items.length}</button></li>` : ''}</ul>
         </details>`);
       // Views: one tab row under the big button, each with its count (search and course filter apply). All is the groups; a tab with nothing hides.
       const ex = D.nextExam(items, t), v = D.views(sq, t, ex, state.keep);
-      const tabs = [['all', 'All', gs.flatMap((g) => g.items), ''], ['tonight', 'Tonight', v.tonight, 'planned'], ['before', ex && `Before ${xname(ex)}`, v.before, 'planned'], ['missing', 'Missing', v.missing, 'overdue'], ['done', 'Done', v.done, 'done']]
+      const tabs = [['all', 'All', gs.flatMap((g) => g.items), ''], ['before', ex && `Before ${xname(ex)}`, v.before, 'planned'], ['missing', 'Missing', v.missing, 'overdue'], ['done', 'Done', v.done, 'done']]
         .filter(([k, l, x]) => k === 'all' || (l && x.length)), vt = tabs.find(([k]) => k === state.view) || tabs[0]; state.view = vt[0];
       const tabHtml = `<div class="tabs" role="tablist" aria-label="Show">${tabs.map(([k, l, x]) => `<button type="button" role="tab" id="dk-t-${k}" data-act="view-${k}" aria-controls="dk-view" aria-selected="${k === state.view}" tabindex="${k === state.view ? 0 : -1}">${esc(l)} <span class="n">${x.length}</span></button>`).join('')}</div>`;
-      const list = state.view === 'all' ? gs.map((g, i) => groupHtml(g, i, t)) : [`<ul class="vlist">${vt[2].map((it) => row(it, vt[3], pick && it.id === pick.id, t)).join('')}</ul>`];
+      const list = state.view === 'all' ? gs.map((g, i) => groupHtml(g, i, t)) : [`<ul class="vlist">${vt[2].map((it) => row(it, vt[3], mark && it.id === mark.id, t)).join('')}</ul>`];
 
       const key = shadow.activeElement && keyOf(shadow.activeElement); // only move focus that was already in the panel
       const tops = ['.side', '.campus'].map((q) => shadow.querySelector(q)?.scrollTop || 0); // the right column keeps its scroll
@@ -428,6 +424,8 @@
       const pc = listed ? D.perCourse(ticking(state.items), t, state.target, fall ? Math.max(7, fall.row.length) : 7).map((c) => ({ ...c, code: labels.get(String(c.id)) ?? c.code })) : [], inList = new Set(pc.map((c) => String(c.id)));
       const cs = pc.concat(listed ? state.people.filter((c) => !inList.has(String(c.id))).map((c) => ({ id: c.id, code: labels.get(String(c.id)) ?? c.code, score: null })) : [])
         .map((c) => ({ ...c, color: colorOf(c.first || { courseId: c.id }) })); // instructors but nothing listed: a block with just the fold, no filter
+      // The next 24 hours: one line of stops by clock ("5 PM Proposal memo 50 pts", "Mon 9 AM Take-home midterm exam closes"), red within 6 h; each opens Peek.
+      const day = listed ? D.views(items, t).day : [], stop = (i, a = D.stopAt(i, t)) => `<button type="button" class="stop${a - t <= 6 * 36e5 ? ' bad' : ''}" data-pk="${esc(i.id)}">${esc(`${D.dayAt(a, t, i.type === 'calendar_event')} ${D.examName(i)}${i.due < t ? ' closes' : i.points ? ` ${+i.points} pts` : ''}`)}</button>`;
       // Wide: the exam schedule heads the right column, so the list starts right under the one next thing; narrow: under the bar.
       const side = (fall ? `<section class="xsec" aria-labelledby="dk-exams"><div class="sec-head"><h3 id="dk-exams">Your exams</h3></div>${boardHtml(fall, t)}</section>` : '') + coursesHtml(cs, t, fin) + (listed && !fin ? `<div class="ahead">${runway(items, t)}</div>` : '') + campusHtml(t);
       app.innerHTML = `<section class="docket" aria-label="Docket: everything due">
@@ -443,11 +441,11 @@
         ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ''}
         ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>`}
         ${state.error && !state.items.length ? '' : `${finHtml(cs, t, fall && D.dateOf(D.ymdDate(fall.row.at(-1).day)), plan)}
+        ${day.length ? `<p class="day24" role="group" aria-labelledby="dk-24"><span id="dk-24">Next 24 hours:</span> ${day.map((i) => stop(i)).join(', ')}</p>` : ''}
         ${fall ? boardHtml(fall, t) : ''}
         ${walkHtml(t)}
-        ${goUrl ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(goUrl)}">${esc(`Open ${lead ? D.examName(lead) : pickName}`)}</a></span>` : ''}${pick ? `<p class="gosub">${esc(`${goUrl ? '' : `${lead ? D.examName(lead) : pickName}: `}${lead ? D.examOpenText(lead) : D.why(pick, t).replace(/^./, (c) => c.toUpperCase())}`)}</p>` : ''}
+        ${goUrl ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(goUrl)}">${esc(`Open ${lead ? D.examName(lead) : pick.title}`)}</a></span>` : ''}
         ${state.at ? tabHtml : ''}
-        ${after}
         ${state.mpartial ? '<p class="note">Some overdue work couldn\'t load. Refresh to try again.</p>' : ''}
 `}
         <div role="tabpanel" id="dk-view" aria-labelledby="dk-t-${state.view}">${list.length ? '<h3 class="sr">Your work</h3>' : ''}${list.join('')}
@@ -565,7 +563,8 @@
     shadow.addEventListener('click', (e) => {
       if (e.target.getAttribute?.('aria-disabled') === 'true') return e.preventDefault(); // saving checkbox, or Refresh while loading
       const act = e.target.closest?.('[data-act]')?.dataset.act || '';
-      const tt = e.target.closest?.('a.title'); // a plain click (or Enter) on a row title peeks; Ctrl/Cmd, Shift and middle click still open Canvas
+      const tt = e.target.closest?.('a.title'), pk = e.target.closest?.('[data-pk]')?.dataset.pk; // a plain click (or Enter) on a row title peeks; Ctrl/Cmd, Shift and middle click still open Canvas
+      if (pk) return openPeek(pk); // a stop on the 24-hour line
       if (tt && !e.button && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); return openPeek(tt.closest('.row').dataset.row); }
       if (act === 'peek-close') closePeek();
       if (act.startsWith('view-')) view(act.slice(5));

@@ -349,16 +349,18 @@ test('qa48 #2: exam words with notice words after them; "Exam 1 Location TBD" co
   assert.equal(D.finals(items, now, { examWeek: true }).count, 3);
 });
 
-test('iter 49: Tonight lists an exam once, never the event beside its paired open quiz', () => {
+test('iter 49: the 24-hour line lists an exam once, never the event beside its paired open quiz', () => {
   const t = new Date(2026, 11, 14, 15), q = { id: 'q', type: 'quiz', title: 'Final Exam', course: 'CHM 141', courseId: 7, due: new Date(2026, 11, 14, 20), done: false };
   const e = { ...q, id: 'e', type: 'calendar_event', title: 'CHM 141 Final Exam', end: new Date(2026, 11, 14, 22) };
-  assert.deepEqual(D.views([q, e], t).tonight.map((i) => i.id), ['q']);
-  assert.deepEqual(D.views([e], t).tonight.map((i) => i.id), ['e']); // alone, the event still shows
+  assert.deepEqual(D.views([q, e], t).day.map((i) => i.id), ['q']);
+  assert.deepEqual(D.views([e], t).day.map((i) => i.id), ['e']); // alone, the event still shows
 });
 
-test('iter 49: before 6 AM, Tonight ends at 6 AM today', () => {
-  const t = new Date(2026, 11, 14, 1), w = (id, h) => ({ id, type: 'assignment', title: id, course: 'C', courseId: 1, due: new Date(2026, 11, 14, h, h === 23 ? 59 : 0), done: false });
-  assert.deepEqual(D.views([w('late', 23), w('early', 5)], t).tonight.map((i) => i.id), ['early']);
+test('iter 50: the 24-hour line runs to the same time tomorrow; overdue work stops at its close, old work never', () => {
+  const t = new Date(2026, 11, 14, 1), w = (id, d, h, x = {}) => ({ id, type: 'assignment', title: id, course: 'C', courseId: 1, due: new Date(2026, 11, d, h), done: false, ...x });
+  const items = [w('late', 14, 23), w('early', 14, 5), w('edge', 15, 1), w('after', 15, 2), w('due9', 13, 9, { lockAt: new Date(2026, 11, 14, 22) }), w('noclose', 13, 9), w('old', 10, 9, { lockAt: new Date(2026, 11, 13) })];
+  assert.deepEqual(D.views(items, t).day.map((i) => i.id), ['early', 'due9', 'late', 'edge']);
+  assert.equal(+D.stopAt(items[4], t), +new Date(2026, 11, 14, 22));
 });
 
 test('iter 49: Done lists every done item (far out and undated too) plus rows ticked or unticked since the load, newest first', () => {
@@ -366,7 +368,7 @@ test('iter 49: Done lists every done item (far out and undated too) plus rows ti
   const items = [w('far', at(20, 9)), w('undated', null), w('old', at(-30, 9), { submittedAt: at(-1, 9) }), w('open', at(1, 9), { done: false }), w('untick', at(2, 9), { done: false }),
     { ...w('ev', at(0, 9)), type: 'calendar_event' }];
   assert.deepEqual(D.views(items, now).done.map((i) => i.id), ['far', 'old', 'undated']);
-  assert.deepEqual(D.views(items, now, null, new Set(['untick'])).done.map((i) => i.id), ['far', 'untick', 'old', 'undated']);
+  assert.deepEqual(D.views(items, now, null, new Set(['untick'])).done.map((i) => i.id), ['untick', 'far', 'old', 'undated']); // iter 50: both capped at now, then by due
 });
 
 test('iter 49: perCourse counts each course through the last exam day when finals pass n', () => {
@@ -374,11 +376,11 @@ test('iter 49: perCourse counts each course through the last exam day when final
   assert.deepEqual([D.perCourse(its, now).find((c) => c.id === 1).week.total, D.perCourse(its, now, 'B', 10).find((c) => c.id === 1).week.total], [1, 2]);
 });
 
-test('iter 49 fix: an exam event stays in Tonight when its paired quiz is due after Tonight ends', () => {
-  const t = new Date(2026, 11, 14, 15), q = { id: 'q', type: 'quiz', title: 'Final Exam', course: 'CHM 141', courseId: 7, due: new Date(2026, 11, 15, 8), done: false };
+test('iter 49 fix: an exam event stays on the 24-hour line when its paired quiz is due after the line ends', () => {
+  const t = new Date(2026, 11, 14, 7), q = { id: 'q', type: 'quiz', title: 'Final Exam', course: 'CHM 141', courseId: 7, due: new Date(2026, 11, 15, 8), done: false };
   const e = { ...q, id: 'e', type: 'calendar_event', title: 'CHM 141 Final Exam', due: new Date(2026, 11, 14, 19), end: new Date(2026, 11, 14, 21) };
   assert.equal(D.examPairs([q, e]).get(q), e);
-  assert.deepEqual(D.views([q, e], t).tonight.map((i) => i.id), ['e']);
+  assert.deepEqual(D.views([q, e], t).day.map((i) => i.id), ['e']);
 });
 
 test('iter 49 fix: a course segment is solid only when its counted work is done and nothing is late or old; nothing counted is empty', () => {
@@ -386,4 +388,39 @@ test('iter 49 fix: a course segment is solid only when its counted work is done 
   assert.deepEqual([D.fill(c(1, 1)), D.fill(c(1, 2)), D.fill(c(0, 0)), D.fill(c(1, 1, 0, 1)), D.fill(c(1, 1, 1))], [100, 50, 0, 90, 90]);
   const its = [hw('old', 1, -42, 9), hw('wk', 1, 1, 9, { done: true })], pc = D.perCourse(its, now).find((x) => x.id === 1);
   assert.deepEqual([pc.week.done, pc.week.total, pc.old, D.fill(pc)], [1, 1, 1, 90]);
+});
+
+test('iter 50: work due within 3 h leads over an exam with 12 h+ left; an exam not open yet is never the button; mark is the next work', () => {
+  const t = new Date(2026, 11, 13, 14), memo = hw('memo', 5, 1, 17); // Sun 2 PM, memo due 5 PM
+  const th = { id: 'th', type: 'calendar_event', title: 'Take-home midterm exam', course: 'C 3', courseId: 3, due: at(0, 9), end: at(2, 9), done: false }; // closes Mon 9 AM
+  assert.deepEqual(D.lead([memo, th], t), { lead: null, mark: memo });
+  assert.deepEqual(D.lead([memo, th], new Date(2026, 11, 13, 13)), { lead: th, mark: memo }); // 4 h out: the exam leads, the memo keeps the mark
+  assert.equal(D.lead([memo, { ...th, end: at(1, 23) }], t).lead.id, 'th'); // closes in 9 h: the exam leads
+  const soon = { ...th, id: 'soon', title: 'Final Exam', due: at(1, 15), end: at(1, 17) }; // starts in 1 h
+  assert.deepEqual(D.lead([soon, memo], t), { lead: null, mark: memo });
+});
+
+test('iter 50 (qa50 #1): open late work Canvas still takes counts in the bar, so a course with it is never solid', () => {
+  const t = new Date(2026, 11, 13, 21), its = [hw('old', 1, -8, 23, { due: new Date(2026, 11, 4, 23, 59) }), hw('wk', 1, 1, 9, { done: true, submittedAt: new Date(2026, 11, 11, 9) })];
+  const pc = D.perCourse(its, t).find((c) => c.id === 1);
+  assert.deepEqual([pc.week.done, pc.week.total, pc.late, D.fill(pc)], [1, 2, 1, 50]);
+  const p = D.progress(its, t);
+  assert.equal(p.total - p.done, D.summary(its, t).overdue + D.summary(its, t).week); // same rule as the headline's overdue count
+});
+
+test('iter 50 (qa50 #2): finals run through a running take-home\'s close, so "last exam" reads its day', () => {
+  const t = new Date(2026, 11, 13, 15), th = { id: 'th', type: 'calendar_event', title: 'Take-home final exam', course: 'C 1', courseId: 1, due: at(0, 9), end: new Date(2026, 11, 16, 9), done: false };
+  const f = D.finals([th, { ...fin('b', 2, 1, 18), title: 'ECE 287 Final' }], t, { examWeek: true });
+  assert.equal(f.row.at(-1).day, '2026-12-16');
+});
+
+test('iter 50 (review50 #1): a saved course with no bar segment (~Personal) loads as All', () => {
+  assert.equal(D.courseFilter('~Personal', ['101', '~Personal']), '');
+  assert.equal(D.courseFilter('101', ['101', '~Personal']), '101');
+});
+
+test('iter 50 (qa50 #3): Done is newest first: handed in, else due capped at today', () => {
+  const t = new Date(2026, 11, 13, 21), w = (id, due, x = {}) => ({ id, type: 'assignment', title: id, course: 'C', courseId: 1, due, done: true, ...x });
+  const items = [w('jan', new Date(2027, 0, 12, 23, 59)), w('tonight', new Date(2026, 11, 14, 23, 59), { submittedAt: new Date(2026, 11, 13, 20) })];
+  assert.deepEqual(D.views(items, t).done.map((i) => i.id), ['tonight', 'jan']);
 });

@@ -678,3 +678,14 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - The exam schedule is rendered twice (bar and rail) and CSS hides one by width.
   - Manifest 0.2.41 → 0.2.42.
 - Next candidates: Count and view trust (qa49 #2, numeric title crash, csrf); Redraw and focus (a11y49 #1, review49 #2).
+
+## Iteration 50: The next 24 hours, and the button points at the most urgent thing (recovered 2026-12-13 18:25)
+- Why: the iteration 50 run died after its build (lock from 14:17, no log, no commit). Its goal was the `## Now` item the product-manager had written from the full panel: ux50 #1, ui50 #1, ux47 #1, ux48 #1 #2, ui48 #1, with riders qa50 #1-#3 and review50 #1 #2.
+- Shipped:
+  - One "Next 24 hours" line under the bar: every stop from now to the same time tomorrow, in clock order ("11:59 PM Lab 12 prelab closes", "Mon 9 AM Quiz 9 15 pts"); anything due within 6 h is red; each opens Peek. It replaces the Tonight tab, the "Then" line and the grey close line under the button.
+  - Work due within 3 h now takes the button and the headline over an exam with more than 12 h left; the yellow mark always sits on the next piece of work.
+  - The bar counts late work Canvas still takes (it was dropping work over 6 days late); "last exam" counts a running take-home's close; a saved Personal filter loads as All; Done sorts by when you handed it in.
+- Checks: tests 153/153. Recovery fix: the "Show all N" check used the old `pick` while the rows used `mark`; both use `mark` now. I read the light, dark and narrow screenshots; no reviewers ran on the recovery. src 1901 lines, 172,434 chars.
+- Screens: docs/screens/iter-50-light.png
+- Decided without Josh: committed the dead run's work as is (tests pass, screenshots right) instead of stashing it. Manifest 0.2.42 → 0.2.43.
+- Next candidates: Count and view trust; Redraw and focus.
