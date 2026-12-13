@@ -171,8 +171,9 @@ test('finals mode: one group per day to the last exam, no-close-date overdue fol
   assert.ok(o.items.every((i) => i.lockAt), titles(o.items).join());
   assert.ok(titles(o.old).includes('Proposal memo, final draft') && titles(o.old).includes('Homework 11: Joint distributions'));
   assert.deepEqual(titles(g[1].items.filter((i) => i.type !== 'calendar_event')), ['Final exam reflection post']); // tonight's work sits right under the closing rows
-  assert.equal(D.summary(items, now, true).overdue, o.items.length);
-  assert.equal(D.overdueLine(items, now, true)[0], `${o.items.length} overdue`);
+  // Iteration 43: the headline still counts the folded no-close-date work: the full count, then how many close tonight.
+  assert.equal(D.summary(items, now).overdue, o.items.length + o.old.filter((i) => !D.old(i, now)).length);
+  assert.equal(D.overdueLine(items, now).join(''), '4 overdue you can still turn in (100 pts), 1 closes tonight.');
   const sun20 = g.find((x) => x.key === '2026-12-20');
   assert.deepEqual([sun20.items.filter((i) => i.type !== 'calendar_event').length, sun20.day.exams.map((e) => e.title)], [0, ['CHM 141 Final Exam']]);
   // Outside finals mode the groups stay as they were.
@@ -209,7 +210,7 @@ test('fix42 A: with a row, work after the last exam day lands in Later; every it
   assert.equal(f.row.length, 4);
   const g = D.groups(items, now, { row: f.row });
   assert.deepEqual(g.find((x) => x.key === 'later').items.map((i) => i.id), ['w', 'th']);
-  assert.deepEqual(g.flatMap((x) => x.items.map((i) => i.id)).sort(), items.map((i) => i.id).sort());
+  assert.deepEqual(g.flatMap((x) => [...x.items, ...(x.day?.exams ?? [])].map((i) => i.id)).sort(), items.map((i) => i.id).sort()); // exams: in their day's heading
 });
 
 test('fix42 B: an event and its quiz pair across "(Online)", "Part 1", "Pt 1", "Quiz" and "ECE 306 - "; near names never do', () => {
@@ -226,6 +227,49 @@ test('fix42 D: finals fold no-close-date overdue work in search and day views to
   const items = [hw('a', 1, 0, 9), hw('b', 1, 0, 10, { lockAt: at(1, 9) })];
   const o = D.groups(items, now, { fin: true })[0];
   assert.deepEqual([o.items.map((i) => i.id), o.old.map((i) => i.id)], [['b'], ['a']]);
-  assert.equal(D.summary(items, now, true).overdue, o.items.length);
+  assert.equal(D.summary(items, now).overdue, 2); // the headline counts both, as with finals off
   assert.deepEqual(D.groups(items, now)[0].items.map((i) => i.id).sort(), ['a', 'b']); // finals off: unchanged
+});
+
+// Iteration 43 riders.
+test('rider 43: finals headline counts overdue work with no close date, then splits off what closes tonight', () => {
+  const items = [fin('a', 1, 2, 9), fin('b', 2, 4, 9), hw('none1', 1, -1, 9), hw('none2', 2, 0, 9), hw('tonight', 1, -1, 9, { lockAt: at(0, 23, 59) }), hw('closed', 1, -2, 9, { lockAt: at(0, 9) })];
+  const f = D.finals(items, now), o = D.groups(items, now, { row: f.row })[0];
+  assert.deepEqual([o.items.map((i) => i.id), o.old.map((i) => i.id).sort()], [['tonight'], ['closed', 'none1', 'none2']]); // the list still folds them
+  assert.equal(D.summary(items, now).overdue, 3);
+  assert.equal(D.overdueLine(items, now).join(''), '3 overdue you can still turn in (30 pts), 1 closes tonight.');
+});
+
+test('rider 43: one course filtered keeps finals mode and the timeline; the row narrows to that course; overdue counts as All', () => {
+  const items = [fin('a', 1, 2, 9), fin('b', 2, 4, 9), hw('h1', 1, 1, 23), hw('h2', 2, 1, 9), hw('late', 1, -1, 9)];
+  const mine = (i) => i.courseId === 1, all = D.finals(items, now), f = D.finalsIn(all, mine);
+  assert.equal(D.finals(items.filter(mine), now), null); // one course alone has one final: the old bug turned finals mode off
+  assert.equal(f.row.length, all.row.length);
+  assert.deepEqual([f.row.flatMap((d) => d.exams.map((e) => e.id)), f.row.flatMap((d) => d.due.map((i) => i.id))], [['a'], ['h1']]);
+  assert.deepEqual(ids(all), ['a', 'b']); // the original is untouched
+  assert.equal(D.finalsIn(null, mine), null);
+  assert.equal(D.summary(items.filter(mine), now).overdue, 1);
+  assert.equal(D.groups(items.filter(mine), now, { row: f.row })[0].old.map((i) => i.id).join(), 'late'); // the list folds it; the headline counts it
+});
+
+test('rider 43: an exam quiz with no event shows once on its finals day, in the heading only, unless it is the running exam\'s quiz', () => {
+  const items = [fin('a', 1, 2, 9), fin('b', 2, 4, 9), hw('h', 1, 2, 23)], f = D.finals(items, now);
+  const day = (g) => g.find((x) => x.key === D.ymd(at(2, 9)));
+  const g = D.groups(items, now, { row: f.row });
+  assert.deepEqual([day(g).items.map((i) => i.id), day(g).day.exams.map((e) => e.id)], [['h'], ['a']]);
+  assert.equal(g.flatMap((x) => x.items).filter((i) => i.id === 'a' || i.id === 'b').length, 0);
+  assert.deepEqual(day(D.groups(items, now, { row: f.row, open: 'a' })).items.map((i) => i.id).sort(), ['a', 'h']);
+  assert.ok(D.groups(items, now).flatMap((x) => x.items).some((i) => i.id === 'a')); // no row (search, a picked day): a plain row again
+});
+
+test('fix 43: the Overdue group count matches the headline; extra = folded rows Canvas still takes', () => {
+  const items = [fin('a', 1, 2, 9), fin('b', 2, 4, 9), hw('none', 1, -1, 9), hw('tonight', 1, -1, 9, { lockAt: at(0, 23, 59) }), hw('closed', 1, -2, 9, { lockAt: at(0, 9) }), hw('ancient', 1, -40, 9)];
+  const f = D.finals(items, now), o = D.groups(items, now, { row: f.row })[0];
+  assert.deepEqual([o.items.length, o.extra, o.old.length], [1, 1, 3]);
+  assert.equal(o.items.length + o.extra, D.summary(items, now).overdue);
+  const plain = D.groups(items, now)[0]; // finals off: no-close work is a row, the fold is only old or closed
+  assert.deepEqual([plain.items.length, plain.extra], [2, 0]);
+  assert.equal(plain.items.length + plain.extra, D.summary(items, now).overdue);
+  const fx = F(now).map((p) => D.normalize(p, F.courses, F.colors)), g = D.groups(fx, now, { row: D.finals(fx, now).row })[0];
+  assert.equal(g.items.length + g.extra, D.summary(fx, now).overdue);
 });

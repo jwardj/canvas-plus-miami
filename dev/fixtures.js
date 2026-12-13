@@ -129,6 +129,24 @@
   const en = (score, grade) => [{ type: 'student', enrollment_state: 'active', ...(score === undefined ? {} : { computed_current_score: score, computed_current_grade: grade }) }];
   const scores = { 101: en(78.6, 'C+'), 102: en(91.2, 'A-'), 103: en(), 104: en(55, 'F'), 105: en(86.4, 'B') };
   const rawCourses = [...Object.entries(courses).map(([id, c]) => ({ id: +id, course_code: `${c.code} ${c.section || 'A'} FS26`, name: c.code, enrollments: scores[id] })), null, 'junk'];
-  const api = Object.assign(fixture, { courses, rawCourses, colors, campus, missing, users, syllabi });
+  // Peek: GET /api/v1/courses/:c/assignments/:id?include[]=submission (or the quiz / discussion topic), by title. Made-up text in Canvas's
+  // own HTML (an image, an inline style and a script the cleaner must drop); anything not listed answers with no instructions.
+  const crit = (description, points) => ({ id: `_${points}${description.length}`, description, long_description: '', points, ratings: [] });
+  const details = {
+    'Lab 11 report: Common-source amplifier': { id: 8, points_possible: 50, submission_types: ['online_upload'], lock_at: null, submission: { workflow_state: 'unsubmitted', score: null },
+      description: '<h3>What to turn in</h3><p>One PDF report for the <strong>common-source amplifier</strong> lab. Use the <a href="https://example.edu/ece304/report-template">report template</a> and keep it under 6 pages.</p>'
+        + '<ul><li>Measured and simulated gain at 1 kHz, in one table</li><li>Bode plot from 100 Hz to 1 MHz, with the &minus;3&nbsp;dB points marked</li><li>Two paragraphs on why the measured gain is lower</li></ul>'
+        + '<p style="color:red">Late reports lose 10% per day.</p><img src="https://example.edu/tracker.png" alt=""><script>alert(1)</script>'
+        + '<p>Your lab data sheet: <a class="instructure_file_link" href="/courses/102/files/77/download">lab11-datasheet.xlsx</a></p>',
+      rubric: [crit('Gain table: measured vs simulated', 15), crit('Bode plot with -3 dB points', 15), crit('Discussion of the gain gap', 15), crit('Formatting and figures', 5)] },
+    'Final exam reflection post': { id: 4, title: 'Final exam reflection post', message: '<p>Before the final, post <em>one</em> topic you feel solid on and one you want to review. Reply to two classmates.</p><p>Use the prompts sheet if you are stuck.</p>',
+      attachments: [{ id: 501, display_name: 'reflection-prompts.pdf', filename: 'reflection-prompts.pdf', url: '/files/501/download' }],
+      assignment: { id: 41, points_possible: 5, submission_types: ['discussion_topic'], rubric: [crit('Original post names two topics', 3), crit('Two replies', 2)] } },
+    'Quiz 9: MOSFET small-signal model': { id: 5, title: 'Quiz 9: MOSFET small-signal model', points_possible: 15, time_limit: 30, allowed_attempts: 1,
+      description: '<p>Ten questions on the small-signal model. 30 minutes, one attempt. A formula sheet is <b>not</b> allowed.</p>' },
+    'Homework 11: Joint distributions': { id: 1, points_possible: 30, submission_types: ['online_upload', 'online_text_entry'], submission: { workflow_state: 'unsubmitted', missing: true },
+      description: '<p>Problems 5.2, 5.7, 5.11 and 5.19 from the textbook. Show your work; a final answer alone gets no credit.</p><ol><li>Scan to one PDF</li><li>Upload it here</li></ol>' },
+  };
+  const api = Object.assign(fixture, { courses, rawCourses, colors, campus, missing, users, syllabi, details });
   if (typeof module !== 'undefined') module.exports = api; else root.DocketFixture = api;
 })(typeof window !== 'undefined' ? window : globalThis);

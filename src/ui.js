@@ -33,14 +33,15 @@
   }
 
   function mount(host, opts) {
-    const { load, setDone = async () => null, css, cacheKey = 'docket:v1', now = () => new Date(), campus = null, user = null, remind = null, people = null } = opts;
+    const { load, setDone = async () => null, css, cacheKey = 'docket:v1', now = () => new Date(), campus = null, user = null, remind = null, people = null, detail = null } = opts;
     const C = root.Campus;
     const shadow = host.attachShadow({ mode: 'open' });
     // link added once: no restyle flash per render. The status span lives outside .app so re-renders never replace it (and re-announce).
     shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><div class="app"></div><span class="sr" role="status" aria-live="polite"></span>`;
     const app = shadow.querySelector('.app'), say = (m) => { shadow.querySelector('[role="status"]').textContent = m; };
     const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', showDone: localStorage.getItem('docket:done') === '1', at: 0, error: '', loading: true, saving: {}, saved: {},
-      cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', remind: false, keep: new Set(), badPh: new Set(), people: [], pat: 0, popen: {}, copied: '', target: D.target(localStorage.getItem('docket:target')), plans: {}, planKey: null, walk: null, weekAll: false, tday: null };
+      cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', remind: false, keep: new Set(), badPh: new Set(), people: [], pat: 0, popen: {}, copied: '', target: D.target(localStorage.getItem('docket:target')), plans: {}, planKey: null, walk: null, weekAll: false, tday: null, peek: null };
+    const det = new Map(); // Peek: item id -> null (loading), {d} or {err}; kept for the session
     const colorOf = (it) => it.color || FALLBACK[Math.abs(String(it.courseId ?? it.course).split('').reduce((h, c) => h * 31 + c.charCodeAt(0), 7)) % FALLBACK.length];
 
     localStorage.removeItem('docket:v1'); // the item cache used to live here; it now ends with the tab
@@ -185,7 +186,7 @@
         <input type="checkbox" data-id="${esc(it.id)}" ${done ? 'checked' : ''} ${saving ? 'aria-disabled="true"' : ''} aria-label="Mark ${esc(it.title)} ${done ? 'not done' : 'done'}">
         <span class="rule" aria-hidden="true"></span>
         <span class="main">
-          ${it.url ? `<a class="title" href="${esc(it.url)}">${esc(it.title)}</a>` : `<span class="title">${esc(it.title)}</span>`}
+          ${it.url ? `<a class="title" href="${esc(it.url)}"${state.peek === it.id ? ' aria-current="true"' : ''}>${esc(it.title)}</a>` : `<span class="title">${esc(it.title)}</span>`}
           <span class="meta"><span class="course">${esc(labels.get(D.courseKey(it)) ?? it.course)}</span> ${tags}${plan}${asks ? `<span class="asks">${asks}</span>` : ''}</span>
         </span>
         ${whenSpan(it, group !== 'planned' ? group : it.due < t ? 'overdue' : D.dayDiff(it.due, t) < 7 ? 'week' : 'later', t)}
@@ -354,6 +355,29 @@
       return `<p><label class="chk"><input type="checkbox" data-act="remind" ${state.remind ? 'checked' : ''}> Desktop reminders, 24 h and 3 h before unsubmitted work is due</label> <span class="rstat${state.rerr ? ' bad' : ''}" aria-live="polite">${esc(msg)}</span></p>`;
     }
 
+    // Peek: one item's details over the right column (full width above the list when narrow). Canvas's HTML only ever goes through D.clean.
+    function peekHtml(t) {
+      const it = state.peek && state.items.find((i) => i.id === state.peek);
+      if (!it) return (state.peek = null, '');
+      const got = det.get(it.id), d = got?.d && D.detail(got.d, it), saving = it.id in state.saving, done = saving ? state.saving[it.id] : it.done, ev = it.type === 'calendar_event';
+      const at = (x) => `${date(x)}, ${time(x)}`, pts = it.points ?? d?.points;
+      const status = it.graded ? `Graded${d?.score != null ? `, ${d.score}${pts ? ` of ${pts}` : ''} pts` : ''}` : it.submitted ? `Submitted${it.submittedAt ? ` ${D.stamp(it.submittedAt, t)}` : ''}` : it.missing ? 'Missing' : 'Not submitted';
+      const facts = [['Due', it.due ? at(it.due) : 'No due date'], ['Closes', it.lockAt ? at(it.lockAt) : ev ? '' : 'No close date'], ['Points', pts ? `${pts}` : ''],
+        ['Submit', d?.types.join(', ')], ['Status', ev || it.type === 'planner_note' ? '' : status], ['Files', d?.files.join(', ')]].filter(([, v]) => v);
+      const ins = d ? D.clean(d.html, location.origin) : '';
+      const body = !detail || !D.detailUrl(it) ? '' : !got ? '<p class="note">Loading the details from Canvas…</p>'
+        : got.err ? '<p class="error" role="alert">Couldn\'t load the details from Canvas. Open it in Canvas instead.</p>'
+        : `<h4>Instructions</h4>${ins.replace(/<[^>]*>/g, '').trim() ? `<div class="ins">${ins}</div>` : '<p class="note">No instructions in Canvas.</p>'}
+          ${d.rubric.length ? `<h4>Rubric</h4><ul class="rub">${d.rubric.map((c) => `<li><span>${esc(c.text)}</span>${c.points != null ? `<span class="n">${esc(c.points)} pts</span>` : ''}</li>`).join('')}</ul>` : ''}`;
+      return `<section class="peek" role="dialog" aria-modal="false" aria-labelledby="dk-peek">
+        <div class="pk-head"><h3 id="dk-peek" tabindex="-1" data-k="peek-h">${esc(it.title)}</h3><button type="button" data-act="peek-close">Close</button></div>
+        <p class="pk-sub">${esc(`${labels.get(D.courseKey(it)) ?? it.course}${TYPE[it.type] ? `, ${TYPE[it.type]}` : ''}`)}</p>
+        <dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+        <div class="pk-acts"><label class="chk"><input type="checkbox" data-pd="${esc(it.id)}" data-k="peek-done" ${done ? 'checked' : ''} ${saving ? 'aria-disabled="true"' : ''}> Mark done</label>
+          ${it.url ? `<a class="pk-open" data-k="peek-open" href="${esc(it.url)}">Open in Canvas</a>` : ''}</div>
+        ${body}<p class="note pk-keys">Up and Down arrows step through the list. Esc closes.</p></section>`;
+    }
+
     function render() {
       const t = now();
       const courses = D.courseOpts(state.items); labels = courseLabels();
@@ -369,22 +393,23 @@
       const then = q.filter((i) => i !== pick && i !== lq).slice(0, 3), leadText = lead && D.examOpenText(lead, t, code(lead));
       // Finals week: Miami's exam week is on today, or 2+ finals in 10 days. Then the exam timeline takes the week bar's place and the runway goes.
       const listed = state.at && !(state.error && !state.items.length);
-      const fin = listed ? D.finals(items, t, { examWeek: !!C && C.examWeek(state.cdates, t) }) : null;
+      const fall = listed ? D.finals(state.items, t, { examWeek: !!C && C.examWeek(state.cdates, t) }) : null; // all courses decide; a filter narrows the row
+      const fin = state.course ? D.finalsIn(fall, (i) => D.courseKey(i) === state.course) : fall;
       if (!fin?.row.some((d) => d.day === state.tday)) state.tday = null; // the picked day is past, or finals mode ended
-      const s = D.summary(items, t, !!fin);
+      const s = D.summary(items, t);
       const goUrl = lq?.url || pick?.url, pickName = pick && (D.isExam(pick) ? D.dropCode(pick.title) : pick.title);
       const shownItems = state.tday ? D.onDay(items, fin, state.tday) : items; // the row's own filing: a running window is today's
       // Events aren't work: no row, no checkbox. Each open one is a quiet line in its group's header; the leading exam shows only up top.
-      const gs = D.groups(D.search(shownItems, state.q, (i) => labels.get(D.courseKey(i)) ?? i.course), t, { showDone: state.showDone, keep: state.keep, plans: state.plans, fin: !!fin, row: fin && !state.q.trim() && !state.tday ? fin.row : null })
+      const gs = D.groups(D.search(shownItems, state.q, (i) => labels.get(D.courseKey(i)) ?? i.course), t, { showDone: state.showDone, keep: state.keep, plans: state.plans, fin: !!fin, row: fin && !state.q.trim() && !state.tday ? fin.row : null, open: lq?.id })
         // raw plans: a row ticked in Planned for today stays there. Search narrows the list only, not the headline or runway.
-        // An exam on a finals day is in the day's heading (ex), not repeated as an event line. The running exam's own quiz keeps its row, so counts match.
-        .map((g) => ({ ...g, ex: g.day ? g.day.exams : [], evs: g.items.filter((i) => i.type === 'calendar_event' && !i.done && i !== lead && !g.day?.exams.some((e) => e.id === i.id)),
+        // An exam on a finals day is in the day's heading (ex) only: groups() leaves it out of the rows, except the running exam's own quiz.
+        .map((g) => ({ ...g, ex: g.day ? g.day.exams : [], evs: g.items.filter((i) => i.type === 'calendar_event' && !i.done && i !== lead),
           items: g.items.filter((i) => i.type !== 'calendar_event' || i.done) })) // a done event keeps its row, so it can be unticked
         .filter((g) => g.items.length || g.evs.length || g.old || g.day);
       const where = state.course ? ` in ${esc(labels.get(state.course))}` : '', all = D.summary(state.items, t).week;
       const exam = !pick && D.nextExam(items, t); // headline only when there's no pick
       const sentence = [
-        s.overdue ? ((o) => `<span class="bad">${esc(o[0])}</span>${esc(o[1])}`)(D.overdueLine(items, t, !!fin)) : '',
+        s.overdue ? ((o) => `<span class="bad">${esc(o[0])}</span>${esc(o[1])}`)(D.overdueLine(items, t)) : '',
         state.loading && !state.at ? 'Loading your Canvas work…' : lead ? esc(`${leadText}.`) : pick ? esc(`Next: ${pickName}, ${D.why(pick, t)}.`) : D.headline(s, where), // no list yet: not an empty week
         exam ? `<span class="exam">${esc(`${exam}.`)}</span>` : '',
       ].filter(Boolean).join(' ') + (state.course ? ` <span class="all">${all !== s.week ? `(${all} in all courses) ` : ''}<button type="button" data-act="all">Show all</button></span>` : '');
@@ -416,7 +441,7 @@
             </label>
           </div>
         </header>
-        <div class="cols"><div class="work">
+        <div class="cols">${peekHtml(t)}<div class="work">
         ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ''}
         ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>`}
         ${state.error && !state.items.length ? '' : `${fin ? timeline(fin, t) : p.total ? `<div class="wbar" role="img" aria-label="${esc(`${p.done} of ${p.total} done this week`)}">${segs(p.items)}</div>` : ''}
@@ -429,10 +454,10 @@
         ${stripHtml(cs)}`}
         ${gs.length ? '<h3 class="sr">Your work</h3>' : ''}
         ${gs.length ? gs.map((g, i) => quiet(g) ? quietLine(gs, i, t) : g.day && !g.items.length && !g.evs.length ? `<p class="free x">${esc(dayHead(g, t))}</p>` : `<details class="group g-${g.key}" data-key="${g.key}" ${state.q.trim() || (state.open[g.key] ?? !['later', 'undated', 'done'].includes(g.key)) ? 'open' : ''}>
-          <summary data-k="${esc(`g:${g.key}`)}"><span>${esc(g.day ? dayHead(g, t) : g.label)}</span>${g.items.length ? `<span class="n">${g.items.length}</span>` : ''}
+          <summary data-k="${esc(`g:${g.key}`)}"><span>${esc(g.day ? dayHead(g, t) : g.label)}</span>${g.items.length + (g.extra || 0) ? `<span class="n">${g.items.length + (g.extra || 0)}</span>` : ''}
             ${g.evs.map((e) => `<span class="gev">${esc(`${e.title} (${when(e, g.key)})`)}</span>`).join('')}</summary>
           <ul>${g.key === 'overdue' && g.items.length ? '<li class="sub">Still accepted</li>' : ''}${cap(g, pick).map((it) => row(it, g.key, pick && it.id === pick.id, t)).join('')}${cap(g, pick).length < g.items.length ? `<li><button type="button" class="morerows" data-act="week-all">Show all ${g.items.length}</button></li>` : ''}${g.old ? `<li><details class="old" data-key="old" ${state.q.trim() || state.open.old ? 'open' : ''}>
-            <summary data-k="g:old">${g.old.length} ${fin ? 'other overdue' : 'old or closed'}</summary><ul>${g.old.map((it) => row(it, g.key, false, t)).join('')}</ul></details></li>` : ''}</ul>
+            <summary data-k="g:old">${[g.extra ? `${g.extra} more with no close date` : '', g.old.length - g.extra ? `${g.old.length - g.extra} old or closed` : ''].filter(Boolean).join(', ')}</summary><ul>${g.old.map((it) => row(it, g.key, false, t)).join('')}</ul></details></li>` : ''}</ul>
         </details>`).join('') : state.tday ? '<p class="empty">Nothing due that day.</p>' : state.q.trim() ? `<p class="empty">Nothing matches "${esc(state.q.trim())}".</p>` : state.loading || state.error || state.mpartial ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
         ${utilHtml(t, status)}
         </div>${side ? `<div class="side">${side}</div>` : ''}</div>
@@ -479,7 +504,7 @@
         try { await remind.set(on); pushRemind(); } catch (err) { state.remind = !on; state.rerr = `Couldn't turn reminders ${on ? 'on' : 'off'} (${err?.message ?? err}).`; }
         return render();
       }
-      const id = el.dataset.id, it = id && state.items.find((i) => i.id === id);
+      const id = el.dataset.id || el.dataset.pd, it = id && state.items.find((i) => i.id === id);
       if (!it || id in state.saving) return;
       const want = el.checked;
       state.saving[id] = want; el.setAttribute('aria-disabled', 'true'); // one save per item at a time; the click guard blocks re-toggles
@@ -501,7 +526,23 @@
     shadow.addEventListener('error', (e) => { const ph = e.target.closest?.('.ph'); if (!ph) return; state.badPh.add(e.target.getAttribute('src')); ph.remove(); }, true);
     for (const ev of ['input', 'compositionend']) shadow.addEventListener(ev, (e) => { if (e.target.dataset.act === 'q' && !e.isComposing) { state.q = e.target.value; render(); } }); // no re-render mid-IME
     shadow.addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.dataset.act === 'q' && state.q) { e.preventDefault(); state.q = ''; render(); }
-      if (e.key === 'Escape' && state.walk && e.target.closest?.('.walk')) { e.preventDefault(); closeWalk(); } });
+      if (e.key === 'Escape' && state.walk && e.target.closest?.('.walk')) { e.preventDefault(); closeWalk(); }
+      if (e.key === 'Escape' && state.peek && !e.defaultPrevented) { e.preventDefault(); closePeek(); }
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && state.peek && e.target.closest?.('.peek') && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) { // Peek steps through the rows
+        const ids = [...shadow.querySelectorAll('.work input[data-id]')].map((b) => b.dataset.id), n = ids[ids.indexOf(state.peek) + (e.key === 'ArrowDown' ? 1 : -1)];
+        e.preventDefault(); if (n) openPeek(n);
+      } });
+    // Opening reads the item's details once per session (a failed read retries on the next open) and moves focus to the panel's heading.
+    function openPeek(id) {
+      const it = state.items.find((i) => i.id === id);
+      if (!it) return;
+      state.peek = id;
+      if (det.get(id)?.err) det.delete(id);
+      if (detail && D.detailUrl(it) && !det.has(id)) { det.set(id, null); detail(it).then((d) => det.set(id, { d }), () => det.set(id, { err: true })).then(() => state.peek === id && render()); }
+      render(); const h = shadow.querySelector('.peek h3'); h.focus({ preventScroll: true }); h.closest('.peek').scrollIntoView({ block: 'nearest' });
+    }
+    // Closing hands focus back to the row's title (its group opened if it was folded).
+    function closePeek() { const id = state.peek; state.peek = null; render(); if (box(id)) jump(id); else shadow.querySelector('[data-act="refresh"]')?.focus(); }
     // Closing hands focus back to "Plan the rest" (gone once nothing is left: the big button, else Refresh).
     function closeWalk() { state.walk = null; render(); (shadow.querySelector('[data-act="plan"]') || shadow.querySelector('[data-act="go"]') || shadow.querySelector('[data-act="refresh"]')).focus(); }
     const walkFocus = () => shadow.querySelector('.walk button')?.focus();
@@ -527,6 +568,9 @@
     shadow.addEventListener('click', (e) => {
       if (e.target.getAttribute?.('aria-disabled') === 'true') return e.preventDefault(); // saving checkbox, or Refresh while loading
       const act = e.target.closest?.('[data-act]')?.dataset.act || '';
+      const tt = e.target.closest?.('a.title'); // a plain click (or Enter) on a row title peeks; Ctrl/Cmd, Shift and middle click still open Canvas
+      if (tt && !e.button && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); return openPeek(tt.closest('.row').querySelector('input[data-id]').dataset.id); }
+      if (act === 'peek-close') closePeek();
       if (act === 'refresh') { state.weekAll = false; refresh(); refreshCampus(true); }
       if (act.startsWith('cday-')) { state.cday = +act.slice(5); state.call = false; render(); }
       if (act.startsWith('kind-')) { const k = act.slice(5); state.kind = state.kind === k ? '' : k; state.cday = null; state.call = false; localStorage.setItem('docket:kind', state.kind); render(); }

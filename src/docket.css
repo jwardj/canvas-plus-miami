@@ -261,11 +261,38 @@ button.ics[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
   .docket { max-width: none; }
   .cols { display: grid; grid-template-columns: minmax(0, 1fr) 38%; column-gap: 24px; align-items: start; }
   .cstrip { display: none; }
+  .work { grid-column: 1; grid-row: 1; }
+  .side, .peek { grid-column: 2; grid-row: 1; }
+  .peek { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; margin: 0; }
+  .peek .pk-keys { display: block; }
+  .peek ~ .side { visibility: hidden; } /* under the panel: out of sight and out of the tab order, scroll kept */
   .side { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; margin: 0 -24px 0 0; border-top: 0; border-left: 1px solid var(--rule); }
   .ev { grid-template-columns: 64px 1fr; grid-template-areas: "p p" "t m"; }
   .ph { margin-bottom: 8px; }
   .ph.tile { aspect-ratio: auto; padding: 6px 12px; font-size: 15px; } /* no photo: a short name band, not an empty 16:9 block */
 }
+/* Peek: a flat warm-white panel, square, 1px rule, no shadow and no motion. Above the list when narrow, over the right column when wide. */
+.peek { margin: 14px 0; padding: 14px 18px 16px; background: var(--bg); border: 1px solid var(--rule); }
+.row:has(a.title[aria-current]) { background: var(--band); } /* the row Peek shows */
+.pk-keys { display: none; } /* arrow keys: shown only wide, where a keyboard is likely */
+.pk-head { display: flex; align-items: flex-start; gap: 12px; }
+.pk-head h3 { flex: 1; min-width: 0; font: 400 23px/1.2 var(--serif); overflow-wrap: anywhere; outline: none; } /* a focus target on open, not a control */
+.pk-head button { background: var(--bg); font-size: 13px; }
+.pk-sub { margin: 4px 0 12px; font-size: 13px; color: var(--ink-2); }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 0 0 14px; font-size: 13px; }
+.facts dt { color: var(--ink-2); } .facts dd { margin: 0; overflow-wrap: anywhere; }
+.pk-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin: 0 0 16px; font-size: 13px; }
+.pk-acts input { margin: 0; accent-color: var(--ink); }
+.pk-open { padding: 6px 14px; border: 1px solid var(--ink-2); color: var(--ink); background: var(--bg); font-weight: 700; text-decoration: none; }
+.pk-open:hover { border-color: var(--ink); text-decoration: underline; }
+.peek h4 { margin: 0 0 4px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.ins { margin: 0 0 16px; overflow-wrap: anywhere; }
+.ins :is(p, ul, ol) { margin: 0 0 8px; } .ins ul { list-style: disc; padding-left: 20px; } .ins ol { list-style: decimal; padding-left: 20px; }
+.ins :is(h3, h4, h5, h6) { margin: 12px 0 4px; font-size: 15px; font-weight: 700; color: var(--ink); }
+.ins a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.rub { margin: 0 0 14px; font-size: 13px; }
+.rub li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-top: 1px solid var(--rule); }
+.peek > .note:last-child { margin-bottom: 0; }
 @media (max-width: 600px) { .tl { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); overflow: visible; } } /* narrow: wrap, every exam day in view */
 @media (max-width: 640px) {
   .docket { padding: 0 14px; }

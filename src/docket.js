@@ -55,6 +55,7 @@
       id: `${p.plannable_type}:${p.plannable_id}`,
       type: p.plannable_type,
       plannableId: p.plannable_id,
+      assignmentId: p.plannable_type === 'assignment' ? p.plannable_id : pl.assignment_id ?? null, // Peek reads the assignment when there is one
       title: pl.title || pl.name || 'Untitled',
       // A personal calendar event's context_name is the student's own name: it says Personal instead (groups keep their name).
       course: p.course_id == null && p.context_type !== 'Group' ? 'Personal' : courses[p.course_id]?.code || shortCode(p.context_name) || 'Unknown course',
@@ -115,8 +116,10 @@
   // row: finals mode (finals().row): one group per row day, keyed 'yyyy-mm-dd' with .day = the row entry, even when empty, in place of
   // Today, Tomorrow and Coming up; work after the last exam day is Later. fin (finals mode, on with row; also alone for search and
   // day views): overdue work with no close date folds in with old or closed, so closing work and tonight's lead.
-  function groups(items, now = new Date(), { showDone = false, keep = null, plans = {}, row = null, fin = !!row } = {}) {
-    const map = new Map(), today = ymd(now);
+  // With row, an exam a row day lists (an unpaired quiz, an event) shows once, in that day's heading, not as a row; open: the running exam's
+  // own quiz id, which keeps its tickable row.
+  function groups(items, now = new Date(), { showDone = false, keep = null, plans = {}, row = null, fin = !!row, open = null } = {}) {
+    const map = new Map(), today = ymd(now), head = new Set((row || []).flatMap((r) => r.exams.map((e) => e.id)));
     const put = (key, label, it) => { if (!map.has(key)) map.set(key, { key, label, items: [] }); map.get(key).items.push(it); };
     const order = ['planned', 'overdue', ...(row ? row.map((r) => r.day) : ['today', 'tomorrow', 'week']), 'later', 'undated', 'done'];
     for (const it of items) {
@@ -128,6 +131,7 @@
       const d = dayDiff(it.due, now, isEv(it));
       if (t < now.getTime()) put(fin && !isEv(it) && !it.lockAt ? 'old' : 'overdue', 'Overdue', it);
       else if (Object.hasOwn(plans, it.id) && plans[it.id] === today && !isEv(it)) put('planned', 'Planned for today', it);
+      else if (row && head.has(it.id) && it.id !== open) continue;
       else if (row) put(d < row.length ? row[Math.max(0, d)].day : 'later', 'Later', it); // a row day's label is never shown
       else if (d <= 0) put('today', 'Today', it); // -1 only when now is that exact midnight
       else if (d === 1) put('tomorrow', 'Tomorrow', it);
@@ -136,7 +140,8 @@
     }
     for (const r of row || []) { if (!map.has(r.day)) map.set(r.day, { key: r.day, label: '', items: [] }); map.get(r.day).day = r; }
     const o = map.get('old'); // rides on the Overdue group as .old (created empty if nothing else is overdue)
-    if (o) { if (!map.has('overdue')) map.set('overdue', { key: 'overdue', label: 'Overdue', items: [] }); map.get('overdue').old = o.items.sort(byDue); }
+    // .extra: folded rows Canvas still takes (finals: no close date), so the group's count can match the headline's.
+    if (o) { if (!map.has('overdue')) map.set('overdue', { key: 'overdue', label: 'Overdue', items: [] }); Object.assign(map.get('overdue'), { old: o.items.sort(byDue), extra: o.items.filter((i) => work(i) && !old(i, now)).length }); }
     return order.filter((k) => map.has(k)).map((k) => (map.get(k).items.sort(k === 'overdue' ? byClose : byDue), map.get(k)));
   }
 
@@ -256,6 +261,8 @@
       return { day: k, exams: exams.filter((e) => day(e) === k), due: items.filter((i) => tracked(i) && i.due && !isExam(i) && !old(i, now) && ymd(dueDay(i.due)) === k).sort(byDue) }; });
     return { count: exams.length, row };
   }
+  // Finals mode is decided on every course; a course filter only narrows the timeline's exams and ticks (null stays null).
+  const finalsIn = (f, keep) => f && { ...f, row: f.row.map((r) => ({ ...r, exams: r.exams.filter(keep), due: r.due.filter(keep) })) };
   // The list under a picked timeline day: that day's exams as the row files them (a merged quiz sits on its event's day,
   // never its own due day) plus everything else due that day.
   const onDay = (items, f, day) => { const r = f.row.find((d) => d.day === day); if (!r) return items;
@@ -322,11 +329,11 @@
     return !w.length || w[0].points < top || (w[1] && w[1].points === w[0].points && w[1].count === w[0].count) ? null : w[0];
   }
 
-  // Overdue work Canvas still takes: past due, not locked, not 4+ weeks late. fin: finals mode, where only work with a close date counts (as groups' row).
-  const overdueOf = (items, now, fin) => items.filter((i) => work(i) && i.due && i.due < now && !old(i, now) && (!fin || i.lockAt));
-  function summary(items, now = new Date(), fin = false) {
+  // Overdue work Canvas still takes: past due, not locked, not 4+ weeks late. Finals mode counts the same (its list folds no-close-date rows).
+  const overdueOf = (items, now) => items.filter((i) => work(i) && i.due && i.due < now && !old(i, now));
+  function summary(items, now = new Date()) {
     const live = items.filter((i) => work(i) && i.due);
-    const overdue = overdueOf(items, now, fin);
+    const overdue = overdueOf(items, now);
     const week = live.filter((i) => i.due >= now && dayDiff(i.due, now) < 7); // calendar days 0-6, same as groups
     const pts = week.reduce((s, i) => s + (num(i.points) || 0), 0);
     return { overdue: overdue.length, week: week.length, points: Math.round(pts * 100) / 100 };
@@ -388,7 +395,7 @@
   // A lock date today: "tonight" from 5 PM (midnight counts as tonight), else "today"; '' on any other day.
   const closeWord = (lock, now = new Date()) => (!lock || dayDiff(lock, now) !== 0 ? '' : dueDay(lock).getHours() >= 17 ? 'tonight' : 'today');
   // ["2 overdue", " you can still turn in (40 pts), 1 closes tonight."] ([] with none): the count goes red, the rest doesn't. Closed and old work never count.
-  const overdueLine = (items, now = new Date(), fin = false) => { const o = overdueOf(items, now, fin); if (!o.length) return [];
+  const overdueLine = (items, now = new Date()) => { const o = overdueOf(items, now); if (!o.length) return [];
     const pts = Math.round(o.reduce((s, i) => s + (num(i.points) || 0), 0) * 100) / 100, w = o.map((i) => closeWord(i.lockAt, now)).filter(Boolean), n = w.length;
     return [`${o.length} overdue`, ` you can still turn in${pts ? ` (${pts} pt${pts === 1 ? '' : 's'})` : ''}${n ? `, ${n} close${n === 1 ? 's' : ''} ${w.includes('today') ? 'today' : 'tonight'}` : ''}.`]; };
   // Headline sentence after the overdue count. where = ' in ECE 306' (already escaped) or ''. Points are numbers from summary.
@@ -588,7 +595,54 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, onDay, runsUntil, examOpenText, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, planLoad, overloaded, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, nextUp, examNow, queue, examsOpen, dayAt, why, examName, standing, scoreText, gradeLine, studyFirst, target, courseMap, old, closed, stamp, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, reminders, nextReminder, dueText };
+  // ---- Peek: one item's details, read when its panel opens ----
+  // The assignment when there is one (a quiz or discussion's assignment_id), else the quiz or discussion. Only numbers go into the path.
+  const pos = (v) => { const n = (typeof v === 'number' || typeof v === 'string') && v !== '' ? +v : NaN; return Number.isInteger(n) && n > 0 ? n : null; }; // ids: positive integers only
+  const detailUrl = (it) => { const c = pos(it.courseId), a = pos(it.assignmentId), p = pos(it.plannableId);
+    return c == null ? null : a != null ? `/api/v1/courses/${c}/assignments/${a}?include[]=submission`
+      : p == null ? null : it.type === 'quiz' ? `/api/v1/courses/${c}/quizzes/${p}` : it.type === 'discussion_topic' ? `/api/v1/courses/${c}/discussion_topics/${p}` : null; };
+  const loadDetail = async (it) => { const u = detailUrl(it); if (!u) throw new Error('no details'); return (await getJSON(u)).data; };
+  const SUBMIT = { online_upload: 'File upload', online_text_entry: 'Text entry', online_url: 'Website link', media_recording: 'Media recording', student_annotation: 'Annotation',
+    online_quiz: 'Quiz in Canvas', discussion_topic: 'Discussion post', external_tool: 'External tool', on_paper: 'On paper', none: 'Nothing to submit in Canvas' };
+  const arr = (...l) => l.find(Array.isArray) || [];
+  // Assignment, quiz or discussion JSON -> {html (raw: clean() it), types, files, rubric [{text, points}], points, score}. Junk is skipped.
+  function detail(raw, it = {}) {
+    const r = isObj(raw) ? raw : {}, a = isObj(r.assignment) ? r.assignment : {}, sub = isObj(r.submission) ? r.submission : {};
+    return { html: String(r.description ?? r.message ?? a.description ?? ''),
+      types: [...new Set(arr(r.submission_types, a.submission_types, it.type === 'quiz' ? ['online_quiz'] : null).map((t) => SUBMIT[t]).filter(Boolean))],
+      files: arr(r.attachments).filter(isObj).map((f) => String(f.display_name || f.filename || '').trim()).filter(Boolean),
+      rubric: arr(r.rubric, a.rubric).filter(isObj).map((c) => ({ text: String(c.description ?? '').trim(), points: num(c.points) })).filter((c) => c.text),
+      points: num(r.points_possible ?? a.points_possible), score: num(sub.score) };
+  }
+  // Canvas instructions HTML -> safe HTML, without a DOM: text is escaped (complete character references pass, they decode to text only),
+  // only these tags come back, with no attributes; a keeps an http(s) href (resolved against base), opening in a new tab.
+  // script/style/iframe/noscript/template lose their content; every other tag, comment or stray "<" is dropped or escaped.
+  const KEEP = new Set(['p', 'br', 'ul', 'ol', 'li', 'strong', 'em', 'b', 'i', 'h3', 'h4', 'h5', 'h6', 'a']), MUTE = new Set(['script', 'style', 'iframe', 'noscript', 'template']);
+  const escAll = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const escText = (s) => escAll(s).replace(/&amp;(?=(?:[a-z][a-z0-9]{1,31}|#\d{1,7}|#x[0-9a-f]{1,6});)/gi, '&');
+  const safeHref = (attrs, base) => { const m = [...attrs.matchAll(/([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g)].find((x) => x[1].toLowerCase() === 'href');
+    try { const u = m && new URL((m[2] ?? m[3] ?? m[4] ?? '').replace(/&amp;/gi, '&').trim(), base); return u && /^https?:$/.test(u.protocol) ? u.href : null; } catch { return null; } };
+  function clean(html, base) {
+    const s = String(html ?? ''), out = [], open = [], re = /<!--[\s\S]*?(?:--!?>|$)|<[!?][^>]*>?|<(\/?)([a-zA-Z][\w:-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/g;
+    let i = 0, m;
+    while ((m = re.exec(s))) {
+      out.push(escText(s.slice(i, m.index))); i = re.lastIndex;
+      const close = m[1], tag = m[2]?.toLowerCase();
+      if (!tag) continue; // comment, doctype, <?...>
+      if (!close && MUTE.has(tag)) { const j = s.slice(i).search(new RegExp(`</${tag}[\\s/>]`, 'i')); i = j < 0 ? s.length : i + j; re.lastIndex = i; continue; }
+      if (!KEEP.has(tag)) { if (close && /^(div|h1|h2|tr|table|blockquote|pre)$/.test(tag)) out.push('<br>'); continue; } // block text keeps its break
+      if (close) { const k = open.lastIndexOf(tag); while (k >= 0 && open.length > k) out.push(`</${open.pop()}>`); continue; }
+      if (tag === 'br') { out.push('<br>'); continue; }
+      const href = tag === 'a' && safeHref(m[3], base);
+      if (tag === 'a' && !href) continue;
+      out.push(href ? `<a href="${escAll(href)}" rel="noopener noreferrer" target="_blank">` : `<${tag}>`); open.push(tag);
+    }
+    out.push(escText(s.slice(i)));
+    while (open.length) out.push(`</${open.pop()}>`);
+    return out.join('');
+  }
+
+  const api = { detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, onDay, runsUntil, examOpenText, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, planLoad, overloaded, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, nextUp, examNow, queue, examsOpen, dayAt, why, examName, standing, scoreText, gradeLine, studyFirst, target, courseMap, old, closed, stamp, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

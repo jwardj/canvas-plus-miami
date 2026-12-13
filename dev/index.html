@@ -78,8 +78,12 @@
     },
     people: async () => { await wait(q.get('loadMs')); if (q.get('people') === 'fail') throw new Error('HTTP 500');
       return Object.entries(DocketFixture.users).map(([id, us]) => ({ id: +id, code: DocketFixture.courses[id].code, section: DocketFixture.courses[id].section || 'A', people: Docket.people(us, DocketFixture.syllabi[id]) })); },
+    // Peek details from DocketFixture.details, never the network. ?detail=fail fails them (the plain "Couldn't load" line).
+    detail: async (it) => { await wait(q.get('loadMs')); if (q.get('detail') === 'fail') throw new Error('HTTP 500'); return DocketFixture.details[it.title] || {}; },
     setDone: async (it, done) => { saves.push({ id: it.id, done, overrideId: it.overrideId ?? null }); await wait(q.get('saveMs')); return it.overrideId || Date.now(); },
   }); } catch (e) { console.error(e); Docket.fail(host, '../src/docket.css'); }
+  // ?peek=3 opens Peek on the 3rd row title once the list is in (for screenshots).
+  if (q.get('peek')) (function peek() { const a = host.shadowRoot?.querySelectorAll('a.title')[+q.get('peek') - 1]; if (a) a.click(); else setTimeout(peek, 50); })();
   if (q.get('q')) { const box = host.shadowRoot.querySelector('[data-act="q"]'); box.value = q.get('q'); box.dispatchEvent(new Event('input', { bubbles: true })); }
 </script>
 </html>

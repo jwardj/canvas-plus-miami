@@ -960,3 +960,73 @@ test('iteration 41 riders: course code stripped from exam names; exam-week notic
     assert.equal(D.finals([ev, { ...ev, id: 'x', due: new Date(2026, 11, 15, 0) }, fe], t), null);
   }
 });
+
+// Iteration 43: Peek. The instructions cleaner works on strings (no DOM): allowlisted tags with no attributes, everything else escaped or dropped.
+test('peek clean: only safe tags survive, with no attributes; dangerous content is gone', () => {
+  const B = 'https://canvas.test', c = (h) => D.clean(h, B);
+  const evil = [
+    '<img src=https://x onerror=alert(1)>', '<script>alert(1)</script>', '<SCRIPT type="text/javascript">alert(1)</SCRIPT >', '<iframe src="https://x"></iframe>',
+    '<style>p{color:red}</style>', '<p style="color:red" onclick="alert(1)">hi</p>', '<a href="javascript:alert(1)">x</a>', '<a href=" JaVaScRiPt:alert(1)">x</a>',
+    '<a href="java\nscript:alert(1)">x</a>', '<a href="&#106;avascript:alert(1)">x</a>', '<a href="data:text/html,<script>alert(1)</script>">x</a>', '<svg onload=alert(1)><circle/></svg>',
+    '<noscript><img src=x></noscript>', '<template><img src=x></template>', '<scr<script>ipt>alert(1)</script>', '<!--<img src=x>-->', '<p title="a>b" onmouseover=alert(1)>t</p>',
+    '<a href="https://ok.test" onclick="x()" style="x">ok</a>', '<object data=x></object><embed src=x><form action=x><input></form>', '<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>',
+    '<a href="vbscript:x">x</a>', '<iframe>never closed <img src=x>', '<script>unterminated <img src=x>', '<img src="x', '<a href="https://ok.test/" title=\'q" onclick=x\'>q</a>',
+  ];
+  for (const h of evil) {
+    const o = c(h);
+    assert.doesNotMatch(o, /<(?!\/?(?:p|br|ul|ol|li|strong|em|b|i|h[3-6]|a)\b)[a-z!?]/i, `${h} -> ${o}`); // no other tag, comment or doctype
+    assert.doesNotMatch(o, /<img|<script|<iframe|<style|<svg|style=|on\w+=|javascript:|vbscript:|data:/i, `${h} -> ${o}`);
+    assert.doesNotMatch(o.replace(/<a href="[^"]*" rel="noopener noreferrer" target="_blank">/g, ''), /<[a-z]+\s/i, `${h} -> ${o}`); // no attributes except a's
+  }
+  assert.equal(c('<script>alert(1)</script>ok'), 'ok');
+  assert.equal(c('<style>p{}</style><iframe src=x>inside</iframe><noscript>ns</noscript><template>t</template>ok'), 'ok');
+  assert.equal(c('<P CLASS="x"><B>bold</B> and <EM>em</EM><BR/>line</P>'), '<p><b>bold</b> and <em>em</em><br>line</p>');
+  assert.equal(c('<h2>Big</h2><h3 id=x>Part</h3><ul><li>one<li>two</ul><ol><li>a</li></ol>'), 'Big<br><h3>Part</h3><ul><li>one<li>two</li></li></ul><ol><li>a</li></ol>');
+  assert.equal(c('<a href="https://ex.test/a?b=1&amp;c=2">t</a>'), '<a href="https://ex.test/a?b=1&amp;c=2" rel="noopener noreferrer" target="_blank">t</a>');
+  assert.equal(c('<a href="/courses/1/files/2">f</a>'), '<a href="https://canvas.test/courses/1/files/2" rel="noopener noreferrer" target="_blank">f</a>'); // relative: on the Canvas origin
+  assert.equal(c('<a href="javascript:alert(1)">x</a>'), 'x');
+  assert.equal(c('<a href="http://ex.test/&quot;onmouseover=x">q</a>'), '<a href="http://ex.test/&amp;quot;onmouseover=x" rel="noopener noreferrer" target="_blank">q</a>'); // never decoded back into a quote
+  assert.equal(c('<a>no href</a>'), 'no href');
+  assert.equal(c('1 < 2 & 3 > 2 "q" \'s\''), '1 &lt; 2 &amp; 3 &gt; 2 &quot;q&quot; &#39;s&#39;');
+  assert.equal(c('A&nbsp;B &amp; &#169; &#xA9; &bogus &#x;'), 'A&nbsp;B &amp; &#169; &#xA9; &amp;bogus &amp;#x;'); // complete references pass: they decode to text only
+  assert.equal(c('&lt;img src=x&gt;'), '&lt;img src=x&gt;'); // stays text: nothing is decoded into markup
+  assert.equal(c('<strong>open'), '<strong>open</strong>'); // every tag left open is closed
+  assert.equal(c('</p></strong>stray'), 'stray');
+  assert.equal(c('<em><b>x</em>y'), '<em><b>x</b></em>y');
+  assert.equal(c('<a href="https://x.test"><img src=x>pic</a>'), '<a href="https://x.test/" rel="noopener noreferrer" target="_blank">pic</a>');
+  assert.equal(c('x <!-- note --> y <!doctype html> <?xml ?> z'), 'x  y   z');
+  assert.equal(c('<div>one</div><div>two</div>'), 'one<br>two<br>');
+  assert.equal(c('a < b <3 </ >'), 'a &lt; b &lt;3 &lt;/ &gt;');
+  assert.equal(c(null), '');
+  assert.equal(D.clean('<a href="/x">rel</a>'), 'rel'); // no base: only absolute http(s) links
+});
+
+test('peek detail URL: the assignment when there is one, else the quiz or discussion; numbers only', () => {
+  assert.equal(D.detailUrl({ type: 'assignment', courseId: 3, plannableId: 9, assignmentId: 9 }), '/api/v1/courses/3/assignments/9?include[]=submission');
+  assert.equal(D.detailUrl({ type: 'quiz', courseId: 3, plannableId: 7, assignmentId: 12 }), '/api/v1/courses/3/assignments/12?include[]=submission');
+  assert.equal(D.detailUrl({ type: 'quiz', courseId: 3, plannableId: 7, assignmentId: null }), '/api/v1/courses/3/quizzes/7');
+  assert.equal(D.detailUrl({ type: 'discussion_topic', courseId: '3', plannableId: '8' }), '/api/v1/courses/3/discussion_topics/8');
+  for (const bad of [0, -3, 1.5, '1.5', '', null, true, '3/../x', NaN, Infinity]) // fix 43: positive integers only
+    assert.equal(D.detailUrl({ type: 'quiz', courseId: bad, plannableId: 7 }), null, String(bad));
+  assert.equal(D.detailUrl({ type: 'quiz', courseId: 3, plannableId: 7, assignmentId: 0 }), '/api/v1/courses/3/quizzes/7'); // a junk assignment id falls back
+  for (const it of [{ type: 'calendar_event', courseId: 3, plannableId: 1 }, { type: 'planner_note', courseId: null, plannableId: 1 }, { type: 'quiz', courseId: '3/../x', plannableId: 1 }, { type: 'quiz', courseId: 3, plannableId: '1?x' }])
+    assert.equal(D.detailUrl(it), null, JSON.stringify(it));
+  const p = F(now).find((x) => x.plannable_type === 'quiz');
+  assert.equal(D.normalize({ ...p, plannable: { ...p.plannable, assignment_id: 55 } }).assignmentId, 55);
+  assert.equal(find('Homework 11').assignmentId, find('Homework 11').plannableId);
+});
+
+test('peek detail: assignment, discussion and quiz JSON in one shape; junk skipped', () => {
+  const lab = D.detail(F.details['Lab 11 report: Common-source amplifier'], { type: 'assignment' });
+  assert.deepEqual([lab.types, lab.points, lab.rubric.length, lab.rubric[0]], [['File upload'], 50, 4, { text: 'Gain table: measured vs simulated', points: 15 }]);
+  const post = D.detail(F.details['Final exam reflection post'], { type: 'discussion_topic' });
+  assert.deepEqual([post.types, post.files, post.points, post.rubric.length], [['Discussion post'], ['reflection-prompts.pdf'], 5, 2]);
+  assert.match(post.html, /Reply to two classmates/);
+  assert.deepEqual(D.detail(F.details['Quiz 9: MOSFET small-signal model'], { type: 'quiz' }).types, ['Quiz in Canvas']);
+  assert.deepEqual(D.detail({ submission: { score: '8' }, rubric: [null, { description: '' }, { description: 'Ok', points: 'x' }], attachments: 'no', submission_types: ['bogus'] }),
+    { html: '', types: [], files: [], rubric: [{ text: 'Ok', points: null }], points: null, score: 8 });
+  assert.deepEqual(D.detail(null), { html: '', types: [], files: [], rubric: [], points: null, score: null });
+  const out = D.clean(lab.html, 'https://canvas.test');
+  assert.doesNotMatch(out, /<img|<script|style=/);
+  assert.match(out, /<h3>What to turn in<\/h3>/);
+});
