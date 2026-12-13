@@ -43,7 +43,6 @@ select, button {
   border: 1px solid var(--rule); border-radius: 0; padding: 5px 10px;
 }
 header :is(select, button) { color: #fff; border-color: #fff; }
-header option { color: #000; }
 header input { accent-color: #fff; }
 button:hover:not([aria-disabled="true"]), select:hover { border-color: var(--ink); }
 header :is(button:hover:not([aria-disabled="true"]), select:hover) { background: #fff; color: var(--red); border-color: #fff; }
@@ -66,15 +65,15 @@ header :focus-visible { outline-color: #fff; }
 .go { position: relative; z-index: 1; display: block; padding: 11px 20px; background: var(--red); color: #fff; font-weight: 700; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .go:hover { background: #ad102a; } /* Accent Red as a literal: dark theme repoints --bad to a light pink */
 /* Under the button: an exam window that's open, then the next 3. */
-.gosub { margin: 0 0 10px; font-size: 13px; color: var(--ink-2); }
+.gosub { margin: 0 0 8px; font-size: 13px; color: var(--ink-2); }
 .also { margin: 0 0 2px; font-size: 13px; color: var(--ink-2); }
-.also a, .since a, .cx a, .mdates a, .prog button, .remind button, .since button, .morerows { color: var(--ink); font-weight: 600; text-decoration: none; text-underline-offset: 2px; }
-:is(.also, .since, .cx, .mdates) a:is(:hover, :focus-visible), :is(.prog button, .remind button, .since button, .morerows):is(:hover, :focus-visible), .cf:is(:hover, :focus-visible), a.etitle:is(:hover, :focus-visible) { text-decoration: underline; }
+.also a, .since a, .cx a, .mdates a, .fl button, .remind button, .since button, .morerows { color: var(--ink); font-weight: 600; text-decoration: none; text-underline-offset: 2px; }
+:is(.also, .since, .cx, .mdates) a:is(:hover, :focus-visible), :is(.fl button, .remind button, .since button, .morerows):is(:hover, :focus-visible), a.etitle:is(:hover, :focus-visible) { text-decoration: underline; }
 .also + :not(.also) { margin-top: 10px; }
 /* Since you last looked: folds to one quiet line (native details). */
 .since summary { display: block; padding: 1px 0; font-size: 13px; font-weight: 400; color: var(--ink-2); }
 .since summary::before { display: inline-block; vertical-align: 0.15em; margin: 0 8px 0 1px; }
-.since { display: flex; align-items: baseline; gap: 12px; margin: 0; font-size: 13px; color: var(--ink-2); }
+.since { display: flex; align-items: baseline; gap: 12px; margin: 0; padding-top: 6px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--ink-2); }
 .since details { flex: 1; min-width: 0; }
 .since p { margin: 2px 0 8px 14px; }
 .since button { flex: none; font-size: 13px; padding: 0; border: 0; }
@@ -87,8 +86,6 @@ header :focus-visible { outline-color: #fff; }
 .crs p { margin: 0 0 2px; font-variant-numeric: tabular-nums; }
 .crs b { margin-right: 6px; }
 .cx { color: var(--ink-2); }
-.cf { padding: 0; border: 0; background: none; font-size: 13px; font-weight: 600; color: var(--ink); text-decoration: none; text-underline-offset: 2px; }
-.cf[aria-pressed="true"] { color: var(--red); }
 .crs summary { padding: 4px 0 0; color: var(--ink); font-weight: 400; }
 .crs summary .n { color: var(--ink-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crs details ul { margin: 0 0 0 14px; }
@@ -96,32 +93,25 @@ header :focus-visible { outline-color: #fff; }
 .courses .src { margin: 8px 0 0; font-size: 13px; }
 .role { font-size: 13px; color: var(--ink-2); }
 .acts { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; }
-/* Narrow: one line per course above the list too; the full panel follows the list in the side column. */
-.cstrip { margin: 0 0 6px; font-size: 13px; } .cstrip summary { padding: 4px 0; font-weight: 400; }
-.cstrip li { border-left: 3px solid var(--c); }
-.cstrip li + li { margin-top: 2px; }
-.cstrip .cf { display: block; width: 100%; padding: 2px 8px; text-align: left; font-size: inherit; text-decoration: none; font-weight: 400; color: var(--ink-2); }
-.cstrip b { margin-right: 6px; color: var(--ink); }
-.cstrip .cf[aria-pressed="true"] b { color: var(--red); }
 .error { margin: 14px 0 0; padding: 8px 12px; border-left: 3px solid var(--bad); font-size: 13px; }
-/* Week bar under the headline: one flat square segment per item in this week's set, its course colour; solid done, outlined open. */
-.wbar { display: flex; gap: 2px; height: 8px; margin: -6px 0 12px; }
-.seg { flex: 1; min-width: 2px; box-shadow: inset 0 0 0 1px var(--c); }
-.seg.on { background: var(--c); }
-/* Exam schedule, in the week bar's place: one ruled row per exam behind its course-colour rule, as task rows. Pressed (course filter on): red text and
-   a 2px red rule (a border, so it shows in forced colours). Narrow: two lines, when and exam over what's before it. */
+/* The finish line under the headline: one flat square segment per course, its Canvas colour, filled by the share done (solid once done).
+   Pressed (course filter on): a 2px ink underline and ink code, a border so it shows in forced colours. */
+.fl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin: -8px 0 4px; font-size: 13px; }
+.fl span { font: 400 17px/1.2 var(--serif); }
+.fb { display: flex; gap: 3px; margin: 0 0 10px; }
+.fb button { flex: 1; min-width: 0; padding: 0 0 2px; border: 0; border-bottom: 2px solid transparent; font-size: 13px; color: var(--ink-2); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fb button:hover { color: var(--ink); border-bottom-color: transparent; } .fb button[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 700; }
+.sq { display: block; height: 10px; margin-bottom: 3px; background: var(--band); box-shadow: inset 0 0 0 1px var(--c); } /* the track reads in dark too */
+.sq::before { content: ""; display: block; width: var(--f); height: 100%; background: var(--c); }
+/* Exam schedule: one ruled row per exam behind its course-colour rule, as task rows. Narrow: two lines, when and exam over what's before it. */
 .xs { margin: -4px 0 14px; container-type: inline-size; }
-.xs li { border-left: 3px solid var(--c); border-bottom: 1px solid var(--rule); }
-.xr { display: grid; grid-template-columns: 13em minmax(0, 1.4fr) minmax(0, 1fr) 7em; gap: 0 12px; width: 100%; padding: 3px 0 3px 10px; border: 0; font-size: 13px; line-height: 18px; text-align: left; color: var(--ink-2); }
+.xr { display: grid; grid-template-columns: 13em minmax(0, 1.4fr) minmax(0, 1fr) 7em; gap: 0 12px; padding: 3px 0 3px 10px; border-left: 3px solid var(--c); border-bottom: 1px solid var(--rule); font-size: 13px; line-height: 18px; color: var(--ink-2); }
 .xr b { color: var(--ink); font-size: 14px; } .xn > span { white-space: nowrap; } .xb { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .xd, .xl { color: var(--ink); font-variant-numeric: tabular-nums; } .xl { font-weight: 600; text-align: right; }
-.xr:hover b { text-decoration: underline; } .xr[aria-pressed="true"] { padding-left: 8px; border-left: 2px solid var(--bad); } .xr[aria-pressed="true"] b { color: var(--bad); } /* --bad: readable red in both themes */
 @container (max-width: 560px) { .xr { grid-template-columns: 10.5em minmax(0, 1fr) auto; } .xd { grid-row: span 2; } .xb { grid-column: 2; } .xn { grid-column: 2 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
-.wbar.mini { height: 5px; max-width: 16em; margin: 4px 0 0; }
+/* Rendered in both columns: under the bar when narrow, heading the right column when wide. */
+@container (max-width: 959.98px) { .side > .xsec { display: none; } .side > .xsec + * { margin-top: 0; padding-top: 0; border-top: 0; } }
 .cw { color: var(--ink-2); }
-.prog { margin: -4px 0 12px; font-size: 13px; color: var(--ink-2); }
-.sum + .prog { margin-top: -10px; }
-.prog + .wbar { margin-top: -6px; }
-.prog button, .remind button { padding: 0; border: 0; }
+.fl button, .remind button { padding: 0; border: 0; }
 /* Plan the rest: inline, one item at a time, between two rules. */
 .walk { margin: -2px 0 14px; padding: 8px 0 10px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); font-size: 13px; }
 .walk p { margin: 0 0 6px; color: var(--ink-2); }
@@ -162,7 +152,7 @@ details[open] > summary::before { transform: rotate(45deg); }
 .gev { margin: -2px 0 4px; padding-left: 14px; font-size: 13px; color: var(--ink-2); }
 .g-overdue summary { color: var(--ink); }
 /* Views: one tab row under the big button; the selected tab is solid Miami Red (white on red 6.0:1). */
-.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; } .tabs button { font-size: 13px; padding: 4px 10px; background: var(--bg); } .tabs .n { margin-left: 2px; color: var(--ink-2); font-weight: 400; } .tabs [aria-selected="true"] .n { color: #fff; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; } .tabs button { font-size: 13px; padding: 4px 10px; background: var(--bg); } .tabs .n { margin-left: 2px; color: var(--ink-2); font-weight: 400; } .tabs [aria-selected="true"] .n { color: #fff; }
 .tabs [aria-selected="true"], .tabs [aria-selected="true"]:hover { background: var(--red); border-color: var(--red); color: #fff; font-weight: 700; }
 ul { list-style: none; margin: 0 0 10px; padding: 0; }
 
@@ -243,16 +233,14 @@ button.ics[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
 .morerows { padding: 4px 0 0 47px; border: 0; background: none; font-size: 13px; }
 @media (prefers-color-scheme: dark) { :host(:not([data-theme="light"])) .etitle { color: var(--ink); } }
 :host([data-theme="dark"]) .etitle { color: var(--ink); }
-/* Pressed course filter: Miami Red is too dark on the dark band, so the light red. */
-@media (prefers-color-scheme: dark) { :host(:not([data-theme="light"])) :is(.cf[aria-pressed="true"], .cf[aria-pressed="true"] b) { color: var(--bad); } }
-:host([data-theme="dark"]) :is(.cf[aria-pressed="true"], .cf[aria-pressed="true"] b) { color: var(--bad); }
 
 /* A wide Docket (a computer, Canvas's full content width): campus becomes a right-hand column that stays in view while
    the list scrolls. Its own scroll keeps every control reachable; focus scrolls it into view. */
 @container (min-width: 960px) {
   .docket { max-width: none; }
   .cols { display: grid; grid-template-columns: minmax(0, 1fr) 38%; column-gap: 24px; align-items: start; }
-  .cstrip { display: none; }
+  .work > .xs { display: none; }
+  .xsec .xs { margin: 10px 0 0; }
   .work { grid-column: 1; grid-row: 1; }
   .side, .peek { grid-column: 2; grid-row: 1; }
   .peek { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; margin: 0; }
@@ -291,8 +279,7 @@ button.ics[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
   .side { margin: 8px -14px 0; padding: 18px 14px; }
   .sum { font-size: 23px; }
   .controls { flex-direction: column; align-items: stretch; width: 100%; margin-left: 0; }
-  .find input, .sel select { width: 100%; }
-  .sel { display: block; }
+  .find input { width: 100%; }
   .row { grid-template-columns: 20px 3px 1fr auto; }
   .pts { display: none; }
   .runway { grid-template-columns: repeat(7, 1fr); }

@@ -312,14 +312,14 @@
   }
 
   // Your courses: one entry per course in the list (Personal has no course). Courses with an exam in the next 14 days come first,
-  // in Study first's order, then the rest by code. left = open work not folded away (points, missing and late among those); week = progress().
-  function perCourse(items, now = new Date(), aim = 'B') {
+  // in Study first's order, then the rest by code. left = open work not folded away (points, missing and late among those); week = progress(), n days.
+  function perCourse(items, now = new Date(), aim = 'B', n = 7) {
     const ex = studyFirst(items, now, aim), by = new Map();
     for (const it of items) if (it.courseId != null && it.type !== 'announcement') { if (!by.has(it.courseId)) by.set(it.courseId, { id: it.courseId, code: it.course, items: [] }); by.get(it.courseId).items.push(it); }
     const rank = (c) => { const i = ex.findIndex((e) => e.courseId === c.id); return i < 0 ? ex.length : i; };
     return [...by.values()].map((c) => { const s = c.items.find((i) => i.score != null), left = c.items.filter((i) => work(i) && !old(i, now));
       return { id: c.id, code: c.code, first: c.items[0], score: s?.score ?? null, grade: s?.grade ?? null, exam: ex.find((e) => e.courseId === c.id) || null,
-        week: progress(c.items, now), late: left.filter((i) => i.due && i.due < now).length, old: c.items.filter((i) => old(i, now)).length, left: left.length, points: Math.round(left.reduce((n, i) => n + (num(i.points) || 0), 0) * 100) / 100, missing: left.filter((i) => i.missing).length }; })
+        week: progress(c.items, now, n), late: left.filter((i) => i.due && i.due < now).length, old: c.items.filter((i) => old(i, now)).length, left: left.length, points: Math.round(left.reduce((n, i) => n + (num(i.points) || 0), 0) * 100) / 100, missing: left.filter((i) => i.missing).length }; })
       .sort((a, b) => rank(a) - rank(b) || a.code.localeCompare(b.code));
   }
 
@@ -348,6 +348,8 @@
     const pts = (l) => r2(l.reduce((s, i) => s + (num(i.points) || 0), 0)), done = set.filter((i) => i.done);
     return { done: done.length, total: set.length, got: pts(done), pts: pts(set), missing: items.filter((i) => work(i) && i.missing).length, items: set };
   }
+  // The bar's fill for one perCourse() entry, 0-100: nothing counted is empty; solid only when all of it is done and nothing is late or old.
+  const fill = (c) => (!c.week.total ? 0 : c.week.done < c.week.total || !(c.late || c.old) ? (100 * c.week.done) / c.week.total : 90);
   // A "Done this week" row: "Redo requested", "Graded 18/20", "Submitted Tue 11:42 PM, waiting for grade", "Excused", or "Marked done" (ticked, nothing submitted).
   const doneText = (i, now = new Date()) => (i.redo ? 'Redo requested' : i.excused ? 'Excused' : i.graded ? `Graded${i.got != null ? ` ${r2(i.got)}${i.points ? `/${r2(i.points)}` : ' pts'}` : ''}`
     : i.submitted || i.submittedAt ? `Submitted${i.submittedAt ? ` ${stamp(i.submittedAt, now)}` : ''}, waiting for grade` : 'Marked done');
@@ -359,13 +361,17 @@
     return i.due > now ? (i.due - now <= 2 * 36e5 ? i.due : null) : end > now ? end : null; };
   const queue = (items, now = new Date()) => live(items).filter((i) => i.due && !old(i, now) && (work(i) ? i.due >= now : !i.done && isEv(i) && isExam(i) && deadline(i, now)))
     .sort((a, b) => deadline(a, now) - deadline(b, now) || byDue(a, b));
-  // Views under the big button. items: course-filtered, searched; exam: nextExam(); keep: as groups(). tonight: open work and exams now to 6 AM tomorrow, by clock; before: open work (no exams, nothing old) due before exam starts; missing: overdue, missing, old or closed (dated or not), old last.
+  // Views under the big button. items: course-filtered, searched; exam: nextExam(); keep: as groups(). tonight: open work and exams now to the next 6 AM, by clock, an exam event never beside its own open quiz; before: open work (no exams, nothing old) due before exam starts; missing: overdue, missing, old or closed (dated or not), old last;
+  // done: every done item (any date, undated too) plus rows ticked or unticked since the last load, newest first.
   const nextExam = (items, now = new Date()) => live(items).filter((i) => !i.done && isExam(i) && i.due > now).sort(byDue)[0] || null;
-  const views = (items, now = new Date(), exam = null, keep = null) => { const six = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 6), at = (i) => (isEv(i) && i.due < now ? runsUntil(i.due, i.end) : i.due); // a running exam: when it closes
+  const views = (items, now = new Date(), exam = null, keep = null) => { const six = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (now.getHours() < 6 ? 0 : 1), 6), at = (i) => (isEv(i) && i.due < now ? runsUntil(i.due, i.end) : i.due); // a running exam: when it closes
     const w = (i) => work({ ...i, done: false }) && (!i.done || !!keep?.has(i.id)), od = (i) => old({ ...i, done: false }, now); // open, or ticked since the last load
-    return { tonight: live(items).filter((i) => i.due && (w(i) || (!i.done && isEv(i) && isExam(i))) && at(i) >= now && at(i) <= six).sort((x, y) => at(x) - at(y) || byDue(x, y)),
+    const tn = (i) => i.due && (w(i) || (!i.done && isEv(i) && isExam(i))) && at(i) >= now && at(i) <= six; // an event goes only when its own quiz is in Tonight
+    const paired = new Set([...examPairs(items.filter((i) => !i.done && isExam(i)))].filter(([q]) => tn(q)).map(([, e]) => e));
+    return { tonight: live(items).filter((i) => !paired.has(i) && tn(i)).sort((x, y) => at(x) - at(y) || byDue(x, y)),
       before: exam ? items.filter((i) => w(i) && i.due && i.due < exam.due && !isExam(i) && !od(i)).sort(byDue) : [],
-      missing: items.filter((i) => w(i) && (i.missing || (i.due && i.due < now) || od(i))).sort((a, b) => od(a) - od(b) || byClose(a, b)) }; };
+      missing: items.filter((i) => w(i) && (i.missing || (i.due && i.due < now) || od(i))).sort((a, b) => od(a) - od(b) || byClose(a, b)),
+      done: items.filter((i) => tracked(i) && (i.done || !!keep?.has(i.id))).sort((a, b) => (b.submittedAt || b.due || 0) - (a.submittedAt || a.due || 0) || byDue(a, b)) }; };
   // Exams running now (a take-home window, or one that started with no end from Canvas), soonest to close first. They lead.
   const examsOpen = (items, now = new Date()) => live(items)
     .filter((i) => isEv(i) && !i.done && !i.allDay && isExam(i) && i.due && i.due <= now && runsUntil(i.due, i.end) > now)
@@ -645,7 +651,7 @@
     return out.join('');
   }
 
-  const api = { nextExam, views, detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, board, runsUntil, examOpenText, dateOf, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, planLoad, overloaded, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, heaviest, summary, headline, progress, doneText, queue, examsOpen, dayAt, why, examName, standing, scoreText, gradeLine, studyFirst, target, courseMap, old, closed, stamp, clock, esc, statusText, r2, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, reminders, nextReminder, dueText };
+  const api = { fill, nextExam, views, detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, board, runsUntil, examOpenText, dateOf, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, planLoad, overloaded, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, heaviest, summary, headline, progress, doneText, queue, examsOpen, dayAt, why, examName, standing, scoreText, gradeLine, studyFirst, target, courseMap, old, closed, stamp, clock, esc, statusText, r2, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

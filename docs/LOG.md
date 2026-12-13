@@ -662,3 +662,19 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - I set the tab counts in ink-2 so "Midterm 2 8" reads as a name and a count, and converted test/core.test.js back to CRLF after the developer's edit turned it to LF.
   - Manifest 0.2.40 → 0.2.41.
 - Next candidates: Button and headline agree (ui48 #1, ux48 #1 #2); Exam schedule reads whole (ui48 #5, a11y48 #3 #4).
+
+## Iteration 49: The finish line, one course bar under the headline (2026-12-13 14:04)
+- Why: full review panel (`## Now` was empty). ux-researcher (deep-dive: Tasks for Canvas; its clickable progress rings are what reviewers praise, and it is breaking for users in 2026, per github.com/jtcheng26/canvas-task-extension and the AMO ratings API) found progress shown in three places, none glanceable, and three course filters that look unalike (ux49 #2 #3). ui-designer and ux both found the first assignment ~550px down (ui49 #1, ux49 #1). The product-manager picked the finish line. Riders: Tonight listed an exam twice (review49 #1, qa49 #4); Tonight ran ~29 h after midnight (qa49 #3); done work due >7 days out or undated vanished from Done, and unticking in Done hid the row (qa49 #1 #7).
+- Shipped:
+  - One bar under the headline, a square segment per course in its Canvas colour, filled for what's done: "5 of 18 done, last exam Wed Dec 23". Click a course to see only its work; click again for all. It replaces the Finals line, the rail's "done this week" lines and the "All courses" menu.
+  - The exam schedule moved to the top of the right column under "Your exams", so the first assignment sits ~146px higher (narrow screens keep it under the bar).
+  - Tonight shows each exam once and stops at 6 AM today after midnight; Done lists everything you finished, newest first, and keeps a row you untick.
+- Checks: tests 142→148/148 (also TZ=America/Los_Angeles and Pacific/Auckland). src 1907→1894 lines, 172,266→171,388 chars. ui-designer: checks 1-3 pass, slop 2→2, no banned-list hits. qa-expert first pass: 2, 4, 6 pass; 5 failed (an exam whose quiz closes after 6 AM vanished from Tonight) plus two bar bugs (old missing work drew a solid "1 of 1 done"; an exam-only course drew a solid "0 of 0"). One fix round fixed all three (new `D.fill`, tested), the finals label wording, a dark track behind `.sq`, 13px codes, and a "Your exams" heading. I re-ran QA's repro script and the tests myself and checked all three screenshots; reviewers not re-run. a11y: segments are buttons with aria-pressed and one roving tab stop; pressed = bold + 2px ink underline, not colour alone.
+- Screens: docs/screens/iter-49-light.png
+- Decided without Josh:
+  - Role subagent types weren't available; each role ran as a general-purpose agent told to read its full role file first.
+  - The "Since Thu" line moved below the list (ui-designer agreed); the narrow "N courses" strip and the rail's per-course filter links were deleted because the bar is now the one course filter.
+  - Personal (no-course) items get no segment. A course with late or old work never draws solid (90% max). Segments are equal width so codes stay readable at 500px.
+  - The exam schedule is rendered twice (bar and rail) and CSS hides one by width.
+  - Manifest 0.2.41 → 0.2.42.
+- Next candidates: Count and view trust (qa49 #2, numeric title crash, csrf); Redraw and focus (a11y49 #1, review49 #2).

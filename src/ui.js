@@ -240,17 +240,17 @@
       let j = i; while (free(gs[j + 1])) j++;
       return `<p class="free">${esc(`${dn(g)}${j > i ? ` to ${dn(gs[j])}` : ''}: free`)}</p>`;
     }
-    // Exam schedule, in the week bar's place: one ruled row per exam, soonest first: when ("Mon Dec 21, 8 AM"; a quiz alone "Mon Dec 21, due 11:59 PM"),
-    // the exam and room (within 3 h, room and "in 57 min" in red), the open work due before it (D.board), what's left. A row filters the list to its course.
+    // Exam schedule: one ruled row per exam, soonest first: when ("Mon Dec 21, 8 AM"; a quiz alone "Mon Dec 21, due 11:59 PM"),
+    // the exam and room (within 3 h, room and "in 57 min" in red), the open work due before it (D.board), what's left.
     const ticking = (l) => l.map((i) => (i.id in state.saving ? { ...i, done: state.saving[i.id] } : i)); // a tick counts before Canvas answers
     const bname = (i) => { const x = D.dropCode(i.title); return x.split(':')[0] || x; };
     function boardHtml(f, t) {
-      return `<ul class="xs" aria-label="Your exams">${D.board(f, ticking(state.items), t).map(({ e, before, pts }) => { const ms = e.due - t, k = D.courseKey(e), soon = ms > 0 && ms <= 3 * 36e5;
+      return `<ul class="xs" aria-label="Your exams">${D.board(f, ticking(state.items), t).map(({ e, before, pts }) => { const ms = e.due - t, soon = ms > 0 && ms <= 3 * 36e5;
         const at = ms <= 0 ? D.examOpenText(e).replace(/^Closes/, 'Open to') : `${D.dateOf(D.dueDay(e.due, e.type === 'calendar_event'))}, ${D.examWhen(e, t)}`, room = [e.location, soon && D.relative(e.due, t)].filter(Boolean).join(', ');
-        return `<li style="--c:${esc(colorOf(e))}"><button type="button" class="xr" data-cf="${esc(k)}" data-k="${esc(`bd:${e.id}`)}" aria-pressed="${state.course === k}">
+        return `<li class="xr" style="--c:${esc(colorOf(e))}">
           <span class="xd">${esc(at)}</span><span class="xn"><b>${esc(xname(e))}</b>${room ? `, <span${soon ? ' class="bad"' : ''}>${esc(room)}</span>` : ''}</span>
           <span class="xb">${esc(before.length ? `Before it: ${before.map((i) => `${bname(i)}${i.due < t ? ' (late)' : ''}`).join(', ')}` : 'Nothing left before it')}</span>
-          <span class="xl">${esc(before.length ? `${before.length} left${pts ? `, ${pts} pts` : ''}` : '')}</span></button></li>`; }).join('')}</ul>`;
+          <span class="xl">${esc(before.length ? `${before.length} left${pts ? `, ${pts} pts` : ''}` : '')}</span></li>`; }).join('')}</ul>`;
     }
 
     function campusHtml(t) {
@@ -299,17 +299,18 @@
     const cap = (g, pick) => (g.key !== 'week' || state.weekAll || state.q.trim() || g.items.slice(5).some((i) => i.id === pick?.id) ? g.items : g.items.slice(0, 5));
     let byCourse = new Map(), plans = {}, walkIds = [], labels = new Map(); // set by render; labels: course key -> "ECE 306 L" on a code collision
     const wdFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
-    // Your courses: one block per course, its Canvas colour as the rule rows use. Grade against "Aim for", the next exam, what's left
-    // (a button that sets the course filter), and the instructors in a fold: professor then TAs, each with Email, Copy and Message in Canvas.
-    // No address (Canvas hid it and the syllabus didn't have it): Message in Canvas only. Below 960px it's a one-line-per-course strip.
+    // Your courses: one block per course, its Canvas colour as the rule rows use. Grade against "Aim for", the next exam, what's left,
+    // and the instructors in a fold: professor then TAs, each with Email, Copy and Message in Canvas.
+    // No address (Canvas hid it and the syllabus didn't have it): Message in Canvas only.
     const left = (c) => `${c.left} left${c.late ? ` incl. ${c.late} late` : ''}${c.points ? `, ${c.points} pts` : ''}${c.missing ? `, ${c.missing} missing` : ''}`;
-    const filterBtn = (c, k, label, inner) => `<button type="button" class="cf" data-k="${esc(`${k}:${c.id}`)}" data-cf="${esc(c.id)}" aria-pressed="${state.course === String(c.id)}" aria-label="${esc(`Show only ${c.code}: ${label}`)}">${inner}</button>`;
-    // Week bar: one segment per item in this week's set (D.progress), its course colour; solid done, outlined open.
-    const segs = (l) => l.map((i) => `<span class="seg${i.done ? ' on' : ''}" style="--c:${esc(colorOf(i))}" title="${esc(`${i.course}: ${i.title}`)}"></span>`).join('');
-    // One line: "2 of 5 done this week. 3 left incl. 1 late, 60 pts" (the left part is the filter button), the mini bar under it.
-    // "Week cleared" only when nothing in the course is late either, the old/closed fold included.
-    const weekLine = (c, fin) => { const w = c.week?.total ? (c.week.done === c.week.total && !c.late && !c.old ? 'Week cleared' : `${c.week.done} of ${c.week.total} done this week`) : '', f = c.first ? filterBtn(c, 'cf', left(c), esc(left(c))) : '';
-      return (w || f ? `<p class="cw">${esc(w)}${w && f ? '. ' : ''}${f}</p>` : '') + (w && !fin ? `<div class="wbar mini" aria-hidden="true">${segs(c.week.items)}</div>` : ''); };
+    // The finish line: one square segment per course (its Canvas colour, filled by the share done, solid once done) under one Georgia line.
+    // Each segment is the course filter (one roving tab stop, arrows move); pressed again shows every course. last: finals' last exam day.
+    function finHtml(cs, t, last, plan) {
+      const sg = cs.filter((c) => c.first), sum = (k) => sg.reduce((n, c) => n + c.week[k], 0), on = sg.find((c) => state.course === String(c.id)) || sg[0];
+      const name = (c) => `${c.code}: ${c.week.done} of ${c.week.total} done${c.late + c.old ? `, ${c.late + c.old} late` : ''}${c.points ? `, ${c.points} pts left` : ''}${c.exam ? `, ${D.examName(c.exam)} ${dayWord(c.exam, t)} ${D.examWhen(c.exam, t)}` : ''}`;
+      return sg.length ? `<div class="fin" role="group" aria-labelledby="dk-fin"><p class="fl"><span id="dk-fin">${esc(`${sum('done')} of ${sum('total')} done${last ? `, last exam ${last}` : ' this week'}`)}</span>${plan}</p>
+        <div class="fb">${sg.map((c) => `<button type="button" data-cf="${esc(c.id)}" data-k="${esc(`fin:${c.id}`)}" aria-pressed="${state.course === String(c.id)}" tabindex="${c === on ? 0 : -1}" aria-label="${esc(name(c))}" style="--c:${esc(c.color)};--f:${D.fill(c)}%"><span class="sq"></span>${esc(c.code)}</button>`).join('')}</div></div>` : plan;
+    }
     function examLine(e, t) {
       const ev = e.type === 'calendar_event', cd = D.examCountdown(e, t), w = D.examWhere(e);
       const dw = cd === 'today' || cd === 'tomorrow' ? '' : `${dayWord(e, t)} `, tm = e.end && e.end > e.due ? '' : e.allDay ? 'All day' : time(e.due, ev);
@@ -329,12 +330,10 @@
         <ul>${cs.map((c) => `<li class="crs" style="--c:${esc(c.color)}">
           <p><b>${esc(c.code)}</b>${esc(D.gradeLine(c.score, c.grade, state.target))}</p>
           ${c.exam && !fin ? `<p class="cx">${examLine(c.exam, t)}</p>` : ''}
-          ${weekLine(c, fin)}
+          ${c.first ? `<p class="cw">${esc(left(c))}</p>` : ''}
           ${fold(byCourse.get(String(c.id)))}</li>`).join('')}</ul>
         <p class="src">Current scores from Canvas, against plain 90/80/70 lines. Your course may draw them differently.</p></section>`;
     }
-    const brief = (c) => [c.score == null ? '' : D.scoreText(c.score, c.grade, state.target), `${c.left} left`].filter(Boolean).join(', ');
-    const stripHtml = (cs) => (cs.some((c) => c.first) ? `<details class="cstrip" data-fold="cstrip" ${opened('cstrip')}><summary>${cs.filter((c) => c.first).length} courses</summary><ul aria-label="Your courses">${cs.filter((c) => c.first).map((c) => `<li style="--c:${esc(c.color)}">${filterBtn(c, 'cs', brief(c), `<b>${esc(c.code)}</b>${esc(brief(c))}`)}</li>`).join('')}</ul></details>` : '');
 
     // The utility line under the list: "Updated just now. Refresh", then the reminder opt-in and what's true
     // (next notice, nothing coming, or why it failed).
@@ -385,7 +384,7 @@
       const lead = D.examsOpen(items, t)[0] || null, q = D.queue(items, t), pick = lead || q[0] || null;
       const lq = lead && D.examQuiz(items, lead, t); // the running exam's own quiz: opened by the big button, not repeated below
       const then = q.filter((i) => i !== pick && i !== lq).slice(0, 3);
-      // Finals week: Miami's exam week is on today, or 2+ finals in 10 days. Then the finals board takes the week bar's place and the runway goes.
+      // Finals week: Miami's exam week is on today, or 2+ finals in 10 days. Then the exam schedule takes the runway's place.
       const listed = state.at && !(state.error && !state.items.length);
       const fall = listed ? D.finals(state.items, t, { examWeek: !!C && C.examWeek(state.cdates, t) }) : null; // all courses decide; a filter narrows the row
       const fin = state.course ? D.finalsIn(fall, (i) => D.courseKey(i) === state.course) : fall;
@@ -404,11 +403,7 @@
       const sentence = (s.overdue ? ((o) => `<span class="bad">${esc(o[0])}</span>${esc(o[1])}`)(D.overdueLine(items, t))
         : state.loading && !state.at ? 'Loading your Canvas work…' : D.headline(s, where)) + (state.course ? ` <span class="all">${all !== s.week ? `(${all} in all courses) ` : ''}<button type="button" data-act="all">Show all</button></span>` : '');
       byCourse = new Map(state.people.map((c) => [String(c.id), c]));
-      // Scoreboard: one labelled bar, a segment per item (a tick fills its segment at once). Finals: through the last exam day, exams left.
-      const p = D.progress(ticking(items), t, fin ? Math.max(7, fin.row.length) : 7), xl = fin ? fin.row.reduce((n, d) => n + d.exams.length, 0) : 0;
-      const score = [p.total ? `${p.done} of ${p.total} done` : '', p.pts ? `${p.got} of ${p.pts} pts turned in` : '', xl ? `${xl} exam${xl === 1 ? '' : 's'} left` : ''].filter(Boolean).join(', ');
-      const prog = [score ? esc(`${fin ? 'Finals' : 'This week'}: ${score}.`) : '',
-        state.planKey && (walkIds.length || state.walk) ? `<button type="button" data-act="plan" aria-controls="dk-walkbox" aria-expanded="${!!state.walk}">Plan the rest (${walkIds.length})</button>` : ''].filter(Boolean).join(' ');
+      const plan = state.planKey && (walkIds.length || state.walk) ? `<button type="button" data-act="plan" aria-controls="dk-walkbox" aria-expanded="${!!state.walk}">Plan the rest (${walkIds.length})</button>` : '';
       const also = then.map((i) => `${short(i)} ${esc(dayWord(i, t))}`);
       // Then: not when Planned for today or Today already lists all of it; one shared day is named once ("Then, all today: A, B").
       const top = new Set(gs.filter((g) => ['planned', 'today', D.ymd(t)].includes(g.key)).flatMap((g) => g.items.map((i) => i.id))), dw = new Set(then.map((i) => dayWord(i, t)));
@@ -421,19 +416,20 @@
           <ul>${cap(g, pick).map((it) => row(it, g.key, pick && it.id === pick.id, t)).join('')}${cap(g, pick).length < g.items.length ? `<li><button type="button" class="morerows" data-act="week-all">Show all ${g.items.length}</button></li>` : ''}</ul>
         </details>`);
       // Views: one tab row under the big button, each with its count (search and course filter apply). All is the groups; a tab with nothing hides.
-      const ex = D.nextExam(items, t), v = D.views(sq, t, ex, state.keep), dl = D.search(p.items.filter((i) => i.done), state.q, lab);
-      const tabs = [['all', 'All', gs.flatMap((g) => g.items), ''], ['tonight', 'Tonight', v.tonight, 'planned'], ['before', ex && `Before ${xname(ex)}`, v.before, 'planned'], ['missing', 'Missing', v.missing, 'overdue'], ['done', 'Done', dl, 'done']]
+      const ex = D.nextExam(items, t), v = D.views(sq, t, ex, state.keep);
+      const tabs = [['all', 'All', gs.flatMap((g) => g.items), ''], ['tonight', 'Tonight', v.tonight, 'planned'], ['before', ex && `Before ${xname(ex)}`, v.before, 'planned'], ['missing', 'Missing', v.missing, 'overdue'], ['done', 'Done', v.done, 'done']]
         .filter(([k, l, x]) => k === 'all' || (l && x.length)), vt = tabs.find(([k]) => k === state.view) || tabs[0]; state.view = vt[0];
       const tabHtml = `<div class="tabs" role="tablist" aria-label="Show">${tabs.map(([k, l, x]) => `<button type="button" role="tab" id="dk-t-${k}" data-act="view-${k}" aria-controls="dk-view" aria-selected="${k === state.view}" tabindex="${k === state.view ? 0 : -1}">${esc(l)} <span class="n">${x.length}</span></button>`).join('')}</div>`;
       const list = state.view === 'all' ? gs.map((g, i) => groupHtml(g, i, t)) : [`<ul class="vlist">${vt[2].map((it) => row(it, vt[3], pick && it.id === pick.id, t)).join('')}</ul>`];
 
       const key = shadow.activeElement && keyOf(shadow.activeElement); // only move focus that was already in the panel
       const tops = ['.side', '.campus'].map((q) => shadow.querySelector(q)?.scrollTop || 0); // the right column keeps its scroll
-      // The 14-day runway heads the right column, so the list starts right under the one next thing.
-      const pc = listed ? D.perCourse(ticking(state.items), t, state.target).map((c) => ({ ...c, code: labels.get(String(c.id)) ?? c.code })) : [], inList = new Set(pc.map((c) => String(c.id)));
+      // The bar counts every course through finals' last exam day (else 7 days); a tick fills its segment at once.
+      const pc = listed ? D.perCourse(ticking(state.items), t, state.target, fall ? Math.max(7, fall.row.length) : 7).map((c) => ({ ...c, code: labels.get(String(c.id)) ?? c.code })) : [], inList = new Set(pc.map((c) => String(c.id)));
       const cs = pc.concat(listed ? state.people.filter((c) => !inList.has(String(c.id))).map((c) => ({ id: c.id, code: labels.get(String(c.id)) ?? c.code, score: null })) : [])
         .map((c) => ({ ...c, color: colorOf(c.first || { courseId: c.id }) })); // instructors but nothing listed: a block with just the fold, no filter
-      const side = coursesHtml(cs, t, fin) + (listed && !fin ? `<div class="ahead">${runway(items, t)}</div>` : '') + campusHtml(t);
+      // Wide: the exam schedule heads the right column, so the list starts right under the one next thing; narrow: under the bar.
+      const side = (fall ? `<section class="xsec" aria-labelledby="dk-exams"><div class="sec-head"><h3 id="dk-exams">Your exams</h3></div>${boardHtml(fall, t)}</section>` : '') + coursesHtml(cs, t, fin) + (listed && !fin ? `<div class="ahead">${runway(items, t)}</div>` : '') + campusHtml(t);
       app.innerHTML = `<section class="docket" aria-label="Docket: everything due">
         <header>
           <div><h2 class="mark">Docket</h2><div class="who">Unofficial student tool. Your Canvas data stays in this browser.</div></div>
@@ -441,26 +437,22 @@
             <label class="find"><span class="sr">Search title or course</span>
               <input type="search" data-act="q" value="${esc(state.q)}" placeholder="Search title or course" autocomplete="off" spellcheck="false">
             </label>
-            <label class="sel"><span class="sr">Course</span>
-              <select data-act="course"><option value="">All courses</option>${courses.map((c) => `<option value="${esc(c.key)}" ${c.key === state.course ? 'selected' : ''}>${esc(labels.get(c.key) ?? c.label)}</option>`).join('')}</select>
-            </label>
           </div>
         </header>
         <div class="cols">${peekHtml(t)}<div class="work">
         ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ''}
         ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>`}
-        ${state.error && !state.items.length ? '' : `${fall ? boardHtml(fall, t) : ''}
-        ${prog ? `<p class="prog">${prog}</p>` : ''}${p.total && !fin ? `<div class="wbar" aria-hidden="true">${segs(p.items)}</div>` : ''}
+        ${state.error && !state.items.length ? '' : `${finHtml(cs, t, fall && D.dateOf(D.ymdDate(fall.row.at(-1).day)), plan)}
+        ${fall ? boardHtml(fall, t) : ''}
         ${walkHtml(t)}
         ${goUrl ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(goUrl)}">${esc(`Open ${lead ? D.examName(lead) : pickName}`)}</a></span>` : ''}${pick ? `<p class="gosub">${esc(`${goUrl ? '' : `${lead ? D.examName(lead) : pickName}: `}${lead ? D.examOpenText(lead) : D.why(pick, t).replace(/^./, (c) => c.toUpperCase())}`)}</p>` : ''}
         ${state.at ? tabHtml : ''}
         ${after}
         ${state.mpartial ? '<p class="note">Some overdue work couldn\'t load. Refresh to try again.</p>' : ''}
-        ${sinceHtml(t)}
-        ${stripHtml(cs)}`}
+`}
         <div role="tabpanel" id="dk-view" aria-labelledby="dk-t-${state.view}">${list.length ? '<h3 class="sr">Your work</h3>' : ''}${list.join('')}
         ${gs.length || state.view !== 'all' ? '' : state.q.trim() ? `<p class="empty">Nothing matches "${esc(state.q.trim())}".</p>` : state.loading || state.error || state.mpartial ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
-        </div>${utilHtml(t, status)}
+        </div>${state.error && !state.items.length ? '' : sinceHtml(t)}${utilHtml(t, status)}
         </div>${side ? `<div class="side">${side}</div>` : ''}</div>
       </section>`;
       ['.side', '.campus'].forEach((q, i) => { const el = shadow.querySelector(q); if (el) el.scrollTop = tops[i]; });
@@ -493,7 +485,6 @@
 
     shadow.addEventListener('change', async (e) => {
       const el = e.target;
-      if (el.dataset.act === 'course') { state.course = el.value; state.weekAll = false; localStorage.setItem('docket:course', el.value); return render(); }
       if (el.dataset.act === 'target') { state.target = D.target(el.value); localStorage.setItem('docket:target', state.target); render(); return say(`Your courses reordered for ${state.target === 'A' ? 'an' : 'a'} ${state.target}`); }
       if (el.dataset.plan != null) { // Do on: saved at once, no Canvas write
         savePlans(el.dataset.plan, el.value); render(); return say(el.value ? `Do on ${dayLabel(el.value, now())}` : 'Not planned');
@@ -512,7 +503,7 @@
       try {
         const overrideId = await setDone(it, want);
         const cur = state.items.find((i) => i.id === id) || it; // refresh() may have swapped state.items mid-save
-        cur.overrideId = overrideId; cur.done = want; state.keep[want ? 'add' : 'delete'](id);
+        cur.overrideId = overrideId; cur.done = want; state.keep.add(id); // ticked or unticked: the row stays where it is until the next load
         delete state.saving[id]; state.saved[id] = { done: want, overrideId, at: Date.now() }; // so a load already in flight can't undo it
         sessionStorage.setItem(cacheKey, JSON.stringify({ uid: state.uid, at: state.at, items: state.items, partial: state.mpartial }));
         pushRemind(); // ticked done: no reminder for it
@@ -528,6 +519,9 @@
     shadow.addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.dataset.act === 'q' && state.q) { e.preventDefault(); state.q = ''; render(); }
       if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.target.getAttribute?.('role') === 'tab') { // roving tabindex: arrows move and select
         const ts = [...shadow.querySelectorAll('[role="tab"]')], n = ts[(ts.indexOf(e.target) + (e.key === 'ArrowRight' ? 1 : ts.length - 1)) % ts.length]; e.preventDefault(); view(n.dataset.act.slice(5)); }
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.target.closest?.('.fb')) { // the bar: arrows move the one tab stop, Enter or Space presses
+        const bs = [...shadow.querySelectorAll('.fb button')], n = bs[(bs.indexOf(e.target) + (e.key === 'ArrowRight' ? 1 : bs.length - 1)) % bs.length];
+        e.preventDefault(); bs.forEach((b) => { b.tabIndex = b === n ? 0 : -1; }); n.focus(); }
       if (e.key === 'Escape' && state.walk && e.target.closest?.('.walk')) { e.preventDefault(); closeWalk(); }
       if (e.key === 'Escape' && state.peek && !e.defaultPrevented) { e.preventDefault(); closePeek(); }
       if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && state.peek && e.target.closest?.('.peek') && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) { // Peek steps through the rows
@@ -578,10 +572,10 @@
       if (act === 'refresh') { state.weekAll = false; refresh(); refreshCampus(true); }
       if (act.startsWith('cday-')) { state.cday = +act.slice(5); state.call = false; render(); }
       if (act.startsWith('kind-')) { const k = act.slice(5); state.kind = state.kind === k ? '' : k; state.cday = null; state.call = false; localStorage.setItem('docket:kind', state.kind); render(); }
-      if (act === 'all') { state.course = ''; state.weekAll = false; localStorage.removeItem('docket:course'); render(); shadow.querySelector('[data-act="course"]').focus(); }
+      if (act === 'all') { state.course = ''; state.weekAll = false; localStorage.removeItem('docket:course'); render(); shadow.querySelector('.fb [tabindex="0"]')?.focus(); }
       if (act === 'week-all') { state.weekAll = true; render(); const r = shadow.querySelectorAll('.g-week > ul > .row')[5]; (r?.querySelector('a.title') || r?.querySelector('input'))?.focus(); }
       if (act === 'call') { state.call = true; render(); shadow.querySelectorAll('.events .ev')[10]?.querySelector('a, button')?.focus(); } // first newly shown event: its title, else its first link
-      const cf = e.target.closest?.('[data-cf]')?.dataset.cf; // a course's "N left" or an exam card: filter to it, again for All courses
+      const cf = e.target.closest?.('[data-cf]')?.dataset.cf; // a segment of the bar: filter to its course, again for all courses
       if (cf != null) { state.course = state.course === cf ? '' : cf; state.weekAll = false; localStorage.setItem('docket:course', state.course); render(); say(state.course ? `Showing ${labels.get(cf) ?? 'one course'} only` : 'Showing all courses'); }
       const cp = e.target.closest?.('[data-copy]');
       if (cp) {
