@@ -550,3 +550,19 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - I didn't re-run the ui-designer and qa-expert after the fix round; I checked the fixes myself in the screenshots and the tests.
   - The builder's tools flipped line endings; restored to HEAD's (docket.js and core.test.js CRLF, ui.js and docket.css LF). Manifest 0.2.33 → 0.2.34. src 1738 → 1760 lines.
 - Next candidates: Exam and date trust leftovers; Exams-lead follow-ups.
+
+## Iteration 42: through finals, one day at a time (2026-12-12 23:03)
+- Why: full review panel (`## Now` was empty). ux-researcher (deep-dive: Canvas To Do / Planner, which groups by day and hides missing work behind a banner) found the CHM 141 and PHY 191 finals only as grey text in "Later", and the item due in 1 h fourth, under overdue work with no close date (ux42 #1 #6). Wrong-data riders: `sameExam` merged quiz "Exam 1" into event "Exam 10" (qa42 #2); the running exam's quiz was hidden but still counted (review42 #2); a bad cached `due` showed "Invalid Date" or 1969 (qa42 #1, review42 #1).
+- Shipped:
+  - In finals week the list runs one day at a time up to the last exam. Exam days carry the exam in their heading ("Sun Dec 20: CHM 141 Final Exam, 8 AM"; "Today: ECE 306 A Take-home midterm exam, to Sun 9 AM"). An exam day with no work is one bold line; empty days say "Sat 19: free" (runs merge); a day whose work is listed higher up names it ("Mon 14: Final demo video and bitstream upload, planned for today").
+  - Overdue shows only work with a close date; the rest folds into "4 other overdue", so the thing due in 1 hour sits right under what closes tonight. The headline's overdue count matches, in search and day views too.
+  - Exam quizzes merge with their event only when the names match after dropping course code, parentheses, "Part N"/"Pt N", "Quiz", "Online"; the open exam's quiz is a row you can tick; bad cached dates are dropped.
+- Checks: tests 115→122/122, also with TZ=America/Los_Angeles (run in PowerShell; Git Bash drops TZ). ui-designer: checks 1-3 pass, slop 3→3, three nits (chevron on empty exam days, vague "listed above", "old or closed" label now wrong) all fixed in the fix round. qa-expert: 5/6 pass; regressions found and fixed in the fix round with tests: work after the last exam fell out of every group when the last exam was <7 days away (WRONG DATA), "Final Exam (Online)" no longer paired with its event so one final counted twice (WRONG DATA), a day with a running exam read "free", search view showed 4 overdue against a headline of 2. a11y: new group summaries have stable `data-k` (focus survives the 60 s redraw); exam-day and free lines are plain text.
+- Screens: docs/screens/iter-42-light.png
+- Decided without Josh:
+  - Role subagent types weren't available, so each role ran as a general-purpose agent told to read its own role file first. The fix round went to the same frontend-developer agent; I did not re-run the reviewers after it and checked the fixes myself in tests and screenshots.
+  - The wrong-data findings rode along with the feature instead of jumping the queue (PM call: same functions). .ics TZID (qa42 #8) went to Next.
+  - Today and tomorrow keep the words "Today"/"Tomorrow"; later days use "Tue Dec 15". Search and timeline-day views keep the old buckets so non-matching days don't read "free". Outside finals mode the fold still says "old or closed".
+  - The open exam now shows in both the headline and today's heading. The fixture has no exam rooms, so room-in-heading is untested on screen.
+  - Manifest 0.2.34 → 0.2.35. src 1762 → 1788 lines.
+- Next candidates: Exam and date trust leftovers; Right rail as one calm column.

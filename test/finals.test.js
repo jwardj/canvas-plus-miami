@@ -160,3 +160,72 @@ test('fix40 qa #3: an event and its quiz parts count as one final', () => {
   assert.equal(D.finals([ev, p1], now), null); // merged: one
   assert.deepEqual(ids(D.finals([ev, p1, p2, fin('z', 2, 5, 9)], now)), ['e', 'p1', 'p2', 'z']); // a second final turns it on
 });
+
+// Iteration 42: through finals, one group per day.
+test('finals mode: one group per day to the last exam, no-close-date overdue folds, counts match', () => {
+  const items = F(now).map((p) => D.normalize(p, F.courses, F.colors)), f = D.finals(items, now), g = D.groups(items, now, { row: f.row });
+  assert.deepEqual(g.map((x) => x.key), ['overdue', ...f.row.map((r) => r.day), 'later', 'undated']);
+  assert.equal(f.row[0].day, '2026-12-12');
+  assert.equal(f.row.at(-1).day, '2026-12-22');
+  const o = g[0], titles = (l) => l.map((i) => i.title);
+  assert.ok(o.items.every((i) => i.lockAt), titles(o.items).join());
+  assert.ok(titles(o.old).includes('Proposal memo, final draft') && titles(o.old).includes('Homework 11: Joint distributions'));
+  assert.deepEqual(titles(g[1].items.filter((i) => i.type !== 'calendar_event')), ['Final exam reflection post']); // tonight's work sits right under the closing rows
+  assert.equal(D.summary(items, now, true).overdue, o.items.length);
+  assert.equal(D.overdueLine(items, now, true)[0], `${o.items.length} overdue`);
+  const sun20 = g.find((x) => x.key === '2026-12-20');
+  assert.deepEqual([sun20.items.filter((i) => i.type !== 'calendar_event').length, sun20.day.exams.map((e) => e.title)], [0, ['CHM 141 Final Exam']]);
+  // Outside finals mode the groups stay as they were.
+  assert.deepEqual(D.groups(items, now).map((x) => x.key), ['overdue', 'today', 'tomorrow', 'week', 'later', 'undated']);
+  assert.equal(D.summary(items, now).overdue, 4);
+});
+
+test('rider 42: sameExam pairs equal names or "name part N" only', () => {
+  const pair = (qt, et) => D.examPairs([evt('e', 1, et, 3, 8, 10), { ...ex('q', 1, 3, 9), title: qt }]).size;
+  assert.equal(pair('Exam 1', 'Exam 10'), 0);
+  assert.equal(pair('Final', 'Lab Final'), 0);
+  assert.equal(pair('Final Exam', 'ECE 306 Final Exam'), 1);
+  assert.equal(pair('Final Exam Part 2', 'Final Exam'), 1);
+  assert.equal(pair('Final Exam Part two', 'Final Exam'), 0);
+});
+
+test('rider 42: the running exam\'s quiz is a row, so the headline count matches the list', () => {
+  const t = now, win = evt('w', 3, 'Take-home midterm exam', -1, 9, null, { end: at(1, 9) }), q = { ...ex('q', 3, 1, 9), title: 'Take-home midterm exam', points: 20 };
+  assert.equal(D.examQuiz([win, q], win, t), q);
+  const rows = D.groups([win, q], t).flatMap((g) => g.items.filter((i) => i.type !== 'calendar_event'));
+  assert.deepEqual(rows.map((i) => i.id), ['q']);
+  assert.equal(D.summary([win, q], t).week, rows.length);
+  assert.equal(D.progress([win, q], t).total, rows.length);
+});
+
+test('rider 42: a cached due that is junk or a bare number never revives as Invalid Date or 1969', () => {
+  const raw = (due) => JSON.stringify({ uid: 1, at: 0, items: [{ id: 'a', type: 'assignment', title: 'A', due }] });
+  for (const due of ['garbage', 12345, 0, true, '', null]) assert.equal(D.readCache(raw(due), 1).items[0].due, null, String(due));
+  assert.equal(+D.readCache(raw(at(1, 9).toISOString()), 1).items[0].due, +at(1, 9));
+});
+
+test('fix42 A: with a row, work after the last exam day lands in Later; every item is in some group', () => {
+  const items = [fin('a', 1, 1, 9), fin('b', 2, 3, 9), hw('w', 3, 4, 23), hw('th', 3, 5, 23), hw('t', 3, 0, 23)], f = D.finals(items, now);
+  assert.equal(f.row.length, 4);
+  const g = D.groups(items, now, { row: f.row });
+  assert.deepEqual(g.find((x) => x.key === 'later').items.map((i) => i.id), ['w', 'th']);
+  assert.deepEqual(g.flatMap((x) => x.items.map((i) => i.id)).sort(), items.map((i) => i.id).sort());
+});
+
+test('fix42 B: an event and its quiz pair across "(Online)", "Part 1", "Pt 1", "Quiz" and "ECE 306 - "; near names never do', () => {
+  const pair = (qt, et = 'ECE 306 Final Exam') => D.examPairs([evt('e', 1, et, 3, 8, 10), { ...ex('q', 1, 3, 9), title: qt }]).size;
+  for (const qt of ['Final Exam (Online)', 'Final Exam - Part 1', 'Final Exam (Part 1)', 'Final Exam Pt 1', 'Final Exam Quiz', 'final exam']) assert.equal(pair(qt), 1, qt);
+  assert.equal(pair('Final Exam', 'ECE 306 - Final Exam'), 1);
+  assert.equal(pair('Exam 1', 'Exam 10'), 0);
+  assert.equal(pair('Final', 'Lab Final'), 0);
+  assert.equal(pair('Final Exam', 'Lab Practical Exam'), 0);
+  assert.equal(D.finals([evt('e', 1, 'ECE 306 Final Exam', 3, 8, 10), { ...ex('q', 1, 3, 9), title: 'Final Exam (Online)' }], now), null, 'one final, not two');
+});
+
+test('fix42 D: finals fold no-close-date overdue work in search and day views too (fin without row)', () => {
+  const items = [hw('a', 1, 0, 9), hw('b', 1, 0, 10, { lockAt: at(1, 9) })];
+  const o = D.groups(items, now, { fin: true })[0];
+  assert.deepEqual([o.items.map((i) => i.id), o.old.map((i) => i.id)], [['b'], ['a']]);
+  assert.equal(D.summary(items, now, true).overdue, o.items.length);
+  assert.deepEqual(D.groups(items, now)[0].items.map((i) => i.id).sort(), ['a', 'b']); // finals off: unchanged
+});

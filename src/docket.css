@@ -193,6 +193,9 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .done .rule { opacity: 0.35; }
 .title, .rule { transition: color 0.2s, opacity 0.2s; }
 .empty { margin: 4px 0 14px; color: var(--ink-2); }
+/* Finals mode: a day with nothing listed. One plain line, inset like a group label. */
+.free { margin: 0; padding: 9px 0 9px 14px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--ink-2); }
+.free.x { font-weight: 700; } /* an exam day with no work: a heading line, like a group label without the fold */
 
 /* Campus band: Light Tan, full width, like the tan sections on miamioh.edu. */
 .remind { margin: 14px 0; font-size: 13px; color: var(--ink-2); }

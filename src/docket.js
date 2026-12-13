@@ -112,10 +112,13 @@
   // keep: ids ticked done since the last load; they stay in their date group (struck through) until the next load.
   // plans: work planned for today leads in its own group, moved out of its date group. Overdue work stays in Overdue (its row says "Do today"),
   // so the headline's overdue count always matches the group.
-  function groups(items, now = new Date(), { showDone = false, keep = null, plans = {} } = {}) {
+  // row: finals mode (finals().row): one group per row day, keyed 'yyyy-mm-dd' with .day = the row entry, even when empty, in place of
+  // Today, Tomorrow and Coming up; work after the last exam day is Later. fin (finals mode, on with row; also alone for search and
+  // day views): overdue work with no close date folds in with old or closed, so closing work and tonight's lead.
+  function groups(items, now = new Date(), { showDone = false, keep = null, plans = {}, row = null, fin = !!row } = {}) {
     const map = new Map(), today = ymd(now);
     const put = (key, label, it) => { if (!map.has(key)) map.set(key, { key, label, items: [] }); map.get(key).items.push(it); };
-    const order = ['planned', 'overdue', 'today', 'tomorrow', 'week', 'later', 'undated', 'done'];
+    const order = ['planned', 'overdue', ...(row ? row.map((r) => r.day) : ['today', 'tomorrow', 'week']), 'later', 'undated', 'done'];
     for (const it of items) {
       if (it.type === 'announcement' || past(it, now)) continue;
       if (it.done && !keep?.has(it.id)) { if (showDone) put('done', 'Done', it); continue; }
@@ -123,13 +126,15 @@
       if (!it.due) { put('undated', 'No due date', it); continue; }
       const t = +(it.end || it.due); // an event still running isn't overdue
       const d = dayDiff(it.due, now, isEv(it));
-      if (t < now.getTime()) put('overdue', 'Overdue', it);
+      if (t < now.getTime()) put(fin && !isEv(it) && !it.lockAt ? 'old' : 'overdue', 'Overdue', it);
       else if (Object.hasOwn(plans, it.id) && plans[it.id] === today && !isEv(it)) put('planned', 'Planned for today', it);
+      else if (row) put(d < row.length ? row[Math.max(0, d)].day : 'later', 'Later', it); // a row day's label is never shown
       else if (d <= 0) put('today', 'Today', it); // -1 only when now is that exact midnight
       else if (d === 1) put('tomorrow', 'Tomorrow', it);
       else if (d < 7) put('week', 'Coming up', it); // days 2-6 in one group: the runway already shows each day
       else put('later', 'Later', it);
     }
+    for (const r of row || []) { if (!map.has(r.day)) map.set(r.day, { key: r.day, label: '', items: [] }); map.get(r.day).day = r; }
     const o = map.get('old'); // rides on the Overdue group as .old (created empty if nothing else is overdue)
     if (o) { if (!map.has('overdue')) map.set('overdue', { key: 'overdue', label: 'Overdue', items: [] }); map.get('overdue').old = o.items.sort(byDue); }
     return order.filter((k) => map.has(k)).map((k) => (map.get(k).items.sort(k === 'overdue' ? byClose : byDue), map.get(k)));
@@ -215,11 +220,13 @@
   // studyFirst) are one exam: the event's time, end and room, the quiz's link. Midterms show, but only titles saying final count toward 2.
   // row: one entry per day from today to the last exam day ('yyyy-mm-dd'), its exams (a running window under today) and the
   // work due that day, done or not (no exams or events). null when finals mode is off.
-  // Quiz q is event e's exam: the same name (course code stripped; one name may hold the other) and q due on e's calendar day
+  // Quiz q is event e's exam: the same name once a course code, "(...)", and a trailing "part N", "pt N", "quiz" or "online" are dropped
+  // ("Exam 1" never joins "Exam 10", "Final" never "Lab Final"), and q due on e's calendar day
   // (a quiz due 00:00 counts on that day) or from e's start to 12 h after it ends. "Final Exam" never joins "Lab Practical Exam".
-  const bare = (e) => examName(e).replace(/^[A-Z]{2,4} ?\d{3}[A-Z]?\s+/i, '').toLowerCase();
+  const bare = (e) => examName(e).replace(/^\s*[A-Z]{2,4} ?\d{3}[A-Z]?(?=[\s\-–—])/, '').toLowerCase().replace(/\([^)]*\)/g, ' ')
+    .replace(/(?:[\s\-–—]+(?:(?:part|pt\.?)\s*\d+|quiz|online))+[\s\-–—]*$/, '').replace(/^[\s\-–—:]+|[\s\-–—:]+$/g, '');
   const sameExam = (q, e) => { const a = bare(q), b = bare(e);
-    return (a.includes(b) || b.includes(a)) && (dayDiff(q.due, e.due, true) === 0 || (q.due >= e.due && q.due - (e.end || e.due) <= 12 * 36e5)); };
+    return a === b && (dayDiff(q.due, e.due, true) === 0 || (q.due >= e.due && q.due - (e.end || e.due) <= 12 * 36e5)); };
   // quiz -> the nearest event it belongs to (same course, sameExam): a quiz merges into one event at most.
   const examPairs = (all) => { const evOf = new Map();
     for (const q of all.filter((i) => !isEv(i) && i.courseId != null)) {
@@ -315,11 +322,11 @@
     return !w.length || w[0].points < top || (w[1] && w[1].points === w[0].points && w[1].count === w[0].count) ? null : w[0];
   }
 
-  // Overdue work Canvas still takes: past due, not locked, not 4+ weeks late.
-  const overdueOf = (items, now) => items.filter((i) => work(i) && i.due && i.due < now && !old(i, now));
-  function summary(items, now = new Date()) {
+  // Overdue work Canvas still takes: past due, not locked, not 4+ weeks late. fin: finals mode, where only work with a close date counts (as groups' row).
+  const overdueOf = (items, now, fin) => items.filter((i) => work(i) && i.due && i.due < now && !old(i, now) && (!fin || i.lockAt));
+  function summary(items, now = new Date(), fin = false) {
     const live = items.filter((i) => work(i) && i.due);
-    const overdue = overdueOf(items, now);
+    const overdue = overdueOf(items, now, fin);
     const week = live.filter((i) => i.due >= now && dayDiff(i.due, now) < 7); // calendar days 0-6, same as groups
     const pts = week.reduce((s, i) => s + (num(i.points) || 0), 0);
     return { overdue: overdue.length, week: week.length, points: Math.round(pts * 100) / 100 };
@@ -381,7 +388,7 @@
   // A lock date today: "tonight" from 5 PM (midnight counts as tonight), else "today"; '' on any other day.
   const closeWord = (lock, now = new Date()) => (!lock || dayDiff(lock, now) !== 0 ? '' : dueDay(lock).getHours() >= 17 ? 'tonight' : 'today');
   // ["2 overdue", " you can still turn in (40 pts), 1 closes tonight."] ([] with none): the count goes red, the rest doesn't. Closed and old work never count.
-  const overdueLine = (items, now = new Date()) => { const o = overdueOf(items, now); if (!o.length) return [];
+  const overdueLine = (items, now = new Date(), fin = false) => { const o = overdueOf(items, now, fin); if (!o.length) return [];
     const pts = Math.round(o.reduce((s, i) => s + (num(i.points) || 0), 0) * 100) / 100, w = o.map((i) => closeWord(i.lockAt, now)).filter(Boolean), n = w.length;
     return [`${o.length} overdue`, ` you can still turn in${pts ? ` (${pts} pt${pts === 1 ? '' : 's'})` : ''}${n ? `, ${n} close${n === 1 ? 's' : ''} ${w.includes('today') ? 'today' : 'tonight'}` : ''}.`]; };
   // Headline sentence after the overdue count. where = ' in ECE 306' (already escaped) or ''. Points are numbers from summary.
@@ -483,8 +490,8 @@
   const okAt = (at, t = Date.now()) => Number.isFinite(at) && at >= 0 && at <= +t;
   // Session cache {uid, at, items, partial}: only the Canvas user who wrote it gets it back. No id, other id, bad at or bad JSON -> null.
   // sessionStorage is writable by any script on the page: re-check what goes into href, style and API paths.
-  const fixDate = (v) => (v && !isNaN(new Date(v)) ? new Date(v) : null);
-  const fixItem = (i) => ({ ...i, due: i.due ? new Date(i.due) : null, end: fixDate(i.end), lockAt: fixDate(i.lockAt), submittedAt: fixDate(i.submittedAt), location: i.location == null ? null : String(i.location), points: num(i.points), score: scoreOf(i.score), grade: gradeOf(i.grade),
+  const fixDate = (v) => { const d = new Date(typeof v === 'string' ? v : NaN), y = d.getFullYear(); return y > 2000 && y < 2200 ? d : null; }; // JSON dates are strings; no 1969
+  const fixItem = (i) => ({ ...i, due: fixDate(i.due), end: fixDate(i.end), lockAt: fixDate(i.lockAt), submittedAt: fixDate(i.submittedAt), location: i.location == null ? null : String(i.location), points: num(i.points), score: scoreOf(i.score), grade: gradeOf(i.grade),
     title: String(i.title ?? ''), section: i.section == null ? null : String(i.section), type: String(i.type ?? ''), course: String(i.course ?? ''), unread: Number.isInteger(i.unread) && i.unread > 0 ? i.unread : 0, overrideId: num(i.overrideId), plannableId: num(i.plannableId), // ids go into API paths
     url: typeof i.url === 'string' && sameOrigin(i.url) ? i.url : null, color: /^#[0-9a-f]{3,8}$/i.test(i.color) ? i.color : null });
   // fix: revives one cached entry (work items by default; fixCourse for the instructor list).

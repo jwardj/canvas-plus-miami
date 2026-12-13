@@ -229,10 +229,25 @@
     // Exam timeline (finals mode), in the week bar's place: one button per day from today to the last exam. Each exam is a block in its
     // course colour ("ECE 345" over "8 AM"), each item due that day a tick (solid when done), today ringed. A day filters the list to it.
     const code = (e) => (e.courseId != null ? labels.get(D.courseKey(e)) ?? e.course : /^[A-Z]{2,4} ?\d{3}[A-Z]?\b/.exec(e.title)?.[0] ?? D.examName(e)); // personal: "CHM 141" from the title
+    const xname = (e, c = code(e)) => `${D.examName(e).startsWith(c) ? '' : `${c} `}${D.examName(e)}`;
+    // Finals mode lists day by day: "Sun Dec 20: CHM 141 Final Exam, 8 AM, Benton 102". A day with nothing listed is one quiet
+    // line, never a group: "Thu 17 to Sat 19: free" (runs merge), or "Mon 14: Final demo video, planned for today" when its work is listed
+    // above. A day with an exam is never free: with no work it's a plain heading line, no fold.
+    const dayHead = (g, t) => { const d = D.ymdDate(g.key), w = dayLabel(g.key, t);
+      return `${w === wdFmt.format(d) ? `${w} ${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : w}${g.ex.length ? `: ${g.ex.map((e) => [xname(e), D.examWhen(e, t), e.location].filter(Boolean).join(', ')).join('; ')}` : ''}`; };
+    const quiet = (g) => g?.day && !g.items.length && !g.evs.length && !g.ex.length, hid = (g) => g.day.due.filter((i) => !i.done);
+    const dn = (g) => { const d = D.ymdDate(g.key); return `${wdFmt.format(d)} ${d.getDate()}`; };
+    function quietLine(gs, i, t) {
+      const g = gs[i], h = hid(g), free = (x) => quiet(x) && !hid(x).length;
+      if (h.length) return `<p class="free">${esc(`${dn(g)}: ${h.length === 1 ? h[0].title : `${h.length} items`}, ${[...new Set(h.map((x) => (x.due < t ? 'overdue' : 'planned for today')))].join(' and ')}`)}</p>`;
+      if (free(gs[i - 1])) return '';
+      let j = i; while (free(gs[j + 1])) j++;
+      return `<p class="free">${esc(`${dn(g)}${j > i ? ` to ${dn(gs[j])}` : ''}: free`)}</p>`;
+    }
     function timeline(f, t) {
       return `<ol class="tl" aria-label="Days to your last exam">${f.row.map((d, i) => {
         const dt = D.ymdDate(d.day), n = d.due.length, ex = d.exams.map((e) => ({ e, c: code(e), at: D.examWhen(e, t) }));
-        const what = [...ex.map(({ e, c, at }) => `${D.examName(e).startsWith(c) ? '' : `${c} `}${D.examName(e)} ${at}`), n ? `${n} item${n === 1 ? '' : 's'} due` : ''].filter(Boolean).join(', ') || 'nothing due';
+        const what = [...ex.map(({ e, c, at }) => `${xname(e, c)} ${at}`), n ? `${n} item${n === 1 ? '' : 's'} due` : ''].filter(Boolean).join(', ') || 'nothing due';
         return `<li><button type="button" class="tday${i === 0 ? ' now' : ''}" data-k="tl:${d.day}" data-tl="${d.day}" aria-pressed="${state.tday === d.day}" aria-label="${esc(`${dt.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}: ${what}`)}">
           <span class="dl">${esc(`${wdFmt.format(dt)} ${dt.getDate()}`)}</span>${ex.map(({ e, c, at }) => `<span class="xb" style="--c:${esc(colorOf(e))}"><b>${esc(c)}</b><span>${esc(at)}</span></span>`).join('')}
           ${n ? `<span class="tks">${d.due.map((it) => `<span class="seg${it.done ? ' on' : ''}" style="--c:${esc(colorOf(it))}"></span>`).join('')}</span>` : ''}</button></li>`;
@@ -348,7 +363,6 @@
       const ticking = (l) => l.map((i) => (i.id in state.saving ? { ...i, done: state.saving[i.id] } : i)); // a tick fills its segment before Canvas answers
       plans = D.prunePlans(state.plans, state.items, t); // a plan for a day now past reads as unplanned again
       walkIds = D.unplanned(items, plans, t).map((i) => i.id);
-      const s = D.summary(items, t);
       // One next thing: an exam running now leads (headline and red button), else q[0], which the highlighter marks too.
       const lead = D.examsOpen(items, t)[0] || null, q = D.queue(items, t), pick = lead || q[0] || null;
       const lq = lead && D.examQuiz(items, lead, t); // the running exam's own quiz: opened by the big button, not repeated below
@@ -357,18 +371,20 @@
       const listed = state.at && !(state.error && !state.items.length);
       const fin = listed ? D.finals(items, t, { examWeek: !!C && C.examWeek(state.cdates, t) }) : null;
       if (!fin?.row.some((d) => d.day === state.tday)) state.tday = null; // the picked day is past, or finals mode ended
+      const s = D.summary(items, t, !!fin);
       const goUrl = lq?.url || pick?.url, pickName = pick && (D.isExam(pick) ? D.dropCode(pick.title) : pick.title);
       const shownItems = state.tday ? D.onDay(items, fin, state.tday) : items; // the row's own filing: a running window is today's
       // Events aren't work: no row, no checkbox. Each open one is a quiet line in its group's header; the leading exam shows only up top.
-      const gs = D.groups(D.search(shownItems, state.q, (i) => labels.get(D.courseKey(i)) ?? i.course), t, { showDone: state.showDone, keep: state.keep, plans: state.plans })
+      const gs = D.groups(D.search(shownItems, state.q, (i) => labels.get(D.courseKey(i)) ?? i.course), t, { showDone: state.showDone, keep: state.keep, plans: state.plans, fin: !!fin, row: fin && !state.q.trim() && !state.tday ? fin.row : null })
         // raw plans: a row ticked in Planned for today stays there. Search narrows the list only, not the headline or runway.
-        .map((g) => ({ ...g, evs: g.items.filter((i) => i.type === 'calendar_event' && !i.done && i !== lead),
-          items: g.items.filter((i) => (i.type !== 'calendar_event' || i.done) && i !== lq) })) // a done event keeps its row, so it can be unticked
-        .filter((g) => g.items.length || g.evs.length || g.old);
+        // An exam on a finals day is in the day's heading (ex), not repeated as an event line. The running exam's own quiz keeps its row, so counts match.
+        .map((g) => ({ ...g, ex: g.day ? g.day.exams : [], evs: g.items.filter((i) => i.type === 'calendar_event' && !i.done && i !== lead && !g.day?.exams.some((e) => e.id === i.id)),
+          items: g.items.filter((i) => i.type !== 'calendar_event' || i.done) })) // a done event keeps its row, so it can be unticked
+        .filter((g) => g.items.length || g.evs.length || g.old || g.day);
       const where = state.course ? ` in ${esc(labels.get(state.course))}` : '', all = D.summary(state.items, t).week;
       const exam = !pick && D.nextExam(items, t); // headline only when there's no pick
       const sentence = [
-        s.overdue ? ((o) => `<span class="bad">${esc(o[0])}</span>${esc(o[1])}`)(D.overdueLine(items, t)) : '',
+        s.overdue ? ((o) => `<span class="bad">${esc(o[0])}</span>${esc(o[1])}`)(D.overdueLine(items, t, !!fin)) : '',
         state.loading && !state.at ? 'Loading your Canvas work…' : lead ? esc(`${leadText}.`) : pick ? esc(`Next: ${pickName}, ${D.why(pick, t)}.`) : D.headline(s, where), // no list yet: not an empty week
         exam ? `<span class="exam">${esc(`${exam}.`)}</span>` : '',
       ].filter(Boolean).join(' ') + (state.course ? ` <span class="all">${all !== s.week ? `(${all} in all courses) ` : ''}<button type="button" data-act="all">Show all</button></span>` : '');
@@ -412,11 +428,11 @@
         ${sinceHtml(t)}
         ${stripHtml(cs)}`}
         ${gs.length ? '<h3 class="sr">Your work</h3>' : ''}
-        ${gs.length ? gs.map((g) => `<details class="group g-${g.key}" data-key="${g.key}" ${state.q.trim() || (state.open[g.key] ?? !['later', 'undated', 'done'].includes(g.key)) ? 'open' : ''}>
-          <summary><span>${esc(g.label)}</span>${g.items.length ? `<span class="n">${g.items.length}</span>` : ''}
+        ${gs.length ? gs.map((g, i) => quiet(g) ? quietLine(gs, i, t) : g.day && !g.items.length && !g.evs.length ? `<p class="free x">${esc(dayHead(g, t))}</p>` : `<details class="group g-${g.key}" data-key="${g.key}" ${state.q.trim() || (state.open[g.key] ?? !['later', 'undated', 'done'].includes(g.key)) ? 'open' : ''}>
+          <summary data-k="${esc(`g:${g.key}`)}"><span>${esc(g.day ? dayHead(g, t) : g.label)}</span>${g.items.length ? `<span class="n">${g.items.length}</span>` : ''}
             ${g.evs.map((e) => `<span class="gev">${esc(`${e.title} (${when(e, g.key)})`)}</span>`).join('')}</summary>
           <ul>${g.key === 'overdue' && g.items.length ? '<li class="sub">Still accepted</li>' : ''}${cap(g, pick).map((it) => row(it, g.key, pick && it.id === pick.id, t)).join('')}${cap(g, pick).length < g.items.length ? `<li><button type="button" class="morerows" data-act="week-all">Show all ${g.items.length}</button></li>` : ''}${g.old ? `<li><details class="old" data-key="old" ${state.q.trim() || state.open.old ? 'open' : ''}>
-            <summary>${g.old.length} old or closed</summary><ul>${g.old.map((it) => row(it, g.key, false, t)).join('')}</ul></details></li>` : ''}</ul>
+            <summary data-k="g:old">${g.old.length} ${fin ? 'other overdue' : 'old or closed'}</summary><ul>${g.old.map((it) => row(it, g.key, false, t)).join('')}</ul></details></li>` : ''}</ul>
         </details>`).join('') : state.tday ? '<p class="empty">Nothing due that day.</p>' : state.q.trim() ? `<p class="empty">Nothing matches "${esc(state.q.trim())}".</p>` : state.loading || state.error || state.mpartial ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
         ${utilHtml(t, status)}
         </div>${side ? `<div class="side">${side}</div>` : ''}</div>
