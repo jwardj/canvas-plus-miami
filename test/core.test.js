@@ -482,8 +482,8 @@ test('progress: one set, open and done work due from 6 days ago through day 6', 
   assert.deepEqual([pr(nine, three), pr([{ ...nine[0], done: true }], three)], [{ done: 0, total: 1, missing: 0 }, { done: 1, total: 1, missing: 0 }]);
   const ticked = items.map((i) => (i.title.startsWith('Homework 11') ? { ...i, done: true } : i)); // the fixture's overdue HW 11, ticked
   assert.deepEqual([pr(ticked).done, pr(ticked).total], [6, 17]);
-  // Work finished Mon-Wed still counts on Fri; done 7+ days ago doesn't.
-  assert.deepEqual(pr([it({ done: true, due: new Date(2026, 11, 7, 9) }), it({ done: true, due: new Date(2026, 11, 9, 23, 59) }), it({ done: true, due: new Date(2026, 11, 4, 9) })]), { done: 2, total: 2, missing: 0 });
+  // qa51 #1: done work counts under the open rule, so work due 7+ days ago counts done as it did open; 4+ weeks late is in neither.
+  assert.deepEqual(pr([it({ done: true, due: new Date(2026, 11, 7, 9) }), it({ done: true, due: new Date(2026, 11, 9, 23, 59) }), it({ done: true, due: new Date(2026, 11, 4, 9) }), it({ done: true, due: new Date(2026, 10, 1) })]), { done: 3, total: 3, missing: 0 });
   // The bar's open count is the headline's week number plus its overdue count (all of the fixture's is under 7 days late), all day long.
   for (let h = 0; h < 48; h += 1.5) { const t = new Date(+now + h * 36e5), p = D.progress(items, t), s = D.summary(items, t); assert.equal(p.total - p.done, s.week + s.overdue, `at +${h} h`); }
   assert.deepEqual(D.progress(items, now).items.map((i) => i.due), D.progress(items, now).items.map((i) => i.due).sort((a, b) => a - b)); // by due, for the bar
@@ -798,25 +798,21 @@ test('studyFirst: open exams in 14 days, one per course, under the target first,
   assert.deepEqual(D.studyFirst([ex('Final exam', new Date(2026, 11, 16, 9)), ex('Midterm 3', new Date(2026, 11, 14, 9))], now).map((e) => e.title), ['Midterm 3']);
 });
 
-test('iteration 33: one pick by hard deadline, its reason, the open exam window and the next 3', () => {
+test('iter 51: one ranking (picks): hard closes in 24 h and a running exam by time, then points per hour left; why it is first', () => {
   const linked = items.map((i) => ({ ...i, url: `/x/${i.id}` })); // node has no location, so normalize drops links
-  const t = (d, h, m = 0) => new Date(2026, 11, d, h, m);
-  // Fri 13:00: the 10-12 final is over; the memo (17:00) beats the take-home, which runs until Sat 9 AM.
-  const q = D.queue(linked, t(11, 13));
-  assert.equal(q[0].title, 'Proposal memo, final draft');
-  assert.equal(D.why(q[0], t(11, 13)), 'due in 4 h');
-  const open = D.examsOpen(linked, t(11, 13))[0];
-  assert.equal(open.title, 'Take-home midterm exam');
-  assert.equal(D.dayAt(open.end, t(11, 13), true), `${open.end.toLocaleDateString(undefined, { weekday: 'short' })} 9 AM`);
-  assert.deepEqual(q.slice(1).filter((i) => i !== open).slice(0, 3).map((i) => i.title), ['Final exam reflection post', 'Quiz 9: MOSFET small-signal model', 'Final demo video and bitstream upload']);
-  // An exam event takes the pick within 2 h of its start or while it runs; not 3 h out.
-  assert.equal(D.queue(linked, t(11, 8))[0].title, 'ECE 287 Final Exam');
-  assert.equal(D.why(D.queue(linked, t(11, 8, 30))[0], t(11, 8, 30)), 'starts in 1 h');
-  assert.equal(D.queue(linked, t(11, 7))[0].title, 'Proposal memo, final draft');
-  assert.equal(D.why(D.queue(linked, t(11, 10, 30))[0], t(11, 10, 30)), 'ends in 1 h');
-  assert.equal(D.queue(items, t(11, 10, 30))[0].title, 'ECE 287 Final Exam'); // no link: still the pick, just no button
-  // Further out, the reason is a day and time.
-  assert.equal(D.why(find('Lab 11 report'), t(11, 13)), `due ${find('Lab 11 report').due.toLocaleDateString(undefined, { weekday: 'short' })} 11:59 PM`);
+  const t = (d, h, m = 0) => new Date(2026, 11, d, h, m), p = D.picks(linked, t(11, 13));
+  // Fri 13:00: the 10-12 final is over. Memo 5 PM, Lab 12 locks 11:59 PM (10 pts beats the 5-pt post at the same minute), Quiz 9 Sat 9 AM ties
+  // the take-home's close (more points first), then the rest by points per hour; the Midterm 2 quiz (Tue) never ranks, nor closed Lab 9.
+  assert.deepEqual(p.map((i) => i.title), ['Proposal memo, final draft', 'Lab 12 prelab: DFT in MATLAB', 'Final exam reflection post', 'Quiz 9: MOSFET small-signal model', 'Take-home midterm exam',
+    'Final demo video and bitstream upload', 'Lab 11 report: Common-source amplifier', 'Final project report', 'Homework 12: Central limit theorem', 'Lab 10 prelab: UART receiver',
+    'Problem set 13: Z-transform and ROC', 'Homework 11: Joint distributions', 'Peer review: two proposal memos', 'Email Prof. about final grade']);
+  const wd = (d) => d.toLocaleDateString(undefined, { weekday: 'short' });
+  assert.deepEqual(p.slice(0, 6).map((i) => D.reason(i, t(11, 13))), ['Due tonight 5 PM', 'Late window closes tonight 11:59 PM', 'Due tonight 11:59 PM', `Due ${wd(t(12, 9))} 9 AM`,
+    `Exam open to ${wd(t(12, 9))} 9 AM`, `Due ${wd(t(13, 9))} 11:59 PM, the most points per hour left`]);
+  // An exam event takes the lead within 2 h of its start (before work closing later), and while it runs; not 3 h out.
+  assert.equal(D.picks(linked, t(11, 7))[0].title, 'Proposal memo, final draft');
+  assert.deepEqual([D.picks(linked, t(11, 8, 30))[0].title, D.reason(D.picks(linked, t(11, 8, 30))[0], t(11, 8, 30))], ['ECE 287 Final Exam', 'Exam starts 10 AM']);
+  assert.equal(D.picks(items, t(11, 10, 30))[0].title, 'ECE 287 Final Exam'); // no link: still the pick, just no Open
   assert.equal(D.dayAt(new Date(2026, 11, 13), t(11, 13)), `${new Date(2026, 11, 12).toLocaleDateString(undefined, { weekday: 'short' })} midnight`);
 });
 
@@ -825,7 +821,7 @@ test('iteration 33: office hours and window notices never hide the real exam; a 
   const oh = { id: 'calendar_event:1', type: 'calendar_event', title: 'Extra office hours before Exam 2', due: new Date(2026, 11, 14, 15), end: new Date(2026, 11, 14, 16), courseId: 7, course: 'X 100', url: '/x/1', score: 80 };
   const q = { id: 'quiz:2', type: 'quiz', title: 'Exam 2', due: new Date(2026, 11, 17, 9), courseId: 7, course: 'X 100', url: '/x/2', score: 80 };
   assert.deepEqual(D.studyFirst([oh, q], now2).map((e) => e.title), ['Exam 2']);
-  assert.equal(D.queue([oh, q], new Date(2026, 11, 14, 14))[0].title, 'Exam 2'); // an hour before office hours: not the pick
+  assert.ok(!D.picks([oh, q], new Date(2026, 11, 14, 14)).includes(oh)); // an hour before office hours: never a pick
   const ev = { ...oh, title: 'Exam 2', due: new Date(2026, 11, 15, 19), end: new Date(2026, 11, 15, 21) }; // same course, an event sooner
   assert.deepEqual(D.studyFirst([ev, q], now2).map((e) => e.id), ['quiz:2']);
   for (const t of ['Exam 2 office hours', 'Midterm help session', 'Final exam Q&A', 'Final exam schedule', 'Take-home exam window opens', 'Academic Integrity Quiz (required before Exam 1)', 'Quiz 4 (covers midterm material)'])
@@ -865,13 +861,13 @@ test('iteration 33 fix round: same-exam rule, standing floor, all-day and no-end
   assert.equal(D.standing(91.25, null, 'A'), 'Now 91.3%, 1.3 above an A');
   // C: an all-day event (due 23:59:59, no end) never leads as an exam starting soon.
   const allDay = { id: 'calendar_event:3', type: 'calendar_event', title: 'Final Exam', allDay: true, due: new Date(2026, 11, 11, 23, 59, 59, 999), end: null, courseId: 7 };
-  assert.equal(D.queue([allDay], new Date(2026, 11, 11, 22, 30)).length, 0);
+  assert.equal(D.picks([allDay], new Date(2026, 11, 11, 22, 30)).length, 0);
   // F: a timed exam with no link still leads; one with no end_at runs until start + 3 h.
   const bare = { id: 'calendar_event:4', type: 'calendar_event', title: 'Final Exam', due: new Date(2026, 11, 11, 9), end: null, url: null, courseId: 7 };
-  assert.equal(D.queue([bare], new Date(2026, 11, 11, 8))[0], bare);
-  assert.equal(D.queue([bare], new Date(2026, 11, 11, 11, 59))[0], bare);
-  assert.equal(D.why(bare, new Date(2026, 11, 11, 11)), 'ends in 1 h');
-  assert.equal(D.queue([bare], new Date(2026, 11, 11, 12, 1)).length, 0);
+  assert.equal(D.picks([bare], new Date(2026, 11, 11, 8))[0], bare);
+  assert.equal(D.picks([bare], new Date(2026, 11, 11, 11, 59))[0], bare);
+  assert.equal(D.reason(bare, new Date(2026, 11, 11, 11)), 'Exam started 9 AM'); // never a guessed close
+  assert.equal(D.picks([bare], new Date(2026, 11, 11, 12, 1)).length, 0);
   // D, E: session, opens, help, Q&A only count in the head; the head also stops at " - ", "after" and "covering".
   for (const t of ['Midterm Exam (Session A)', 'Exam 2 - Section 3 session', 'Exam 2 (opens 9 AM)', 'Final Exam (help sheet allowed)', 'Final Exam (Q&A after)'])
     assert.equal(D.isExam({ type: 'calendar_event', title: t }), true, t);
@@ -1069,7 +1065,7 @@ test('iter 48 views: the next 24 hours by clock, Before the next exam, Missing w
     w('old', new Date(2026, 10, 1, 9)), w('flag', d(21, 14), { missing: true }), { ...exam, id: 'run', title: 'Midterm Exam', due: d(19), end: d(21) }, { ...exam, id: 'long', title: 'Take-home exam', due: d(9), end: d(9, 15) }, exam];
   const ex = D.nextExam(items, t), v = D.views(items, t, ex);
   assert.equal(ex.id, 'exam');
-  assert.deepEqual(v.day.map((i) => i.id), ['run', 'night', 'early', 'after6']); // iter 50: to 8 PM tomorrow; flag (9 PM) and long (Tue) fall outside
+  assert.deepEqual(D.next24(items, t).map((i) => i.id), ['run', 'night', 'early', 'after6']); // iter 50: to 8 PM tomorrow; flag (9 PM) and long (Tue) fall outside
   assert.deepEqual(v.before.map((i) => i.id), ['late2', 'night', 'early', 'after6', 'flag', 'wed']);
   assert.deepEqual(v.missing.map((i) => i.id), ['late2', 'flag', 'old']);
   assert.deepEqual(D.views(items, t).before, []);
@@ -1081,7 +1077,7 @@ test('fix 48: views keep ticked rows until the next load; Missing holds every ol
   assert.deepEqual(D.views(items, t).missing.map((i) => i.id), ['late', 'undated', 'old']);
   const ex = { id: 'x', type: 'quiz', title: 'Final Exam', course: 'C', courseId: 1, due: new Date(2026, 11, 15, 9), done: false };
   const ticked = items.map((i) => ({ ...i, done: true })).concat(ex), keep = new Set(['old', 'late', 'night']), v = D.views(ticked, t, ex, keep);
-  assert.deepEqual([v.missing.map((i) => i.id), v.day.map((i) => i.id), v.before.map((i) => i.id)], [['late', 'old'], ['night'], ['late', 'night']]);
+  assert.deepEqual([v.missing.map((i) => i.id), v.before.map((i) => i.id)], [['late', 'old'], ['late', 'night']]);
   const none = D.views(ticked, t, ex);
-  assert.deepEqual([none.missing, none.day, none.before], [[], [], []]); // after the next load: gone
+  assert.deepEqual([none.missing, none.before], [[], []]); // after the next load: gone
 });

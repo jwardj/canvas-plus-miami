@@ -689,3 +689,20 @@ Newest at the bottom. One entry per run, written by the orchestrator.
 - Screens: docs/screens/iter-50-light.png
 - Decided without Josh: committed the dead run's work as is (tests pass, screenshots right) instead of stashing it. Manifest 0.2.42 → 0.2.43.
 - Next candidates: Count and view trust; Redraw and focus.
+
+## Iteration 51: Do this now, one pick for the headline, button and mark (2026-12-13 18:33)
+- Why: `## Now` was empty after iteration 50, so the full panel ran. ux-researcher (deep-dive: Better Canvas; its README and js/content.js show dashboard notes and a capped, date-sorted to-do with a 6 h "due soon" flag, nothing that picks one next item) and ui-designer both found three different answers to "what next?": the headline named Lab 12 prelab, the button opened the take-home, the yellow mark sat on the reflection post (ux51 #1, ui51 #2 #4). The product-manager picked one ranked pick. Riders were wrong data in shipped work: ticked late work left the bar (qa51 #1, review51 #3), a running final's quiz lost its row when other work led (qa51 #2, review51 #2), a guessed "closes" for exams with no end (qa51 #3, review51 #1), all-day exams at 11:59 PM (qa51 #4), titles cut at the first comma (qa51 #5), a 23/25 h window over DST (qa51 #6), and focus lost on the 24-hour stops every minute (a11y51 #1).
+- Shipped:
+  - "Do this now: Lab 12 prelab" under the headline, with why it's first ("Late window closes tonight 11:59 PM"), then Open, Mark done and Not now, and "then: Final exam reflection post". The headline, the red button and the yellow-marked row now all point at the same thing.
+  - Not now skips to the next pick for this visit; Mark done ticks it the same way a row checkbox does.
+  - Late work you tick stays counted in the bar; a running final's quiz always keeps its row; exams with no end say "started 5 PM"; all-day exams say "all day"; long titles stay whole; the next-24-hours line skips the item already in the card.
+- Checks: tests 153→158/158 (also TZ=America/Los_Angeles). src 1901→1919 lines, 172,434→175,033 chars (deleted `lead`, `queue`, `deadline`, `why`, `examOpenText`, the board's "Closes→Open to" hack and the second `views` call per render). ui-designer: checks 1, 2, 4 pass, slop 2→2, no banned-list hits. qa-expert: checks 2, 3 (all six riders) and 6 pass. The one fix round handled qa's three bugs (the card's Mark done shared a focus key so focus could land on the next pick's checkbox; overdue work showed the 28-day fold as "Due"; overdue work said "no late turn-in") and ui's two (the pick repeated in the 24-hour line; "then:" floating loose). I re-ran the tests and read the light, dark and narrow screenshots after the fix; reviewers not re-run. a11y: stops carry `data-k` so the minute redraw keeps focus; Mark done's key is per item and falls back to Open.
+- Screens: docs/screens/iter-51-light.png
+- Decided without Josh:
+  - Role subagent types weren't available; each role ran as a general-purpose agent told to read its full role file first (as in iteration 49).
+  - Ranking tiers 1 and 2 are merged by time: a running exam, or one starting within 2 h, sorts with work whose hard close is in the next 24 h. A take-home with days left lands after that work. Exam quizzes more than 24 h out never rank.
+  - "Hard close" = lock date, else due date for work not yet due; for overdue work the lock date, else the 28-day fold (never shown as a due time).
+  - Mark done is a labelled checkbox like Peek's, so it reuses the one existing Canvas write. Not now is in memory only, never stored.
+  - At narrow width the exam schedule renders between the tabs and the list, so the card sits at y≈270 instead of ≈590.
+  - Manifest 0.2.43 → 0.2.44.
+- Next candidates: Count and view trust (bar vs tab counts, "window opens" notice while the take-home runs, csrf decode); Next 24 hours as a list (ui51 #1 #3, a11y51 #2-#5).
