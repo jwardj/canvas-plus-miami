@@ -634,3 +634,14 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - The PM filed the Done-fold duplicate-checkbox focus bug (review46 #1, a11y46 #1) in Next instead of riding along. It is first in Next.
   - Manifest 0.2.38 → 0.2.39. src 1926 → 1913 lines.
 - Next candidates: Done fold and Peek trust (focus loss after a tick); Calm the top, round 2.
+
+## Iteration 47: One calm top, the finals board becomes a plain exam schedule (recovered 2026-12-13 13:25)
+- Why: ui47 #1-#3, ux47 #1 #5, a11y47 #2 (the tan tile grid read as a dashboard); riders qa47 #1 #4, review47 #1 #3.
+- Shipped:
+  - The six exam tiles are now one ruled row per exam: when, exam and room, what's left before it, how many left. Click a row to filter to that course.
+  - The headline only says what's overdue; the running exam's close time sits on one quiet line under the big button.
+  - "End of Semester Exam" and "Information Systems Final Exam" count as exams again; the button never points at finished work.
+- Checks: tests 138/138. The run died before its verify step (usage limit, lock from 09:02). Recovered by the next run: tests pass, light, dark and narrow screenshots checked by eye; no reviewer verdicts.
+- Screens: docs/screens/iter-47-light.png
+- Decided without Josh: committed the dead run's work as-is after the tests and screenshots passed, per ITERATE step 1; moved the Now item to Shipped. Manifest 0.2.39 → 0.2.40.
+- Next candidates: Exam trust, round 2; Done fold, Peek and redraw focus.

@@ -106,8 +106,7 @@ test('qa40 #2: an exam that started with no end (or end = start) still runs 3 h 
     assert.ok(f, `finals with end ${end}`);
     assert.deepEqual(f.row[0].exams.map((e) => e.id), ['x']);
     assert.equal(D.examsOpen([x, chm], t)[0], x);
-    assert.equal(D.examOpenText(x, t, 'ECE 306'), 'Exam open: ECE 306 Final Exam, started 9 AM');
-    assert.equal(D.nextExam([x, chm], t), 'ECE 306 Final Exam today');
+    assert.equal(D.examOpenText(x), 'Started Sat Dec 12, 9 AM');
     assert.equal(D.queue([x, chm], t)[0], x);
     assert.equal(D.why(x, t), 'ends in 2 h');
     assert.equal(+D.runsUntil(x.due, x.end), +at(0, 12));
@@ -116,7 +115,7 @@ test('qa40 #2: an exam that started with no end (or end = start) still runs 3 h 
   assert.equal(D.countdown(null, t, at(0, 12), true), '');
   // A real end: "closes", and a quiz past due never reads as running.
   const w = evt('w', 3, 'Take-home midterm exam', -1, 9, null, { end: at(1, 9) });
-  assert.equal(D.examOpenText(w, now, 'ECE 306 A'), 'Exam open: ECE 306 A Take-home midterm exam, closes Sun 9 AM');
+  assert.equal(D.examOpenText(w), 'Closes Sun Dec 13, 9 AM');
   assert.equal(D.countdown(at(0, 9), t), '');
 });
 
@@ -147,7 +146,6 @@ test('fix40 qa #2: an all-day exam is over at midnight, never "today" the mornin
   assert.equal(D.examCountdown(day, sun1), '');
   assert.deepEqual(D.examsOpen([day], sun1), []);
   assert.deepEqual(D.queue([day], sun1), []);
-  assert.equal(D.nextExam([day], sun1), '');
 });
 
 test('fix40 qa #3: an event and its quiz parts count as one final', () => {
@@ -306,7 +304,7 @@ test('qa46 #1: a take-home whose same-name quiz is done is over: not open, not o
   const items = [th, q, lab, ...other];
   assert.deepEqual(D.examsOpen(items, sun), []);
   assert.equal(D.queue(items, sun)[0].id, 'lab');
-  assert.ok(!D.nextExam(items, sun).includes('Take-home'));
+  assert.ok(!D.queue(items, sun).some((i) => i.id === 'th'), 'iter 47: the button never points at a finished take-home');
   assert.ok(!D.studyFirst(items, sun).some((e) => e.id === 'th'));
   const f = D.finals(items, sun);
   assert.ok(!D.board(f, items, sun).some((c) => c.e.id === 'th'));
@@ -317,10 +315,9 @@ test('qa46 #2: finals-period notices are not exams; "Final Exams Begin" and "End
   const dec10 = new Date(2026, 11, 10, 12), allDay = (id, title, day) => ({ id, type: 'calendar_event', title, courseId: 1, course: 'C 1', allDay: true, due: new Date(2026, 11, day, 23, 59, 59, 999), done: false });
   const items = [allDay('b', 'Final Exams Begin', 14), allDay('e', 'Final Exams End', 18)];
   assert.equal(D.finals(items, dec10), null);
-  assert.equal(D.nextExam(items, dec10), '');
-  for (const t of ['Final Exams Begin', 'Final Exams End', 'Final Exam Period', 'Last Day of Final Exams', 'Midterm deadline to drop', 'Final Exam Info', 'Final Exam Location Change', 'Exam conflicts form', 'Exam 2 regrades due', 'Bring calculator to exam', 'Final exam request form', 'Final Exam Information'])
+  for (const t of ['Final Exams Begin', 'Final Exams End', 'Final Exam Period', 'Last Day of Final Exams', 'Midterm deadline to drop', 'Final Exam Info', 'Final Exam Location Change', 'Exam conflicts form', 'Exam 2 regrades due', 'Bring calculator to exam', 'Final exam request form', 'Final Exam Information', 'Information about the Final Exam', 'Info: Final Exam'])
     assert.equal(D.isExam({ type: 'calendar_event', title: t }), false, t);
-  for (const t of ['Final Exam', 'Midterm 2', 'ECE 287 Final, Benton 102', 'Final Exam Part 1', 'Exam 1 (no break, 75 min)', 'Take-home midterm exam', 'Exam 2 Form A', 'Final Exam Form 2', 'ECE 287 Final, Location: Benton 102', 'Take-home final exam, deadline Mon 9 AM', 'Final Exam: bring a calculator', 'Final Exam: Ends at 10 AM', 'Exam 2 Form Blue', 'Midterm 2, Form AB'])
+  for (const t of ['Final Exam', 'Midterm 2', 'ECE 287 Final, Benton 102', 'Final Exam Part 1', 'Exam 1 (no break, 75 min)', 'Take-home midterm exam', 'Exam 2 Form A', 'Final Exam Form 2', 'ECE 287 Final, Location: Benton 102', 'Take-home final exam, deadline Mon 9 AM', 'Final Exam: bring a calculator', 'Final Exam: Ends at 10 AM', 'Exam 2 Form Blue', 'Midterm 2, Form AB', 'End of Semester Exam', 'End-of-Term Final Exam', 'Information Systems Final Exam', 'Period 3 Final Exam'])
     assert.equal(D.isExam({ type: 'quiz', title: t }), true, t);
 });
 

@@ -234,7 +234,7 @@
     // Finals mode lists day by day: the heading is the day ("Today", "Sun Dec 20"), each exam a quiet line under it ("CHM 141 Final Exam, 8 AM, Benton 102").
     // A day with nothing listed is one quiet line, never a group: "Thu 17 to Sat 19: free" (runs merge); none when its work is listed above
     // (planned or overdue). A day with an exam is never free: with no work it's one plain line, "Mon Dec 21: CHM 141 Final Exam, 8 AM", no fold.
-    const exLine = (e, t) => [xname(e), D.examWhen(e, t), e.location].filter(Boolean).join(', '), dayHead = (g, t) => { const d = D.ymdDate(g.key), w = dayLabel(g.key, t); return w === wdFmt.format(d) ? `${w} ${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : w; };
+    const exLine = (e, t) => [xname(e), D.examWhen(e, t), e.location].filter(Boolean).join(', '), dayHead = (g, t) => { const d = D.ymdDate(g.key), w = dayLabel(g.key, t); return w === wdFmt.format(d) ? D.dateOf(d) : w; };
     const quiet = (g) => g?.day && !g.items.length && !g.evs.length && !g.ex.length, hid = (g) => g.day.due.filter((i) => !i.done);
     const dn = (g) => { const d = D.ymdDate(g.key); return `${wdFmt.format(d)} ${d.getDate()}`; };
     function quietLine(gs, i, t) {
@@ -243,16 +243,17 @@
       let j = i; while (free(gs[j + 1])) j++;
       return `<p class="free">${esc(`${dn(g)}${j > i ? ` to ${dn(gs[j])}` : ''}: free`)}</p>`;
     }
-    // Finals board, in the week bar's place: a card per exam, soonest first, with the open work due before it (D.board). Within 12 h a card
-    // adds the room and "in 2 h". A card filters the list to its course (the course strip's own data-cf), again for All courses.
+    // Exam schedule, in the week bar's place: one ruled row per exam, soonest first: when ("Mon Dec 21, 8 AM"; a quiz alone "Mon Dec 21, due 11:59 PM"),
+    // the exam and room (within 3 h, room and "in 57 min" in red), the open work due before it (D.board), what's left. A row filters the list to its course.
     const ticking = (l) => l.map((i) => (i.id in state.saving ? { ...i, done: state.saving[i.id] } : i)); // a tick counts before Canvas answers
     const bname = (i) => { const x = D.dropCode(i.title); return x.split(':')[0] || x; };
     function boardHtml(f, t) {
-      return `<ul class="board" aria-label="Your exams">${D.board(f, ticking(state.items), t).map(({ e, before, pts }) => { const ev = e.type === 'calendar_event', ms = e.due - t, k = D.courseKey(e);
-        const at = ms <= 0 ? (e.end > t ? `Open to ${D.dayAt(e.end, t, true)}` : `Started ${D.dayAt(e.due, t, true)}`) : e.allDay ? `${dayWord(e, t)}, all day` : `${D.dayDiff(e.due, t, ev) ? '' : 'Today '}${D.dayAt(e.due, t, ev)}`;
-        const lines = [xname(e), [at, ...(ms > 0 && ms <= 12 * 36e5 ? [e.location, D.relative(e.due, t) || `in ${Math.round(ms / 36e5)} h`] : [])].filter(Boolean).join(', '),
-          before.length ? `Before it: ${before.map((i) => `${bname(i)} (${i.due < t ? 'late' : dayWord(i, t)})`).join(', ')}` : 'Nothing left before it', before.length ? `${before.length} left${pts ? `, ${pts} pts` : ''}` : ''];
-        return `<li style="--c:${esc(colorOf(e))}"><button type="button" class="xc" data-cf="${esc(k)}" data-k="${esc(`bd:${e.id}`)}" aria-pressed="${state.course === k}" aria-label="${esc(`${lines[0]}, ${lines.slice(1).filter(Boolean).join('. ')}. Show only this course.`)}">${lines.map((l, i) => (!l ? '' : i ? `<span${i === 3 ? ' class="left"' : ''}>${esc(l)}</span>` : `<b>${esc(l)}</b>`)).join('')}</button></li>`; }).join('')}</ul>`;
+      return `<ul class="xs" aria-label="Your exams">${D.board(f, ticking(state.items), t).map(({ e, before, pts }) => { const ms = e.due - t, k = D.courseKey(e), soon = ms > 0 && ms <= 3 * 36e5;
+        const at = ms <= 0 ? D.examOpenText(e).replace(/^Closes/, 'Open to') : `${D.dateOf(D.dueDay(e.due, e.type === 'calendar_event'))}, ${D.examWhen(e, t)}`, room = [e.location, soon && D.relative(e.due, t)].filter(Boolean).join(', ');
+        return `<li style="--c:${esc(colorOf(e))}"><button type="button" class="xr" data-cf="${esc(k)}" data-k="${esc(`bd:${e.id}`)}" aria-pressed="${state.course === k}">
+          <span class="xd">${esc(at)}</span><span class="xn"><b>${esc(xname(e))}</b>${room ? `, <span${soon ? ' class="bad"' : ''}>${esc(room)}</span>` : ''}</span>
+          <span class="xb">${esc(before.length ? `Before it: ${before.map((i) => `${bname(i)}${i.due < t ? ' (late)' : ''}`).join(', ')}` : 'Nothing left before it')}</span>
+          <span class="xl">${esc(before.length ? `${before.length} left${pts ? `, ${pts} pts` : ''}` : '')}</span></button></li>`; }).join('')}</ul>`;
     }
 
     function campusHtml(t) {
@@ -386,7 +387,7 @@
       // One next thing: an exam running now leads (headline and red button), else q[0], which the highlighter marks too.
       const lead = D.examsOpen(items, t)[0] || null, q = D.queue(items, t), pick = lead || q[0] || null;
       const lq = lead && D.examQuiz(items, lead, t); // the running exam's own quiz: opened by the big button, not repeated below
-      const then = q.filter((i) => i !== pick && i !== lq).slice(0, 3), leadText = lead && D.examOpenText(lead, t, code(lead));
+      const then = q.filter((i) => i !== pick && i !== lq).slice(0, 3);
       // Finals week: Miami's exam week is on today, or 2+ finals in 10 days. Then the finals board takes the week bar's place and the runway goes.
       const listed = state.at && !(state.error && !state.items.length);
       const fall = listed ? D.finals(state.items, t, { examWeek: !!C && C.examWeek(state.cdates, t) }) : null; // all courses decide; a filter narrows the row
@@ -401,12 +402,9 @@
           items: g.items.filter((i) => i.type !== 'calendar_event' || i.done) })) // a done event keeps its row, so it can be unticked
         .filter((g) => g.items.length || g.evs.length || g.old || g.day);
       const where = state.course ? ` in ${esc(labels.get(state.course))}` : '', all = D.summary(state.items, t).week;
-      const exam = !pick && D.nextExam(items, t); // headline only when there's no pick
-      const sentence = [
-        s.overdue ? ((o) => `<span class="bad">${esc(o[0])}</span>${esc(o[1])}`)(D.overdueLine(items, t)) : '',
-        state.loading && !state.at ? 'Loading your Canvas work…' : lead ? esc(`${leadText}.`) : pick ? esc(`Next: ${pickName}, ${D.why(pick, t)}.`) : D.headline(s, where), // no list yet: not an empty week
-        exam ? `<span class="exam">${esc(`${exam}.`)}</span>` : '',
-      ].filter(Boolean).join(' ') + (state.course ? ` <span class="all">${all !== s.week ? `(${all} in all courses) ` : ''}<button type="button" data-act="all">Show all</button></span>` : '');
+      // One clause: the overdue count, else the week. The pick's close or due time is one quiet line under the button.
+      const sentence = (s.overdue ? ((o) => `<span class="bad">${esc(o[0])}</span>${esc(o[1])}`)(D.overdueLine(items, t))
+        : state.loading && !state.at ? 'Loading your Canvas work…' : D.headline(s, where)) + (state.course ? ` <span class="all">${all !== s.week ? `(${all} in all courses) ` : ''}<button type="button" data-act="all">Show all</button></span>` : '');
       byCourse = new Map(state.people.map((c) => [String(c.id), c]));
       // Scoreboard: one labelled bar, a segment per item (a tick fills its segment at once). Finals: through the last exam day, exams left.
       const p = D.progress(ticking(items), t, fin ? Math.max(7, fin.row.length) : 7), xl = fin ? fin.row.reduce((n, d) => n + d.exams.length, 0) : 0;
@@ -455,7 +453,7 @@
         ${state.error && !state.items.length ? '' : `${fall ? boardHtml(fall, t) : ''}
         ${prog ? `<p class="prog">${prog}</p>` : ''}${p.total && !fin ? `<div class="wbar" aria-hidden="true">${segs(p.items)}</div>` : ''}
         ${walkHtml(t)}
-        ${goUrl ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(goUrl)}">${esc(`Open ${lead ? D.examName(lead) : pickName}`)}</a></span>` : ''}
+        ${goUrl ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(goUrl)}">${esc(`Open ${lead ? D.examName(lead) : pickName}`)}</a></span><p class="gosub">${esc(lead ? D.examOpenText(lead) : D.why(pick, t).replace(/^./, (c) => c.toUpperCase()))}</p>` : ''}
         ${after}
         ${state.mpartial ? '<p class="note">Some overdue work couldn\'t load. Refresh to try again.</p>' : ''}
         ${sinceHtml(t)}

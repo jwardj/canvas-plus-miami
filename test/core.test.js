@@ -563,17 +563,10 @@ test('heaviest: most points among days with 2+ items, null when nothing stands o
   assert.deepEqual(D.heaviest(D.days(items, now)), { date: new Date(2026, 11, 15), count: 2, points: 150 });
 });
 
-test('isExam hyphens and nextExam headline phrase', () => {
+test('isExam hyphens', () => {
   const q = (title) => D.isExam({ title, type: 'quiz' });
   for (const t of ['Mid-term 2', 'Mid-Term exam', 'Final-exam']) assert.equal(q(t), true, t);
   for (const t of ['Self-test 4', 'Post-test', 'Pre-test', 'Mid-term review', 'Chapter 4 Exam Self-Test', 'Final Exam Pre-test', 'Exam 1 - Post-test']) assert.equal(q(t), false, t);
-  const ex = (title, due, done = false) => ({ id: title, title, type: 'quiz', due, done });
-  assert.equal(D.nextExam([ex('ECE 287 Final, Benton 102', new Date(2026, 11, 16, 9)), ex('Midterm 2: Amps', new Date(2026, 11, 14, 18))], now), 'Midterm 2 in 3 days');
-  assert.equal(D.nextExam([ex('Midterm 2: Amps', new Date(2026, 11, 14, 18), true)], now), '');
-  assert.equal(D.nextExam([ex('Final exam', new Date(2026, 11, 19, 9))], now), ''); // 8 days out
-  assert.equal(D.nextExam([ex(': Midterm 2', new Date(2026, 11, 13, 9))], now), 'Midterm 2 in 2 days');
-  assert.equal(D.nextExam([ex('Unit 3 Test', new Date(2026, 11, 12, 9))], now), 'Unit 3 Test tomorrow');
-  assert.equal(D.nextExam([ex('Midterm Course Feedback', new Date(2026, 11, 13, 9))], now), ''); // a survey, not the exam
 });
 
 test('all-day events without all_day_date take their date from the timestamp, not the laptop zone', () => {
@@ -594,14 +587,9 @@ test('a timed event stays listed until it ends; without end_at it goes at its st
   assert.equal(+exam.end, +at(12, 0));
   const listed = (t, its = [exam]) => D.groups(its, t).flatMap((g) => g.items.map((i) => `${g.key}:${i.title}`));
   assert.deepEqual(listed(at(10, 1)), ['today:ECE 287 Final Exam']);
-  assert.equal(D.nextExam([exam], at(10, 1)), 'ECE 287 Final Exam today');
   assert.deepEqual(listed(at(12, 1)), []);
-  assert.equal(D.nextExam([exam], at(12, 1)), '');
   const bare = { ...exam, end: null };
   assert.deepEqual(listed(at(10, 1), [bare]), []);
-  assert.equal(D.nextExam([bare], at(10, 1)), 'ECE 287 Final Exam today'); // qa40 #2: a started exam with no end runs 3 h
-  assert.equal(D.nextExam([bare], at(13, 1)), '');
-  assert.equal(D.nextExam([bare], at(9, 59)), 'ECE 287 Final Exam today');
   // the session cache revives end as a Date
   globalThis.location = { origin: 'https://canvas.test' };
   assert.equal(+D.readCache(JSON.stringify({ uid: 1, at: 0, items: [exam] }), 1).items[0].end, +at(12, 0));
@@ -642,11 +630,11 @@ test('qa30: a calendar event at midnight starts its day; a running exam stays to
     const run = { type: 'calendar_event', title: 'ECE 306 take-home exam', due: new Date('2026-12-13T14:00:00Z'), end: new Date('2026-12-15T14:00:00Z') };
     const g = (it) => D.groups([it], now).map((x) => x.key);
     return { midG: g(mid), midClock: D.dueDay(mid.due, true) === mid.due && mid.due.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
-      midCd: D.countdown(mid.due, now, mid.end, true), midHead: D.nextExam([mid], now), dueStill: D.dayDiff(mid.due, now), // a due date at midnight still belongs to Mon
-      runG: g(run), runCd: D.countdown(run.due, now, run.end, true), runHead: D.nextExam([run], now), runOver: D.countdown(run.due, new Date('2026-12-15T15:00:00Z'), run.end, true) };
+      midCd: D.countdown(mid.due, now, mid.end, true), dueStill: D.dayDiff(mid.due, now), // a due date at midnight still belongs to Mon
+      runG: g(run), runCd: D.countdown(run.due, now, run.end, true), runOver: D.countdown(run.due, new Date('2026-12-15T15:00:00Z'), run.end, true) };
   });
-  assert.deepEqual(r, { midG: ['tomorrow'], midClock: '12:00 AM', midCd: 'tomorrow', midHead: 'ECE 304 Final Exam tomorrow', dueStill: 0,
-    runG: ['today'], runCd: 'today', runHead: 'ECE 306 take-home exam today', runOver: '' });
+  assert.deepEqual(r, { midG: ['tomorrow'], midClock: '12:00 AM', midCd: 'tomorrow', dueStill: 0,
+    runG: ['today'], runCd: 'today', runOver: '' });
 });
 
 test('syllabusEmail: a @miamioh.edu address matched to the person by name, else null', () => {
@@ -723,11 +711,6 @@ test('finals week: old or closed overdue work folds away, never next up, not in 
 test('finals week: the headline names a linked exam running today first, until it ends', () => {
   const linked = items.map((i) => ({ ...i, url: `/x/${i.id}` })); // node has no location, so normalize drops links
   const exam = linked.find((i) => i.title === 'ECE 287 Final Exam'); // today 10:00-12:00
-  assert.equal(D.nextExam(linked, now), 'ECE 287 Final Exam today'); // 10:30: running; the take-home (ends tomorrow) is later
-  assert.equal(D.nextExam(linked, new Date(2026, 11, 11, 8)), 'ECE 287 Final Exam today');
-  assert.equal(D.nextExam([exam], new Date(2026, 11, 11, 12, 1)), ''); // ended
-  assert.equal(D.nextExam([{ ...exam, done: true }], now), '');
-  assert.equal(D.nextExam(linked.filter((i) => i.title.startsWith('Midterm 2')), now), 'Midterm 2 in 4 days');
 });
 
 test('finals week: exam meta shows until when and where, only what Canvas gave', () => {
@@ -842,7 +825,6 @@ test('iteration 33: office hours and window notices never hide the real exam; a 
   const oh = { id: 'calendar_event:1', type: 'calendar_event', title: 'Extra office hours before Exam 2', due: new Date(2026, 11, 14, 15), end: new Date(2026, 11, 14, 16), courseId: 7, course: 'X 100', url: '/x/1', score: 80 };
   const q = { id: 'quiz:2', type: 'quiz', title: 'Exam 2', due: new Date(2026, 11, 17, 9), courseId: 7, course: 'X 100', url: '/x/2', score: 80 };
   assert.deepEqual(D.studyFirst([oh, q], now2).map((e) => e.title), ['Exam 2']);
-  assert.equal(D.nextExam([oh, q], now2), 'Exam 2 in 6 days');
   assert.equal(D.queue([oh, q], new Date(2026, 11, 14, 14))[0].title, 'Exam 2'); // an hour before office hours: not the pick
   const ev = { ...oh, title: 'Exam 2', due: new Date(2026, 11, 15, 19), end: new Date(2026, 11, 15, 21) }; // same course, an event sooner
   assert.deepEqual(D.studyFirst([ev, q], now2).map((e) => e.id), ['quiz:2']);
@@ -930,7 +912,6 @@ test('iteration 41 riders: course code stripped from exam names; exam-week notic
   assert.equal(D.examName({ title: 'Midterm 2: Amplifiers' }), 'Midterm 2');
   assert.equal(D.dropCode('Quiz 101: intro'), 'Quiz 101: intro'); // not a course code
   assert.equal(D.dropCode('ECE 306:'), 'ECE 306:');
-  assert.equal(D.nextExam([fe], t), 'Final Exam in 2 days');
   assert.equal(D.examPairs([fe, retake]).size, 0, 'a retake quiz never merges into the final');
   const f = D.finals([fe, retake, { ...fe, id: 'calendar_event:9', courseId: 4, title: 'CHM 141: Final Exam' }], t, { examWeek: true });
   assert.deepEqual(f.row.flatMap((d) => d.exams.map((e) => e.id)).sort(), ['calendar_event:1', 'calendar_event:9', 'quiz:2']);
@@ -947,7 +928,6 @@ test('iteration 41 riders: course code stripped from exam names; exam-week notic
   for (const title of ['Final Exam Week', 'Exam week - no labs']) {
     const ev = { id: title, type: 'calendar_event', title, due: new Date(2026, 11, 14, 0), allDay: true };
     assert.equal(D.isExam(ev), false, title);
-    assert.equal(D.nextExam([ev], t), '');
     assert.equal(D.finals([ev, { ...ev, id: 'x', due: new Date(2026, 11, 15, 0) }, fe], t), null);
   }
 });

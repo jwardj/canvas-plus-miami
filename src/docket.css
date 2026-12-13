@@ -66,6 +66,7 @@ header :focus-visible { outline-color: #fff; }
 .go { position: relative; z-index: 1; display: block; padding: 11px 20px; background: var(--red); color: #fff; font-weight: 700; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .go:hover { background: #ad102a; } /* Accent Red as a literal: dark theme repoints --bad to a light pink */
 /* Under the button: an exam window that's open, then the next 3. */
+.gosub { margin: 0 0 10px; font-size: 13px; color: var(--ink-2); }
 .also { margin: 0 0 2px; font-size: 13px; color: var(--ink-2); }
 .also a, .since a, .cx a, .mdates a, .prog button, .remind button, .since button, .morerows { color: var(--ink); font-weight: 600; text-decoration: none; text-underline-offset: 2px; }
 :is(.also, .since, .cx, .mdates) a:is(:hover, :focus-visible), :is(.prog button, .remind button, .since button, .morerows):is(:hover, :focus-visible), .cf:is(:hover, :focus-visible), a.etitle:is(:hover, :focus-visible) { text-decoration: underline; }
@@ -107,11 +108,14 @@ header :focus-visible { outline-color: #fff; }
 .wbar { display: flex; gap: 2px; height: 8px; margin: -6px 0 12px; }
 .seg { flex: 1; min-width: 2px; box-shadow: inset 0 0 0 1px var(--c); }
 .seg.on { background: var(--c); }
-/* Finals board, in the week bar's place: a Light Tan well per exam under a thick course-colour rule; pressed (course filter on) gets a red frame. */
-.board { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; margin: -4px 0 14px; }
-.xc { display: flex; flex-direction: column; gap: 2px; width: 100%; height: 100%; padding: 6px 8px 8px; border: 0; border-top: 4px solid var(--c); background: var(--band); font-size: 13px; text-align: left; color: var(--ink-2); }
-.xc b { color: var(--ink); font-size: 14px; } .xc .left { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-.xc:hover b { text-decoration: underline; } .xc[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--bad); } .xc[aria-pressed="true"] b { color: var(--bad); } /* --bad: readable red in both themes */
+/* Exam schedule, in the week bar's place: one ruled row per exam behind its course-colour rule, as task rows. Pressed (course filter on): red text and
+   a 2px red rule (a border, so it shows in forced colours). Narrow: two lines, when and exam over what's before it. */
+.xs { margin: -4px 0 14px; container-type: inline-size; }
+.xs li { border-left: 3px solid var(--c); border-bottom: 1px solid var(--rule); }
+.xr { display: grid; grid-template-columns: 13em minmax(0, 1.4fr) minmax(0, 1fr) 7em; gap: 0 12px; width: 100%; padding: 3px 0 3px 10px; border: 0; font-size: 13px; line-height: 18px; text-align: left; color: var(--ink-2); }
+.xr b { color: var(--ink); font-size: 14px; } .xn > span { white-space: nowrap; } .xb { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .xd, .xl { color: var(--ink); font-variant-numeric: tabular-nums; } .xl { font-weight: 600; text-align: right; }
+.xr:hover b { text-decoration: underline; } .xr[aria-pressed="true"] { padding-left: 8px; border-left: 2px solid var(--bad); } .xr[aria-pressed="true"] b { color: var(--bad); } /* --bad: readable red in both themes */
+@container (max-width: 560px) { .xr { grid-template-columns: 10.5em minmax(0, 1fr) auto; } .xd { grid-row: span 2; } .xb { grid-column: 2; } .xn { grid-column: 2 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 .wbar.mini { height: 5px; max-width: 16em; margin: 4px 0 0; }
 .cw { color: var(--ink-2); }
 .prog { margin: -4px 0 12px; font-size: 13px; color: var(--ink-2); }
@@ -141,7 +145,6 @@ button.dbtn:hover .dl { color: var(--ink); text-decoration: underline; }
 .dl { display: flex; justify-content: center; gap: 3px; font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .today .dl { color: var(--ink); font-weight: 700; }
 .today .dl span { color: var(--bad); }
-.exam { white-space: nowrap; }
 .heavy { margin: -6px 0 14px; font-size: 13px; color: var(--ink-2); }
 .heavy:has(+ .heavy) { margin-bottom: 0; }
 .heavy + .heavy { margin-top: 2px; }
@@ -157,7 +160,7 @@ details[open] > summary::before { transform: rotate(45deg); }
 /* Events (exam windows, Reading day): no row, one quiet line each under the group label. */
 .gl { flex: 1; min-width: 0; } /* the count stays on the summary line */
 .gev { margin: -2px 0 4px; padding-left: 14px; font-size: 13px; color: var(--ink-2); }
-.g-overdue summary { color: var(--bad); }
+.g-overdue summary { color: var(--ink); }
 /* Old or closed overdue work: one quiet collapsed line at the end of Overdue. */
 .g-overdue .old summary { color: var(--ink-2); font-weight: 400; padding: 6px 0; }
 .old ul { margin: 0; }
@@ -216,10 +219,9 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .mdates .md { margin-right: 10px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .kinds, .cdays { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 .kinds button { font-size: 13px; padding: 4px 10px; background: var(--bg); }
-.cdays button { display: flex; gap: 6px; align-items: baseline; font-size: 13px; padding: 5px 10px; background: var(--bg); }
+.cdays button { display: flex; gap: 6px; align-items: baseline; font-size: 13px; padding: 4px 10px; background: var(--bg); }
 .cdays .n { color: var(--ink-2); }
-:is(.kinds, .cdays) button[aria-pressed="true"] { background: var(--red); border-color: var(--red); color: #fff; font-weight: 700; }
-:is(.kinds, .cdays) button[aria-pressed="true"] .n { color: #fff; }
+:is(.kinds, .cdays) button[aria-pressed="true"] { padding-bottom: 2px; border-bottom: 3px solid var(--bad); font-weight: 700; } /* a red underline, not a fill */
 .cday { margin: 14px 0 4px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
 .events { margin: 0; }
 .ev { display: grid; grid-template-columns: 76px 1fr 144px; grid-template-areas: "t m p"; column-gap: 12px; padding: 8px 0; border-top: 1px solid var(--rule); }
