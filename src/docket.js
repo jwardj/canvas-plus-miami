@@ -25,7 +25,7 @@
   const sameOrigin = (u) => { try { return new URL(u, location.origin).origin === location.origin; } catch { return false; } };
 
   // Canvas numbers can arrive as strings ("10"); anything non-numeric is null.
-  const num = (v) => (v == null || v === '' || !Number.isFinite(+v) ? null : +v);
+  const num = (v) => (v == null || v === '' || !Number.isFinite(+v) ? null : +v), r2 = (n) => Math.round(n * 100) / 100; // r2: Peek's score and points
   const isObj = (x) => x && typeof x === 'object';
 
   // Canvas planner item -> the flat shape the UI renders.
@@ -46,9 +46,9 @@
     const end = !allDay && pl.end_at && !isNaN(new Date(pl.end_at)) ? new Date(pl.end_at) : null; // timed event: stays until it ends
     const override = p.planner_override;
     // Same rule as Canvas's planner: an explicit override wins, otherwise the submission decides.
-    // Graded but missing (a zero for nothing turned in) is still open.
+    // Graded but missing (a zero for nothing turned in) is still open, and so is anything with a redo requested.
     const done = override ? !!override.marked_complete
-      : !!((sub.submitted && !sub.redo_request) || sub.excused || (sub.graded && !sub.missing));
+      : !!((!sub.redo_request && (sub.submitted || (sub.graded && !sub.missing))) || sub.excused);
     const date = (v) => (v && !isNaN(new Date(v)) ? new Date(v) : null);
     const color = colors[`course_${p.course_id}`];
     return {
@@ -71,7 +71,7 @@
       points: num(pl.points_possible),
       // Planner notes link to /api/v1/planner_notes/42: JSON, not a page. No link beats a raw API dump.
       url: p.html_url && sameOrigin(p.html_url) && p.plannable_type !== 'planner_note' && !/^(https?:\/\/[^/]+)?\/api\//.test(p.html_url) ? p.html_url : null,
-      missing: !!sub.missing,
+      missing: !!sub.missing, redo: !!sub.redo_request, excused: !!sub.excused, // redo and excused: Peek's Status says so first
       late: !!sub.late,
       submitted: !!sub.submitted,
       graded: !!sub.graded,
@@ -116,10 +116,11 @@
   // row: finals mode (finals().row): one group per row day, keyed 'yyyy-mm-dd' with .day = the row entry, even when empty, in place of
   // Today, Tomorrow and Coming up; work after the last exam day is Later. fin (finals mode, on with row; also alone for search and
   // day views): overdue work with no close date folds in with old or closed, so closing work and tonight's lead.
-  // With row, an exam a row day lists (an unpaired quiz, an event) shows once, in that day's heading, not as a row; open: the running exam's
-  // own quiz id, which keeps its tickable row.
+  // With row, an exam a row day lists (an unpaired quiz, an event, a merged quiz) shows once, in that day's heading, not as a row; open: the
+  // running exam's own quiz id, which keeps its tickable row. A merged quiz files on its block's day (as finals().row and onDay), not its due day.
   function groups(items, now = new Date(), { showDone = false, keep = null, plans = {}, row = null, fin = !!row, open = null } = {}) {
-    const map = new Map(), today = ymd(now), head = new Set((row || []).flatMap((r) => r.exams.map((e) => e.id)));
+    const map = new Map(), today = ymd(now), qday = new Map((row || []).flatMap((r) => r.exams.filter((e) => e.quiz).map((e) => [e.quiz.id, r.day])));
+    const head = new Set([...qday.keys(), ...(row || []).flatMap((r) => r.exams.map((e) => e.id))]);
     const put = (key, label, it) => { if (!map.has(key)) map.set(key, { key, label, items: [] }); map.get(key).items.push(it); };
     const order = ['planned', 'overdue', ...(row ? row.map((r) => r.day) : ['today', 'tomorrow', 'week']), 'later', 'undated', 'done'];
     for (const it of items) {
@@ -132,7 +133,7 @@
       if (t < now.getTime()) put(fin && !isEv(it) && !it.lockAt ? 'old' : 'overdue', 'Overdue', it);
       else if (Object.hasOwn(plans, it.id) && plans[it.id] === today && !isEv(it)) put('planned', 'Planned for today', it);
       else if (row && head.has(it.id) && it.id !== open) continue;
-      else if (row) put(d < row.length ? row[Math.max(0, d)].day : 'later', 'Later', it); // a row day's label is never shown
+      else if (row) put(qday.get(it.id) ?? (d < row.length ? row[Math.max(0, d)].day : 'later'), 'Later', it); // a row day's label is never shown
       else if (d <= 0) put('today', 'Today', it); // -1 only when now is that exact midnight
       else if (d === 1) put('tomorrow', 'Tomorrow', it);
       else if (d < 7) put('week', 'Coming up', it); // days 2-6 in one group: the runway already shows each day
@@ -347,7 +348,6 @@
     return { done: set.filter((i) => i.done).length, total: set.length, missing: items.filter((i) => work(i) && i.missing).length, items: set };
   }
 
-  const nextUp = (items, now = new Date()) => items.filter((i) => work(i) && i.due && i.due >= now && !old(i, now)).sort(byDue)[0] || null;
   // An exam on today that hasn't ended, with a link: the main button opens it instead of next up. Soonest to end first.
   const examNow = (items, now = new Date()) => items.filter((i) => !i.done && i.url && !old(i, now) && isExam(i) && examCountdown(i, now) === 'today')
     .sort((a, b) => (a.end || a.due) - (b.end || b.due))[0] || null;
@@ -612,14 +612,17 @@
       types: [...new Set(arr(r.submission_types, a.submission_types, it.type === 'quiz' ? ['online_quiz'] : null).map((t) => SUBMIT[t]).filter(Boolean))],
       files: arr(r.attachments).filter(isObj).map((f) => String(f.display_name || f.filename || '').trim()).filter(Boolean),
       rubric: arr(r.rubric, a.rubric).filter(isObj).map((c) => ({ text: String(c.description ?? '').trim(), points: num(c.points) })).filter((c) => c.text),
-      points: num(r.points_possible ?? a.points_possible), score: num(sub.score) };
+      points: num(r.points_possible ?? a.points_possible), score: num(sub.score), redo: sub.redo_request === true, excused: sub.excused === true };
   }
+  // Peek's Status, it plus detail() d when read: redo and excused win over graded and submitted; score and points to 2 decimals.
+  const statusText = (it, d, now = new Date()) => { const pts = it.points ?? d?.points; return it.redo || d?.redo ? 'Redo requested' : it.excused || d?.excused ? 'Excused' : it.graded ? `Graded${d?.score != null ? `, ${r2(d.score)}${pts ? ` of ${r2(pts)}` : ''} pts` : ''}`
+      : it.submitted ? `Submitted${it.submittedAt ? ` ${stamp(it.submittedAt, now)}` : ''}` : it.missing ? 'Missing' : 'Not submitted'; };
   // Canvas instructions HTML -> safe HTML, without a DOM: text is escaped (complete character references pass, they decode to text only),
   // only these tags come back, with no attributes; a keeps an http(s) href (resolved against base), opening in a new tab.
   // script/style/iframe/noscript/template lose their content; every other tag, comment or stray "<" is dropped or escaped.
   const KEEP = new Set(['p', 'br', 'ul', 'ol', 'li', 'strong', 'em', 'b', 'i', 'h3', 'h4', 'h5', 'h6', 'a']), MUTE = new Set(['script', 'style', 'iframe', 'noscript', 'template']);
-  const escAll = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const escText = (s) => escAll(s).replace(/&amp;(?=(?:[a-z][a-z0-9]{1,31}|#\d{1,7}|#x[0-9a-f]{1,6});)/gi, '&');
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const escText = (s) => esc(s).replace(/&amp;(?=(?:[a-z][a-z0-9]{1,31}|#\d{1,7}|#x[0-9a-f]{1,6});)/gi, '&');
   const safeHref = (attrs, base) => { const m = [...attrs.matchAll(/([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g)].find((x) => x[1].toLowerCase() === 'href');
     try { const u = m && new URL((m[2] ?? m[3] ?? m[4] ?? '').replace(/&amp;/gi, '&').trim(), base); return u && /^https?:$/.test(u.protocol) ? u.href : null; } catch { return null; } };
   function clean(html, base) {
@@ -635,14 +638,14 @@
       if (tag === 'br') { out.push('<br>'); continue; }
       const href = tag === 'a' && safeHref(m[3], base);
       if (tag === 'a' && !href) continue;
-      out.push(href ? `<a href="${escAll(href)}" rel="noopener noreferrer" target="_blank">` : `<${tag}>`); open.push(tag);
+      out.push(href ? `<a href="${esc(href)}" rel="noopener noreferrer" target="_blank">` : `<${tag}>`); open.push(tag);
     }
     out.push(escText(s.slice(i)));
     while (open.length) out.push(`</${open.pop()}>`);
     return out.join('');
   }
 
-  const api = { detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, onDay, runsUntil, examOpenText, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, planLoad, overloaded, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, nextUp, examNow, queue, examsOpen, dayAt, why, examName, standing, scoreText, gradeLine, studyFirst, target, courseMap, old, closed, stamp, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, reminders, nextReminder, dueText };
+  const api = { detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, onDay, runsUntil, examOpenText, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, planLoad, overloaded, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, examNow, queue, examsOpen, dayAt, why, examName, standing, scoreText, gradeLine, studyFirst, target, courseMap, old, closed, stamp, clockText, esc, statusText, r2, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

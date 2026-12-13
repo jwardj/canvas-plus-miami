@@ -36,13 +36,6 @@ test('runway buckets open work by day', () => {
   assert.equal(ds[9].items[0].title, 'Final project report');
 });
 
-test('next up is the soonest open item not yet past due', () => {
-  assert.equal(D.nextUp(items, now).title, D.days(items, now)[0].items[0].title);
-  const it = (title, due) => ({ title, due, type: 'assignment', done: false });
-  const list = [it('Old', new Date(2026, 11, 9)), it('Soon', new Date(2026, 11, 11, 17))];
-  assert.equal(D.nextUp(list, now).title, 'Soon');
-  assert.equal(D.nextUp(list.slice(0, 1), now), null);
-});
 
 test('helpers', () => {
   assert.equal(D.nextLink('<https://x/api?page=2>; rel="next", <https://x/api?page=5>; rel="last"'), 'https://x/api?page=2');
@@ -70,7 +63,6 @@ test('events and announcements are never overdue; all-day events are due at end 
   assert.equal(D.summary(its, now).overdue, 0);
   const all = D.groups(its, now, { showDone: true }).flatMap((g) => g.items.map((i) => i.title));
   assert.ok(!all.includes('Ann') && !all.includes('Lecture 9am'));
-  assert.equal(D.nextUp(its, now), null); // events are never next up
 });
 
 // Runs fn's source in a child node with TZ pinned (the parent's zone is fixed at startup). Returns its JSON.
@@ -716,7 +708,6 @@ test('finals week: old or closed overdue work folds away, never next up, not in 
   assert.deepEqual([g.key, g.items.map((i) => i.title), g.old.map((i) => i.title)], ['overdue', ['Open lock', 'Fresh'], ['Old', 'Closed', 'Locked early']]);
   assert.equal(D.summary(list, now).overdue, 2);
   assert.equal(D.progress(list, now).missing, 5);
-  assert.equal(D.nextUp(list, now), null);
   assert.ok(D.days(list, now).every((d) => !d.items.some((i) => i.title === 'Locked early'))); // folded work stays off the runway
   const ticked = { ...list[1], done: true };
   assert.deepEqual(D.groups([ticked], now, { keep: new Set(['Old']) })[0].old.map((i) => i.title), ['Old']); // ticked in the fold stays there
@@ -1024,9 +1015,21 @@ test('peek detail: assignment, discussion and quiz JSON in one shape; junk skipp
   assert.match(post.html, /Reply to two classmates/);
   assert.deepEqual(D.detail(F.details['Quiz 9: MOSFET small-signal model'], { type: 'quiz' }).types, ['Quiz in Canvas']);
   assert.deepEqual(D.detail({ submission: { score: '8' }, rubric: [null, { description: '' }, { description: 'Ok', points: 'x' }], attachments: 'no', submission_types: ['bogus'] }),
-    { html: '', types: [], files: [], rubric: [{ text: 'Ok', points: null }], points: null, score: 8 });
-  assert.deepEqual(D.detail(null), { html: '', types: [], files: [], rubric: [], points: null, score: null });
+    { html: '', types: [], files: [], rubric: [{ text: 'Ok', points: null }], points: null, score: 8, redo: false, excused: false });
+  assert.deepEqual(D.detail(null), { html: '', types: [], files: [], rubric: [], points: null, score: null, redo: false, excused: false });
   const out = D.clean(lab.html, 'https://canvas.test');
   assert.doesNotMatch(out, /<img|<script|style=/);
   assert.match(out, /<h3>What to turn in<\/h3>/);
+});
+
+test('qa44 #2: Peek status says Redo requested or Excused before graded or submitted; scores round to 2 decimals', () => {
+  const it = { graded: true, submitted: true, points: 10 }, d = (sub) => D.detail({ points_possible: 10, submission: sub });
+  assert.equal(D.statusText(it, d({ score: 26 / 3 })), 'Graded, 8.67 of 10 pts');
+  assert.equal(D.statusText(it, d({ score: 5, redo_request: true })), 'Redo requested');
+  assert.equal(D.statusText(it, d({ excused: true })), 'Excused');
+  assert.equal(D.statusText(D.normalize({ plannable_type: 'assignment', plannable_id: 1, plannable: {}, submissions: { submitted: true, redo_request: true } })), 'Redo requested');
+  assert.equal(D.statusText({ missing: true }), 'Missing');
+  const n = (sub) => D.normalize({ plannable_type: 'assignment', plannable_id: 1, plannable: {}, submissions: sub }).done;
+  assert.deepEqual([n({ graded: true, redo_request: true }), n({ submitted: true, graded: true, redo_request: true }), n({ graded: true }), n({ excused: true, redo_request: true })], [false, false, true, true]);
+  assert.equal(D.r2(26 / 3), 8.67); // Peek's Points fact
 });

@@ -273,3 +273,14 @@ test('fix 43: the Overdue group count matches the headline; extra = folded rows 
   const fx = F(now).map((p) => D.normalize(p, F.courses, F.colors)), g = D.groups(fx, now, { row: D.finals(fx, now).row })[0];
   assert.equal(g.items.length + g.extra, D.summary(fx, now).overdue);
 });
+
+// Iteration 44 riders.
+test('qa44 #1: a merged quiz due the day after its exam sits on the exam day in the row, the list and the day filter', () => {
+  const ev = evt('e', 1, 'Final Exam', 3, 20, 22), q = { ...ex('q', 1, 4, 9), title: 'Final Exam' }, items = [ev, q, fin('z', 2, 5, 9)];
+  const f = D.finals(items, now), tue = D.ymd(at(3, 9)), wed = D.ymd(at(4, 9)), day = (g, k) => g.find((x) => x.key === k);
+  assert.equal(f.row.find((d) => d.day === tue).exams[0].quiz.id, 'q');
+  const g = D.groups(items, now, { row: f.row });
+  assert.deepEqual([day(g, tue).items.length, day(g, wed).items.length], [0, 0]); // in Tuesday's heading, never a Wednesday row
+  assert.deepEqual([D.onDay(items, f, tue).map((i) => i.id), D.onDay(items, f, wed)], [['e', 'q'], []]);
+  assert.deepEqual(day(D.groups(items, now, { row: f.row, open: 'q' }), tue).items.map((i) => i.id), ['q']); // the running exam's quiz: a row, same day
+});

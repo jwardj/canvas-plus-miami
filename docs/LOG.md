@@ -582,3 +582,22 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - Accepted side effect of the exam-quiz rider: an exam quiz with no event has no row, so no Peek or Mark done from the list; logged in Next. The after screenshots are taken with Peek open (`?peek=8`, `?peek=11`).
   - Manifest 0.2.35 → 0.2.36. src 1788 → 1913 lines; the next goal after ~2000 must be a simplification pass.
 - Next candidates: Calm the finals top; Peek follow-ups.
+
+## Iteration 44: Calm the finals top (2026-12-13 04:03)
+- Why: full review panel (`## Now` was empty). ui-designer (ui44 #1 #2 #3 #5) and ux-researcher (ux44 #3, deep-dive: Tasks for Canvas, whose day headings are one or two words; sources: its GitHub source and 25 newest Firefox reviews) both flagged the run-on day headings, the repeated lines and how far down the first task sat (about 940px at 500px wide). Riders, all wrong data or close to it: a merged exam quiz was filed on its due day in the list but on its exam's day in the timeline and day view, so picking that day said "Nothing due" (qa44 #1); Peek said "Graded" for a redo and "Not submitted" for excused work (qa44 #2); Peek's cache survived refresh and sign-out (review44 #1).
+- Shipped:
+  - Day headings say only the day ("Today", "Thu Dec 17"); each exam sits on its own quiet line under it with time and room. The open exam is named in the headline and button only.
+  - Nothing is listed twice: the "planned for today" echo line is gone, and the "Then …" line hides when Today already lists its items (otherwise "Then, all today: A, B, C").
+  - At narrow widths the exam timeline is one 7-column row (today and every exam day, a thin rule where days are skipped) and the course strip folds into "6 courses": the first task is about 300px higher.
+  - A redo-requested item stays on the list and Peek says "Redo requested"; excused says "Excused"; scores round to 2 decimals.
+- Checks: tests 129→130/130 (two dead-code tests removed with `nextUp`, new tests for the merged-quiz day, statusText and redo done state). ui-designer: checks 1-3 pass, slop 1.5→1.0. qa-expert: 5/6 on first pass; #5 failed with WRONG DATA (graded + redo counted as done) and was fixed in the fix round with a test, along with unrounded Points, a bare "Today" line, course codes breaking in narrow tiles, and a skipped-day marker. I did not re-run the reviewers after the fix round; I checked tests and screenshots myself.
+- Screens: docs/screens/iter-44-light.png
+- Decided without Josh:
+  - Role subagent types weren't available, so each role ran as a general-purpose agent told to read its own role file. The PM got the five reports through a scratch file I wrote from them (condensed, every finding kept), not pasted in full.
+  - The builder changed line endings in three files on its first pass; I restored each file's original endings (docket.js and core.test.js CRLF, the rest LF) so the diff stays readable.
+  - Narrow timeline: keeps today and every exam day, fills the rest with the soonest other days, and wraps rather than drop an exam day when there are more than 7.
+  - An exam day with no work stays one plain line. Exam and event lines now live inside their group, so they hide when the group is folded.
+  - Deleted `nextUp`, `escAll` and the duplicate `clock`/`esc` in ui.js (review44 #5). src stays at 1913 lines; the next goal past ~2000 must be a simplification pass.
+  - Left for later (qa): ticking a merged quiz moves it to its due day as a struck row; a planned exam quiz shows in Planned and in its exam day's line.
+  - Manifest 0.2.36 → 0.2.37.
+- Next candidates: Finals scoreboard plus finished work; Peek follow-ups.

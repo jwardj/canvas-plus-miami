@@ -96,7 +96,7 @@ header :focus-visible { outline-color: #fff; }
 .role { font-size: 13px; color: var(--ink-2); }
 .acts { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; }
 /* Narrow: one line per course above the list too; the full panel follows the list in the side column. */
-.cstrip { margin: 6px 0 10px; font-size: 13px; }
+.cstrip { margin: 0 0 6px; font-size: 13px; } .cstrip summary { padding: 4px 0; font-weight: 400; }
 .cstrip li { border-left: 3px solid var(--c); }
 .cstrip li + li { margin-top: 2px; }
 .cstrip .cf { display: block; width: 100%; padding: 2px 8px; text-align: left; font-size: inherit; text-decoration: none; font-weight: 400; color: var(--ink-2); }
@@ -163,8 +163,8 @@ summary::before { content: ""; width: 6px; height: 6px; border: solid currentCol
 details[open] > summary::before { transform: rotate(45deg); }
 .n { font-weight: 400; font-variant-numeric: tabular-nums; }
 /* Events (exam windows, Reading day): no row, one quiet line each under the group label. */
-.group > summary { flex-wrap: wrap; row-gap: 2px; }
-.gev { flex-basis: 100%; padding-left: 14px; font-weight: 400; color: var(--ink-2); }
+.gl { flex: 1; min-width: 0; } /* the count stays on the summary line */
+.gev { margin: -2px 0 4px; padding-left: 14px; font-size: 13px; color: var(--ink-2); }
 .g-overdue summary { color: var(--bad); }
 /* Old or closed overdue work: one quiet collapsed line at the end of Overdue. */
 .g-overdue .old summary { color: var(--ink-2); font-weight: 400; padding: 6px 0; }
@@ -293,7 +293,7 @@ button.ics[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
 .rub { margin: 0 0 14px; font-size: 13px; }
 .rub li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-top: 1px solid var(--rule); }
 .peek > .note:last-child { margin-bottom: 0; }
-@media (max-width: 600px) { .tl { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); overflow: visible; } } /* narrow: wrap, every exam day in view */
+@media (max-width: 600px) { .tl { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); overflow: visible; } .tl > li { min-width: 0; } .tl .nx { display: none; } .xb { font-size: 10px; } .xb span { white-space: normal; } .tl .nx + li:not(.nx) .tday { box-shadow: inset 2px 0 0 var(--ink-2); } } /* narrow: 7 columns, every exam day kept; a rule marks skipped days */
 @media (max-width: 640px) {
   .docket { padding: 0 14px; }
   header { margin: 0 -15px; padding: 12px 15px; }
