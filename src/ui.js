@@ -17,11 +17,15 @@
     if (group === 'later' || group === 'overdue' || group === 'done') return `${date(it.due, ev)}, ${time(it.due, ev)}`;
     return time(it.due, ev);
   }
-  // Overdue says how late; open work due within 6 h counts down. The absolute date goes in title and screen-reader text.
+  // Overdue work Canvas still takes says when it closes ("closes Sun 11:59 PM", "no close date"); the old/closed fold says how late.
+  // Open work due within 6 h counts down. The absolute date (and how late) goes in title and screen-reader text.
   function whenSpan(it, group, t) {
-    const cls = `when${group === 'overdue' ? ' bad' : ''}`;
-    const rel = it.due && !it.allDay && !it.done && it.type !== 'calendar_event' && (group === 'overdue' || it.due >= t) ? D.relative(it.due, t) : '';
-    return rel ? `<span class="${cls}" title="${esc(`${date(it.due)}, ${time(it.due)}`)}">${esc(rel)}<span class="sr">, ${esc(`${date(it.due)}, ${time(it.due)}`)}</span></span>` : `<span class="${cls}">${esc(when(it, group))}</span>`;
+    const open = it.due && group === 'overdue' && !it.done && it.type !== 'calendar_event' && !D.old(it, t), cw = open && D.closeWord(it.lockAt, t);
+    const cls = `when${group === 'overdue' && (!open || cw) ? ' bad' : ''}`; // still accepted: red only when it closes today
+    const rel = open ? (it.lockAt ? `closes ${cw ? `${cw} ` : ''}${D.dayAt(it.lockAt, t)}` : 'no close date')
+      : it.due && !it.allDay && !it.done && it.type !== 'calendar_event' && (group === 'overdue' || it.due >= t) ? D.relative(it.due, t) : '';
+    const full = it.due && `${open ? `${D.relative(it.due, t)}, due ` : ''}${date(it.due)}, ${time(it.due)}`;
+    return rel ? `<span class="${cls}" title="${esc(full)}">${esc(rel)}<span class="sr">, ${esc(full)}</span></span>` : `<span class="${cls}">${esc(when(it, group))}</span>`;
   }
   function ago(ms) {
     const m = Math.round(ms / 6e4);
@@ -140,7 +144,7 @@
     // Uses every item, not the course filter, so Dismiss never clears changes the student couldn't see.
     // Since folds to one line; open or closed is remembered (docket:open-since).
     const opened = (k) => (localStorage.getItem(`docket:open-${k}`) === '1' ? 'open' : '');
-    const short = (it) => { const x = esc(it.title.split(':')[0] || it.title); return it.url ? `<a href="${esc(it.url)}">${x}</a>` : x; }; // "Lab 11 report: ..." -> "Lab 11 report"
+    const short = (it) => { const t = D.dropCode(it.title), x = esc(t.split(':')[0] || t); return it.url ? `<a href="${esc(it.url)}">${x}</a>` : x; }; // "Lab 11 report: ..." -> "Lab 11 report"
     // "today", "tomorrow", a weekday this week, else the date.
     const dayWord = (e, t) => { const ev = e.type === 'calendar_event', c = D.examCountdown(e, t); return c === 'today' || c === 'tomorrow' ? c : D.dayDiff(e.due, t, ev) < 7 ? wday(e.due, ev) : date(e.due, ev); };
     function sinceHtml(t) {
@@ -347,25 +351,25 @@
       const s = D.summary(items, t);
       // One next thing: an exam running now leads (headline and red button), else q[0], which the highlighter marks too.
       const lead = D.examsOpen(items, t)[0] || null, q = D.queue(items, t), pick = lead || q[0] || null;
-      const then = q.filter((i) => i !== pick).slice(0, 3), leadText = lead && D.examOpenText(lead, t, code(lead));
+      const lq = lead && D.examQuiz(items, lead, t); // the running exam's own quiz: opened by the big button, not repeated below
+      const then = q.filter((i) => i !== pick && i !== lq).slice(0, 3), leadText = lead && D.examOpenText(lead, t, code(lead));
       // Finals week: Miami's exam week is on today, or 2+ finals in 10 days. Then the exam timeline takes the week bar's place and the runway goes.
       const listed = state.at && !(state.error && !state.items.length);
       const fin = listed ? D.finals(items, t, { examWeek: !!C && C.examWeek(state.cdates, t) }) : null;
       if (!fin?.row.some((d) => d.day === state.tday)) state.tday = null; // the picked day is past, or finals mode ended
-      // A leading exam merged with its quiz in finals() opens the quiz.
-      const goUrl = (lead && fin?.row.flatMap((d) => d.exams).find((e) => e.id === lead.id)?.url) || pick?.url;
+      const goUrl = lq?.url || pick?.url, pickName = pick && (D.isExam(pick) ? D.dropCode(pick.title) : pick.title);
       const shownItems = state.tday ? D.onDay(items, fin, state.tday) : items; // the row's own filing: a running window is today's
       // Events aren't work: no row, no checkbox. Each open one is a quiet line in its group's header; the leading exam shows only up top.
       const gs = D.groups(D.search(shownItems, state.q, (i) => labels.get(D.courseKey(i)) ?? i.course), t, { showDone: state.showDone, keep: state.keep, plans: state.plans })
         // raw plans: a row ticked in Planned for today stays there. Search narrows the list only, not the headline or runway.
         .map((g) => ({ ...g, evs: g.items.filter((i) => i.type === 'calendar_event' && !i.done && i !== lead),
-          items: g.items.filter((i) => i.type !== 'calendar_event' || i.done) })) // a done event keeps its row, so it can be unticked
+          items: g.items.filter((i) => (i.type !== 'calendar_event' || i.done) && i !== lq) })) // a done event keeps its row, so it can be unticked
         .filter((g) => g.items.length || g.evs.length || g.old);
       const where = state.course ? ` in ${esc(labels.get(state.course))}` : '', all = D.summary(state.items, t).week;
       const exam = !pick && D.nextExam(items, t); // headline only when there's no pick
       const sentence = [
-        s.overdue ? `<span class="bad">${s.overdue} overdue.</span>` : '',
-        state.loading && !state.at ? 'Loading your Canvas work…' : lead ? esc(`${leadText}.`) : pick ? esc(`Next: ${pick.title}, ${D.why(pick, t)}.`) : D.headline(s, where), // no list yet: not an empty week
+        s.overdue ? ((o) => `<span class="bad">${esc(o[0])}</span>${esc(o[1])}`)(D.overdueLine(items, t)) : '',
+        state.loading && !state.at ? 'Loading your Canvas work…' : lead ? esc(`${leadText}.`) : pick ? esc(`Next: ${pickName}, ${D.why(pick, t)}.`) : D.headline(s, where), // no list yet: not an empty week
         exam ? `<span class="exam">${esc(`${exam}.`)}</span>` : '',
       ].filter(Boolean).join(' ') + (state.course ? ` <span class="all">${all !== s.week ? `(${all} in all courses) ` : ''}<button type="button" data-act="all">Show all</button></span>` : '');
       byCourse = new Map(state.people.map((c) => [String(c.id), c]));
@@ -402,7 +406,7 @@
         ${state.error && !state.items.length ? '' : `${fin ? timeline(fin, t) : p.total ? `<div class="wbar" role="img" aria-label="${esc(`${p.done} of ${p.total} done this week`)}">${segs(p.items)}</div>` : ''}
         ${prog ? `<p class="prog">${prog}</p>` : ''}
         ${walkHtml(t)}
-        ${goUrl ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(goUrl)}">${esc(`Open ${lead ? D.examName(lead) : pick.title}`)}</a></span>` : ''}
+        ${goUrl ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(goUrl)}">${esc(`Open ${lead ? D.examName(lead) : pickName}`)}</a></span>` : ''}
         ${after}
         ${state.mpartial ? '<p class="note">Some overdue work couldn\'t load. Refresh to try again.</p>' : ''}
         ${sinceHtml(t)}
@@ -411,7 +415,7 @@
         ${gs.length ? gs.map((g) => `<details class="group g-${g.key}" data-key="${g.key}" ${state.q.trim() || (state.open[g.key] ?? !['later', 'undated', 'done'].includes(g.key)) ? 'open' : ''}>
           <summary><span>${esc(g.label)}</span>${g.items.length ? `<span class="n">${g.items.length}</span>` : ''}
             ${g.evs.map((e) => `<span class="gev">${esc(`${e.title} (${when(e, g.key)})`)}</span>`).join('')}</summary>
-          <ul>${cap(g, pick).map((it) => row(it, g.key, pick && it.id === pick.id, t)).join('')}${cap(g, pick).length < g.items.length ? `<li><button type="button" class="morerows" data-act="week-all">Show all ${g.items.length}</button></li>` : ''}${g.old ? `<li><details class="old" data-key="old" ${state.q.trim() || state.open.old ? 'open' : ''}>
+          <ul>${g.key === 'overdue' && g.items.length ? '<li class="sub">Still accepted</li>' : ''}${cap(g, pick).map((it) => row(it, g.key, pick && it.id === pick.id, t)).join('')}${cap(g, pick).length < g.items.length ? `<li><button type="button" class="morerows" data-act="week-all">Show all ${g.items.length}</button></li>` : ''}${g.old ? `<li><details class="old" data-key="old" ${state.q.trim() || state.open.old ? 'open' : ''}>
             <summary>${g.old.length} old or closed</summary><ul>${g.old.map((it) => row(it, g.key, false, t)).join('')}</ul></details></li>` : ''}</ul>
         </details>`).join('') : state.tday ? '<p class="empty">Nothing due that day.</p>' : state.q.trim() ? `<p class="empty">Nothing matches "${esc(state.q.trim())}".</p>` : state.loading || state.error || state.mpartial ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
         ${utilHtml(t, status)}

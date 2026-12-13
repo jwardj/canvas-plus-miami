@@ -17,7 +17,8 @@
     n = 0;
     return [
       item(104, 'assignment', 'Homework 11: Joint distributions', at(now, -2, 23, 59), 30, { missing: true }),
-      item(101, 'assignment', 'Lab 10 prelab: UART receiver', at(now, -1, 8), 10),
+      // Overdue triage: Canvas still takes Lab 10 until tomorrow night and Lab 12 until tonight; Homework 11 has no close date. Lab 9 (below) is closed.
+      item(101, 'assignment', 'Lab 10 prelab: UART receiver', at(now, -1, 8), 10, {}, { plannable: { id: 2, title: 'Lab 10 prelab: UART receiver', due_at: at(now, -1, 8), points_possible: 10, lock_at: at(now, 1, 23, 59) } }),
       item(105, 'assignment', 'Proposal memo, final draft', at(now, 0, 17), 50),
       item(103, 'discussion_topic', 'Final exam reflection post', at(now, 0, 23, 59), 5, {}, { plannable: { id: 4, title: 'Final exam reflection post', due_at: at(now, 0, 23, 59), points_possible: 5, unread_count: 3 } }),
       item(102, 'quiz', 'Quiz 9: MOSFET small-signal model', at(now, 1, 9), 15),
@@ -52,7 +53,7 @@
       item(null, 'calendar_event', 'PHY 191 Final Exam', at(now, 9, 13), null, {}, { context_type: 'User', context_name: 'Alex Rivera', html_url: '/calendar?event_id=28' }),
       // qa37: the ECE 306 lab shares the lecture's short code ("ECE 306 L FS26" vs "ECE 306 A FS26"): its own course everywhere.
       // Its prelab was due at 6 AM today, still open: one more overdue, never in the week bar. Lab 11 was done this week.
-      item(106, 'assignment', 'Lab 12 prelab: DFT in MATLAB', at(now, 0, 6), 10),
+      item(106, 'assignment', 'Lab 12 prelab: DFT in MATLAB', at(now, 0, 6), 10, {}, { plannable: { id: 29, title: 'Lab 12 prelab: DFT in MATLAB', due_at: at(now, 0, 6), points_possible: 10, lock_at: at(now, 0, 23, 59) } }),
       item(106, 'assignment', 'Lab 11 writeup: Sampling', at(now, -2, 17), 20, { submitted: true, submitted_at: at(now, -2, 16, 5) }),
     ];
   }

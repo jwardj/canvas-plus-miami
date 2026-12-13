@@ -28,7 +28,7 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 | Mark done syncs back to Canvas | ✓ | ✓ | ✓ planner overrides [^10] | ✗ cross-off stored locally [^7] | ? | ✓ planner overrides |
 | Undo a mis-click in place | ? | ✓ [^5] | ✓ "Revert" on the card [^10] | ✓ cross-off toggles back [^7] | ? | ✓ ticked row stays struck through until the next load; tick again to undo [^23] |
 | Instant paint (cached) | ✗ | ✗ | ? | ? | ? | ✓ cached list paints only for the user who saved it [^14] |
-| Fully usable by keyboard | ? | ? | ? | ? | ? | ~ tab order passes; focus lost on re-render, campus column jumps to top, "Show all" drops focus; 49 tab stops, no skip link [^9][^18][^21] |
+| Fully usable by keyboard | ? | ? | ? | ? | ? | ~ tab order passes; campus scroll kept on redraw; the once-a-minute redraw still drops focus from group summaries, Then/Since links and .ics links; no skip link [^9][^18][^21][^28] |
 | WCAG AA contrast, screen-reader labels | ? | ? | ? | ? | ? | ~ text AA both themes; errors re-announced every minute, dark runway bars 2.5:1, runway lost in forced colors [^9][^18] |
 | Progress shown as you finish | ? | ? | ✓ per-course rings, streaks [^6][^13] | ? | ? | ~ "1 of 9 done this week" as grey text mid-sentence, misses work finished earlier in the week, and can read "0 of 1" while the headline says nothing is due [^16][^24] |
 | Dark mode | ✗ | ✗ | ✓ [^10] | ✓ | ? | ~ follows the OS, so a dark slab on white Canvas [^9] |
@@ -40,7 +40,7 @@ Owned by product-manager, with evidence from ux-researcher. Use ✓, ~ or ✗, a
 | What changed since your last visit | ~ emails per change [^12] | ~ "New Activity" pills [^4] | ~ recent announcements, no due-date changes [^18] | ? | ? | ~ "Since Tue" line; announcements never shown [^14][^18] |
 | Search everything due | ✗ [^12] | ✗ | ? | ? | ? | ✓ header search, `/` [^14] |
 | Opt-in desktop reminder before due | ? | ? | ? | ~ in-page pop-up on other sites at 6 h and 2 h, needs all-websites access [^26] | ? | ~ opens the item, tied to the Canvas user; turning off can leave the list and alarm behind [^15][^16] |
-| Exams and finals flagged | ? | ? | ? | ✗ no exam signal in options [^16] | ? | ~ timeline of exam days with time and room; a second exam quiz vanishes, an exam with no end time drops out once started, a midnight quiz shows as a separate exam [^17][^21][^27] |
+| Exams and finals flagged | ? | ? | ? | ✗ no exam signal in options [^16] | ? | ~ timeline of exam days, open exam leads the headline; "ECE 306: Final Exam" shows as "ECE 306" and swallows a same-course quiz, a "Final Exam Week" event counts as an exam, the room drops for event+quiz exams outside finals mode [^17][^27][^28] |
 | Grade next to the work | ? | ? | ? | ✓ dashboard grades, GPA calculator with editable cutoffs [^26] | ✓ Course Grades widget; What-If on the Grades page, off when totals hidden [^19][^20] | ✗ |
 | Contact instructors with the assignment in hand | ? | ? | ? | ? | ~ People widget sends an Inbox message, filter by course or role; no assignment context [^19] | ✗ |
 | Plan when you'll do each task | ? | ? | ? | ~ BetterCampus Planner: drag or guided "Plan tasks" onto a day, free; time slots, multiple work sessions, Work Times are Pro ($19/mo, $119/yr); separate sidebar app, account needed [^22] | ? | ✗ due dates only |
@@ -100,3 +100,5 @@ Grade or GPA calculators, themes, social features, and AI summaries. Others do t
 [^26]: Iteration 40 ux-researcher: Better Canvas README ("Dashboard grades", GPA calculator; https://github.com/UseBetterCanvas/bettercanvas) and `js/content.js` main (`gpa_calc_bounds` at 309 and 1648; reminder pop-up on non-Canvas pages for unfinished work due within 6 h and 2 h at 145-153; https://raw.githubusercontent.com/UseBetterCanvas/bettercanvas/main/js/content.js).
 
 [^27]: Iteration 40 qa-expert (scratch script against `src/docket.js:209-226`): only the first matching quiz attaches to an exam event, so "Final Exam Part 2" disappears; an exam whose Canvas end equals its start drops out of `finals()` once it starts; a quiz due 00:00 doesn't merge with its same-name event later that day.
+
+[^28]: Iteration 41 review. qa-expert (node probes, now Sat Dec 12 2026 10:00): `examName` (`src/docket.js:202`) cuts at the first colon so "ECE 306: Final Exam" becomes "ECE 306" and `bare()` merges "ECE 306: Midterm 2 retake" into it; `isExam` passes "Final Exam Week" (`docket.js:188`). code-reviewer: `examWhere` only in `row()`/`examLine` (`src/ui.js:163, 297`), so the room disappears outside finals mode. accessibility-tester: 60 s redraw (`ui.js:543`) and `keyOf` (`ui.js:429`) miss summaries and links; `.campus` scroll restored (`ui.js:381, 420`).

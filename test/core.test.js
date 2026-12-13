@@ -22,7 +22,7 @@ test('groups come out in order and skip done unless asked', () => {
   assert.deepEqual(keys, ['overdue', 'today', 'tomorrow', 'week', 'later', 'undated']);
   assert.equal(D.groups(items, now, { showDone: true }).at(-1).key, 'done');
   const overdue = D.groups(items, now)[0].items.map((i) => i.title);
-  assert.deepEqual(overdue, ['Homework 11: Joint distributions', 'Lab 10 prelab: UART receiver', 'Lab 12 prelab: DFT in MATLAB']);
+  assert.deepEqual(overdue, ['Lab 12 prelab: DFT in MATLAB', 'Lab 10 prelab: UART receiver', 'Homework 11: Joint distributions']); // soonest close first, no close date last
 });
 
 test('summary counts the next 7 days and overdue', () => {
@@ -538,7 +538,7 @@ test('kept ids stay in their date group while done', () => {
 
 test('isExam: whole-word final/midterm/exam/test on quizzes and events only', () => {
   const q = (title, type = 'quiz') => D.isExam({ title, type });
-  for (const t of ['Final exam', 'ECE 287 midterm', 'Midterm 2: Amplifiers', 'Unit 3 Test', 'Test 2', 'ECE 287 Final, Benton 102', 'FINAL', 'Exams week', 'Exam 1 (with accommodations)', 'Midterm Exam - Accommodations', 'Request Systems Midterm'])
+  for (const t of ['Final exam', 'ECE 287 midterm', 'Midterm 2: Amplifiers', 'Unit 3 Test', 'Test 2', 'ECE 287 Final, Benton 102', 'FINAL', 'Exam 1 (with accommodations)', 'Midterm Exam - Accommodations', 'Request Systems Midterm'])
     assert.equal(q(t), true, t);
   assert.equal(q('Final exam, Benton 102', 'calendar_event'), true);
   for (const t of ['Exam review session', 'Midterm grades posted', 'Exam 2 solutions', 'Practice exam 2', 'Final exam prep quiz', 'Pre-test', 'test cases', 'Testbench walkthrough', 'Final project report', 'Quiz 9: MOSFET small-signal model', 'Finals-adjacent', 'Contest', 'examples',
@@ -713,7 +713,7 @@ test('finals week: old or closed overdue work folds away, never next up, not in 
   const it = (title, days, o = {}) => ({ id: title, type: 'assignment', title, due: new Date(+now + days * D.DAY), done: false, missing: true, ...o });
   const list = [it('Fresh', -2), it('Old', -40), it('Closed', -3, { lockAt: new Date(+now - D.DAY) }), it('Locked early', 2, { lockAt: new Date(+now - 1) }), it('Open lock', -1, { lockAt: new Date(+now + D.DAY) })];
   const [g] = D.groups(list, now);
-  assert.deepEqual([g.key, g.items.map((i) => i.title), g.old.map((i) => i.title)], ['overdue', ['Fresh', 'Open lock'], ['Old', 'Closed', 'Locked early']]);
+  assert.deepEqual([g.key, g.items.map((i) => i.title), g.old.map((i) => i.title)], ['overdue', ['Open lock', 'Fresh'], ['Old', 'Closed', 'Locked early']]);
   assert.equal(D.summary(list, now).overdue, 2);
   assert.equal(D.progress(list, now).missing, 5);
   assert.equal(D.nextUp(list, now), null);
@@ -904,4 +904,59 @@ test('iteration 33 fix round: same-exam rule, standing floor, all-day and no-end
     assert.equal(D.isExam({ type: 'calendar_event', title: t }), true, t);
   for (const t of ['Extra office hours before Exam 2', 'Take-home exam window opens', 'Quiz covering Exam 1 material', 'Quiz 5 - after the midterm'])
     assert.equal(D.isExam({ type: 'quiz', title: t }), false, t);
+});
+
+test('iteration 41: overdue triage, still accepted first by close date then points; headline counts only what Canvas still takes', () => {
+  const it = (title, days, o = {}) => ({ id: title, type: 'assignment', title, due: new Date(+now + days * D.DAY), done: false, points: 10, ...o });
+  const lock = (h) => new Date(+now + h * 36e5);
+  const list = [it('No close, big', -1, { points: 30 }), it('No close', -2), it('Closes Sun', -1, { lockAt: lock(40) }), it('Closes tonight', -1, { lockAt: lock(12) }),
+    it('Closed', -2, { lockAt: lock(-1), points: 50 }), it('Tonight, big', -3, { lockAt: lock(12), points: 20 })];
+  const line = (l, t = now) => D.overdueLine(l, t).join('');
+  assert.deepEqual(D.overdueLine(list.slice(0, 1), now)[0], '1 overdue'); // only this part goes red
+  const [g] = D.groups(list, now);
+  assert.deepEqual(g.items.map((i) => i.title), ['Tonight, big', 'Closes tonight', 'Closes Sun', 'No close, big', 'No close']);
+  assert.deepEqual(g.old.map((i) => i.title), ['Closed']);
+  assert.equal(line(list, now), '5 overdue you can still turn in (80 pts), 2 close tonight.');
+  assert.equal(line(list.slice(0, 2), now), '2 overdue you can still turn in (40 pts).'); // lockAt null: no "tonight"
+  assert.equal(line([list[2]], now), '1 overdue you can still turn in (10 pts).'); // lockAt in 2 days
+  assert.equal(line([list[3], { ...list[0], points: null }], now), '2 overdue you can still turn in (10 pts), 1 closes tonight.');
+  assert.equal(line([list[4]], now), ''); // lockAt past: closed, not counted
+  assert.equal(line([it('One', -1, { points: 1 })], now), '1 overdue you can still turn in (1 pt).');
+  // "tonight" only for a lock today at or after 5 PM (midnight included); earlier today is "today"
+  const day = (h, m = 0) => new Date(2026, 11, 11, h, m);
+  assert.deepEqual([D.closeWord(day(17), now), D.closeWord(day(23, 59), now), D.closeWord(new Date(2026, 11, 12), now), D.closeWord(day(16, 59), now), D.closeWord(day(12), now), D.closeWord(new Date(2026, 11, 12, 9), now), D.closeWord(null, now)],
+    ['tonight', 'tonight', 'tonight', 'today', 'today', '', '']);
+  assert.equal(line([it('Noon lock', -1, { lockAt: day(12) }), it('Late lock', -1, { lockAt: day(23, 59) })], day(11)), '2 overdue you can still turn in (20 pts), 2 close today.');
+  // fixture (Fri 10:30): Lab 12 closes tonight, Lab 10 tomorrow, Homework 11 has no close date, Lab 9 is closed
+  assert.equal(line(items, now), '3 overdue you can still turn in (50 pts), 1 closes tonight.');
+});
+
+test('iteration 41 riders: course code stripped from exam names; exam-week notices are not exams; one shared quiz pairing', () => {
+  const t = new Date(2026, 11, 12, 20, 0);
+  const fe = { id: 'calendar_event:1', type: 'calendar_event', title: 'ECE 306: Final Exam', courseId: 3, due: new Date(2026, 11, 14, 8), end: new Date(2026, 11, 14, 10) };
+  const retake = { id: 'quiz:2', type: 'quiz', title: 'ECE 306: Midterm 2 retake', courseId: 3, due: new Date(2026, 11, 14, 9), done: false };
+  assert.equal(D.examName(fe), 'Final Exam');
+  assert.equal(D.examName({ title: 'Midterm 2: Amplifiers' }), 'Midterm 2');
+  assert.equal(D.dropCode('Quiz 101: intro'), 'Quiz 101: intro'); // not a course code
+  assert.equal(D.dropCode('ECE 306:'), 'ECE 306:');
+  assert.equal(D.nextExam([fe], t), 'Final Exam in 2 days');
+  assert.equal(D.examPairs([fe, retake]).size, 0, 'a retake quiz never merges into the final');
+  const f = D.finals([fe, retake, { ...fe, id: 'calendar_event:9', courseId: 4, title: 'CHM 141: Final Exam' }], t, { examWeek: true });
+  assert.deepEqual(f.row.flatMap((d) => d.exams.map((e) => e.id)).sort(), ['calendar_event:1', 'calendar_event:9', 'quiz:2']);
+  // An open take-home window and its same-name quiz: the quiz is the event's (shared with finals), one quiz only.
+  const win = { id: 'calendar_event:5', type: 'calendar_event', title: 'Take-home midterm exam', courseId: 3, due: new Date(2026, 11, 11, 9), end: new Date(2026, 11, 13, 9), url: '/cal' };
+  const q = { id: 'quiz:6', type: 'quiz', title: 'Take-home midterm exam', courseId: 3, due: new Date(2026, 11, 13, 9), done: false, url: '/quiz/6' };
+  assert.equal(D.examsOpen([win, q], t)[0], win);
+  assert.equal(D.examQuiz([win, q], win, t), q);
+  assert.equal(D.examQuiz([win, { ...q, done: true }], win, t), null);
+  assert.equal(D.examQuiz([win, q, { ...q, id: 'quiz:7' }], win, t), null); // two parts: neither is hidden
+  assert.equal(D.finals([win, q], t), null, 'finals mode off');
+  for (const title of ['Midterm exam, week 8', 'Final Exam: week 16 material', 'Week 8 midterm', 'Exam 2 (week 10)']) assert.equal(D.isExam({ type: 'quiz', title }), true, title);
+  for (const title of ['Final Exam Week', 'Exam week - no labs', 'Finals week', 'Midterm weeks']) assert.equal(D.isExam({ type: 'calendar_event', title }), false, title);
+  for (const title of ['Final Exam Week', 'Exam week - no labs']) {
+    const ev = { id: title, type: 'calendar_event', title, due: new Date(2026, 11, 14, 0), allDay: true };
+    assert.equal(D.isExam(ev), false, title);
+    assert.equal(D.nextExam([ev], t), '');
+    assert.equal(D.finals([ev, { ...ev, id: 'x', due: new Date(2026, 11, 15, 0) }, fe], t), null);
+  }
 });

@@ -534,3 +534,19 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - "Planned for today kept out of Then" and `dayAt`-style times on event lines were not done; they are in Next as "Exams-lead follow-ups". The done-event row and quiz link have no render test.
   - Line endings kept as in HEAD after VISION.md, BACKLOG.md and manifest.json were flipped to CRLF by tools. Manifest 0.2.32 → 0.2.33. src 1702 → 1736 lines.
 - Next candidates: Exams-lead follow-ups; Focus and screen reader.
+
+## Iteration 41: overdue triage, what can still count (2026-12-12 22:44)
+- Why: full review panel (`## Now` was empty). ux-researcher (deep-dive: Tasks for Canvas, whose Unfinished list shows no close dates) found "4 overdue." was the first thing on screen and no row said whether Canvas still takes the work (ux41 top). Wrong-data riders from iter 40: "ECE 306: Final Exam" read as "ECE 306" and swallowed other ECE 306 quizzes (qa41 #1); the open exam's own quiz repeated in Then, and outside finals mode the button opened the event instead of the quiz (review41 #1, qa41 #3); "Final Exam Week" calendar events counted as exams (qa41 #4).
+- Shipped:
+  - Overdue starts with "Still accepted": each row says "closes tonight 11:59 PM", "closes Sun 11:59 PM" or "no close date", soonest close first, then the most points. Locked work stays folded in "old or closed". How late it is moved to the hover and screen-reader text.
+  - The headline says what can still be saved: "4 overdue you can still turn in (100 pts), 1 closes tonight." Only the count is red.
+  - Exam names drop a leading course code ("ECE 306: Final Exam" reads "Final Exam"). With an exam open, its own quiz isn't listed again, and the red button opens the quiz whether or not it's finals week. "Final Exam Week" and "Exam week - no labs" aren't exams; "Week 8 midterm" still is.
+- Checks: tests 113→115/115, also with TZ=America/Los_Angeles. ui-designer: checks 1-2 pass, slop 2→3 on the first build (red headline clause, red "no close date", label misaligned), all three fixed in the fix round. qa-expert: 5/5 pass; one regression (the "week" exclusion rejected "Week 8 midterm") and "tonight" said for a 9 AM lock, both fixed in the fix round with tests. a11y: the new "Still accepted" label is plain text in the list; no new controls.
+- Screens: docs/screens/iter-41-light.png
+- Decided without Josh:
+  - Role subagent types weren't available, so each role ran as a general-purpose agent told to read its own role file first (not pasted). The fix round went to the same frontend-developer agent.
+  - "Tonight" means a lock today at 5 PM or later; earlier locks read "closes today". Rows closing on a later day and "no close date" are plain ink, not red.
+  - Check 4 (open exam + its quiz, finals off) is covered by logic tests only; the dev fixture wasn't changed for it because that would shift many fixture counts.
+  - I didn't re-run the ui-designer and qa-expert after the fix round; I checked the fixes myself in the screenshots and the tests.
+  - The builder's tools flipped line endings; restored to HEAD's (docket.js and core.test.js CRLF, ui.js and docket.css LF). Manifest 0.2.33 → 0.2.34. src 1738 → 1760 lines.
+- Next candidates: Exam and date trust leftovers; Exams-lead follow-ups.

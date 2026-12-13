@@ -11,6 +11,8 @@
   // Calendar days from a to b (b is a due date, or an event start with ev). Round, not floor: a DST day is 23 or 25 hours long.
   const dayDiff = (b, a, ev) => Math.round((startOfDay(dueDay(b, ev)) - startOfDay(a)) / DAY);
   const byDue = (a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) || a.title.localeCompare(b.title);
+  // Overdue, still accepted: soonest lock date first (none last), then most points.
+  const byClose = (a, b) => (a.lockAt ?? Infinity) - (b.lockAt ?? Infinity) || (num(b.points) || 0) - (num(a.points) || 0) || byDue(a, b);
   // Calendar events can't be late: once one has ended (or started, with no end) it's over, same as done.
   const past = (it, now) => it.type === 'calendar_event' && (it.end || it.due) && (it.end || it.due) < now;
   // Only open assignments, quizzes, discussions and notes are work. Events show in the list but never
@@ -130,7 +132,7 @@
     }
     const o = map.get('old'); // rides on the Overdue group as .old (created empty if nothing else is overdue)
     if (o) { if (!map.has('overdue')) map.set('overdue', { key: 'overdue', label: 'Overdue', items: [] }); map.get('overdue').old = o.items.sort(byDue); }
-    return order.filter((k) => map.has(k)).map((k) => (map.get(k).items.sort(byDue), map.get(k)));
+    return order.filter((k) => map.has(k)).map((k) => (map.get(k).items.sort(k === 'overdue' ? byClose : byDue), map.get(k)));
   }
 
   // One entry per day for the runway strip, open items only.
@@ -185,7 +187,7 @@
     return (it.type === 'quiz' || it.type === 'calendar_event')
       && (/\b(exams?|mid-?terms?)\b/i.test(head) || /\b(final|(?<!-)test)\b(?!\s+(?!quiz\b)[a-z])/i.test(head)) // "Self-test", "Pre-test" aren't
       && !/\b(practice|review|prep|solutions?|grades?|makeup|sign[-\s]?ups?|study|mock|feedback|surveys?|wrappers?|corrections?|accommodation\s+requests?|reflections?|(?:pre|self|post)-test|room\s+assignments?|seating(?:\s+charts?)?)\b/i.test(t)
-      && !/\b(break|office\s+hours?|help|q\s*&\s*a|sessions?|schedules?|opens|no[-\s]+(?:exams?|class(?:es)?|finals?|mid-?terms?|tests?))\b/i.test(head); }; // "Midterm break", "No exam", "No class: exam week"
+      && !/\b(break|office\s+hours?|help|q\s*&\s*a|sessions?|schedules?|opens|(?:exams?|finals?|mid-?terms?)\s+weeks?|no[-\s]+(?:exams?|class(?:es)?|finals?|mid-?terms?|tests?))\b/i.test(head); }; // "Midterm break", "No exam", "No class: exam week"
   // Countdown in words for the exam tag: "today", "tomorrow", "in 3 days"; '' once it's past.
   // end: a timed event still running reads "today" until it ends, even one that started days ago. ev: see dueDay.
   const countdown = (due, now = new Date(), end = null, ev = false) => {
@@ -199,7 +201,9 @@
   // When a started event is over: its end, or start + 3 h when Canvas gave no end (or end = start).
   const runsUntil = (due, end) => (end > due ? end : new Date(+due + 3 * 36e5));
 
-  const examName = (e) => e.title.replace(/^[\s:,]+/, '').split(/[:,]/)[0].trim() || e.title;
+  // "ECE 306: Final Exam" -> "Final Exam": a leading course code and colon (uppercase only, so "Quiz 101: ..." stays).
+  const dropCode = (s) => String(s ?? '').replace(/^\s*[A-Z]{2,4} ?\d{3}[A-Z]?\s*:\s*/, '') || String(s ?? '');
+  const examName = (e) => { const t = dropCode(e.title); return t.replace(/^[\s:,]+/, '').split(/[:,]/)[0].trim() || t; };
   // Soonest open exam within 7 days, for the headline: "Midterm 2 in 4 days". Name = title up to its first colon or comma.
   const nextExam = (items, now = new Date()) => {
     const e = examNow(items, now) || items.filter((i) => !i.done && isExam(i) && examCountdown(i, now) && dayDiff(i.due, now, isEv(i)) < 7).sort(byDue)[0];
@@ -216,13 +220,19 @@
   const bare = (e) => examName(e).replace(/^[A-Z]{2,4} ?\d{3}[A-Z]?\s+/i, '').toLowerCase();
   const sameExam = (q, e) => { const a = bare(q), b = bare(e);
     return (a.includes(b) || b.includes(a)) && (dayDiff(q.due, e.due, true) === 0 || (q.due >= e.due && q.due - (e.end || e.due) <= 12 * 36e5)); };
-  function finals(items, now = new Date(), { examWeek = false } = {}) {
-    const all = items.filter((i) => !i.done && isExam(i) && examCountdown(i, now) && dayDiff(i.due, now, isEv(i)) <= 10).sort(byDue);
-    const evOf = new Map(); // quiz -> the nearest event it belongs to: a quiz merges into one event at most
+  // quiz -> the nearest event it belongs to (same course, sameExam): a quiz merges into one event at most.
+  const examPairs = (all) => { const evOf = new Map();
     for (const q of all.filter((i) => !isEv(i) && i.courseId != null)) {
       const e = all.filter((i) => isEv(i) && i.courseId === q.courseId && sameExam(q, i)).sort((a, b) => Math.abs(q.due - a.due) - Math.abs(q.due - b.due))[0];
       if (e) evOf.set(q, e);
     }
+    return evOf; };
+  // The one open quiz for exam event e (none when two match, as finals): the big button opens it and the list doesn't repeat it.
+  const examQuiz = (items, e, now = new Date()) => { const qs = [...examPairs(items.filter((i) => !i.done && isExam(i) && examCountdown(i, now)))].filter(([, x]) => x === e);
+    return qs.length === 1 ? qs[0][0] : null; };
+  function finals(items, now = new Date(), { examWeek = false } = {}) {
+    const all = items.filter((i) => !i.done && isExam(i) && examCountdown(i, now) && dayDiff(i.due, now, isEv(i)) <= 10).sort(byDue);
+    const evOf = examPairs(all);
     // An event two quizzes match ("Final Exam Part 1", "Part 2") merges neither: every part keeps its own block.
     // Toward the 2-finals rule an event and every quiz it matched are one exam, merged or not.
     const words = new Map(), paired = new Set(evOf.keys());
@@ -305,9 +315,11 @@
     return !w.length || w[0].points < top || (w[1] && w[1].points === w[0].points && w[1].count === w[0].count) ? null : w[0];
   }
 
+  // Overdue work Canvas still takes: past due, not locked, not 4+ weeks late.
+  const overdueOf = (items, now) => items.filter((i) => work(i) && i.due && i.due < now && !old(i, now));
   function summary(items, now = new Date()) {
     const live = items.filter((i) => work(i) && i.due);
-    const overdue = live.filter((i) => i.due < now && !old(i, now));
+    const overdue = overdueOf(items, now);
     const week = live.filter((i) => i.due >= now && dayDiff(i.due, now) < 7); // calendar days 0-6, same as groups
     const pts = week.reduce((s, i) => s + (num(i.points) || 0), 0);
     return { overdue: overdue.length, week: week.length, points: Math.round(pts * 100) / 100 };
@@ -366,6 +378,12 @@
   // A tab coming back after 30+ min refetches; sooner, it just repaints against the clock. at=0 means never loaded.
   const stale = (at, t, ms = 30 * 6e4) => +t - at > ms;
 
+  // A lock date today: "tonight" from 5 PM (midnight counts as tonight), else "today"; '' on any other day.
+  const closeWord = (lock, now = new Date()) => (!lock || dayDiff(lock, now) !== 0 ? '' : dueDay(lock).getHours() >= 17 ? 'tonight' : 'today');
+  // ["2 overdue", " you can still turn in (40 pts), 1 closes tonight."] ([] with none): the count goes red, the rest doesn't. Closed and old work never count.
+  const overdueLine = (items, now = new Date()) => { const o = overdueOf(items, now); if (!o.length) return [];
+    const pts = Math.round(o.reduce((s, i) => s + (num(i.points) || 0), 0) * 100) / 100, w = o.map((i) => closeWord(i.lockAt, now)).filter(Boolean), n = w.length;
+    return [`${o.length} overdue`, ` you can still turn in${pts ? ` (${pts} pt${pts === 1 ? '' : 's'})` : ''}${n ? `, ${n} close${n === 1 ? 's' : ''} ${w.includes('today') ? 'today' : 'tonight'}` : ''}.`]; };
   // Headline sentence after the overdue count. where = ' in ECE 306' (already escaped) or ''. Points are numbers from summary.
   const headline = (s, where = '') => (!s.week ? `Nothing due${where} in the next 7 days.`
     : `${s.week} due${where} in the next 7 days${s.points ? `, worth ${s.points} point${s.points === 1 ? '' : 's'}` : ''}.`);
@@ -563,7 +581,7 @@
     return r.data?.id ?? item.overrideId;
   }
 
-  const api = { examCountdown, finals, onDay, runsUntil, examOpenText, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, planLoad, overloaded, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, nextUp, examNow, queue, examsOpen, dayAt, why, examName, standing, scoreText, gradeLine, studyFirst, target, courseMap, old, closed, stamp, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, reminders, nextReminder, dueText };
+  const api = { closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, onDay, runsUntil, examOpenText, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, planLoad, overloaded, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, nextExam, heaviest, summary, headline, progress, nextUp, examNow, queue, examsOpen, dayAt, why, examName, standing, scoreText, gradeLine, studyFirst, target, courseMap, old, closed, stamp, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);
