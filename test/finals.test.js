@@ -328,3 +328,23 @@ test('qa46 #3: a completed peer review is done: not overdue, no reminder', () =>
   assert.equal(D.summary([p('completed')], now).overdue, 0);
   assert.deepEqual(D.remindList([{ ...p('completed'), due: at(1, 9) }], now, 'https://x.test'), []);
 });
+
+test('qa48 #1: one part of a two-part exam done keeps the event: its time and room still show, and it leads at 7 AM', () => {
+  const ev = { id: 'ev', type: 'calendar_event', title: 'Final Exam', course: 'ECE 287', courseId: 1, due: new Date(2026, 11, 15, 8), end: new Date(2026, 11, 15, 10), location: 'Benton 102', done: false };
+  const q = (id, n, h, done) => ({ id, type: 'quiz', title: `Final Exam Part ${n}`, course: 'ECE 287', courseId: 1, due: new Date(2026, 11, 15, h), url: `/q/${id}`, done });
+  const items = [ev, q('p1', 1, 9, true), q('p2', 2, 10, false)], sun = new Date(2026, 11, 13, 10);
+  const e = D.finals(items, sun, { examWeek: true }).row.flatMap((r) => r.exams)[0];
+  assert.deepEqual([D.examWhen(e, sun), e.location], ['8 AM', 'Benton 102']);
+  const tue = new Date(2026, 11, 15, 7), lead = D.queue(items, tue)[0];
+  assert.deepEqual([lead.id, D.why(lead, tue)], ['ev', 'starts in 1 h']);
+  assert.equal(D.queue([ev, q('p1', 1, 9, true), q('p2', 2, 10, true)], tue)[0], undefined); // every part done: the event is over
+});
+
+test('qa48 #2: exam words with notice words after them; "Exam 1 Location TBD" counts toward finals', () => {
+  for (const t of ['Exam 1 Location TBD', 'Final Exam on Information Security', 'Final Exam Information Systems', 'Exam 2 End Behavior of Functions', 'Midterm Exam Ends Unit 2', 'Final Exam Period 4'])
+    assert.equal(D.isExam({ type: 'quiz', title: t }), true, t);
+  for (const t of ['Final Exams Begin', 'Exam Period: Dec 14-18', 'Final Exam Info', 'Location of final exam', 'Exam 1 Ends Dec 5', 'Exam 2 Ends 12/5', 'Exam 2 Period Change', 'Midterm Exam Period 2 Section B', 'Final Exam Begins at 8 AM', 'Exam 3 Location: Pearson 128'])
+    assert.equal(D.isExam({ type: 'calendar_event', title: t }), false, t);
+  const items = [fin('a', 1, 1, 9), fin('b', 2, 2, 9), ex('c', 3, 3, 9, { title: 'Exam 1 Location TBD' })];
+  assert.equal(D.finals(items, now, { examWeek: true }).count, 3);
+});

@@ -161,9 +161,9 @@ details[open] > summary::before { transform: rotate(45deg); }
 .gl { flex: 1; min-width: 0; } /* the count stays on the summary line */
 .gev { margin: -2px 0 4px; padding-left: 14px; font-size: 13px; color: var(--ink-2); }
 .g-overdue summary { color: var(--ink); }
-/* Old or closed overdue work: one quiet collapsed line at the end of Overdue. */
-.g-overdue .old summary { color: var(--ink-2); font-weight: 400; padding: 6px 0; }
-.old ul { margin: 0; }
+/* Views: one tab row under the big button; the selected tab is solid Miami Red (white on red 6.0:1). */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; } .tabs button { font-size: 13px; padding: 4px 10px; background: var(--bg); } .tabs .n { margin-left: 2px; color: var(--ink-2); font-weight: 400; } .tabs [aria-selected="true"] .n { color: #fff; }
+.tabs [aria-selected="true"], .tabs [aria-selected="true"]:hover { background: var(--red); border-color: var(--red); color: #fff; font-weight: 700; }
 ul { list-style: none; margin: 0 0 10px; padding: 0; }
 
 .row { display: grid; grid-template-columns: 20px 3px 1fr auto 56px; align-items: center; column-gap: 12px; padding: 7px 0; }

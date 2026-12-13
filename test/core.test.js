@@ -1060,3 +1060,28 @@ test('review45 #2: cached ids go through pos (positive integers from numbers or 
   assert.deepEqual(['overrideId', 'plannableId', 'got'].map((k) => D.readCache(raw({ overrideId: '12', plannableId: 9, got: '18' }), 1).items[0][k]), [12, 9, 18]);
   assert.equal(D.readCache(raw({ got: {} }), 1).items[0].got, null);
 });
+
+test('iter 48 views: Tonight to 6 AM by clock, Before the next exam, Missing with old and closed last', () => {
+  const t = new Date(2026, 11, 13, 20), d = (h, day = 13) => new Date(2026, 11, day, h);
+  const w = (id, due, x = {}) => ({ id, type: 'assignment', title: id, course: 'C', courseId: 1, due, done: false, ...x });
+  const exam = { id: 'exam', type: 'calendar_event', title: 'CHM 141 Final Exam', course: 'C', courseId: 1, due: d(9, 16), end: d(11, 16), done: false };
+  const items = [w('late2', d(9, 13)), w('night', d(23)), w('early', d(5, 14)), w('after6', d(7, 14)), w('wed', d(12, 15)), w('donew', d(22), { done: true }),
+    w('old', new Date(2026, 10, 1, 9)), w('flag', d(21, 14), { missing: true }), { ...exam, id: 'run', title: 'Midterm Exam', due: d(19), end: d(21) }, { ...exam, id: 'long', title: 'Take-home exam', due: d(9), end: d(9, 15) }, exam];
+  const ex = D.nextExam(items, t), v = D.views(items, t, ex);
+  assert.equal(ex.id, 'exam');
+  assert.deepEqual(v.tonight.map((i) => i.id), ['run', 'night', 'early']);
+  assert.deepEqual(v.before.map((i) => i.id), ['late2', 'night', 'early', 'after6', 'flag', 'wed']);
+  assert.deepEqual(v.missing.map((i) => i.id), ['late2', 'flag', 'old']);
+  assert.deepEqual(D.views(items, t).before, []);
+});
+
+test('fix 48: views keep ticked rows until the next load; Missing holds every old or closed item, undated too', () => {
+  const t = new Date(2026, 11, 13, 20), w = (id, due, x = {}) => ({ id, type: 'assignment', title: id, course: 'C', courseId: 1, due, done: false, ...x });
+  const items = [w('undated', null, { lockAt: new Date(2026, 11, 10) }), w('old', new Date(2026, 10, 1)), w('late', new Date(2026, 11, 12, 9)), w('night', new Date(2026, 11, 13, 23))];
+  assert.deepEqual(D.views(items, t).missing.map((i) => i.id), ['late', 'undated', 'old']);
+  const ex = { id: 'x', type: 'quiz', title: 'Final Exam', course: 'C', courseId: 1, due: new Date(2026, 11, 15, 9), done: false };
+  const ticked = items.map((i) => ({ ...i, done: true })).concat(ex), keep = new Set(['old', 'late', 'night']), v = D.views(ticked, t, ex, keep);
+  assert.deepEqual([v.missing.map((i) => i.id), v.tonight.map((i) => i.id), v.before.map((i) => i.id)], [['late', 'old'], ['night'], ['late', 'night']]);
+  const none = D.views(ticked, t, ex);
+  assert.deepEqual([none.missing, none.tonight, none.before], [[], [], []]); // after the next load: gone
+});

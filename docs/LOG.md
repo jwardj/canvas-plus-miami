@@ -645,3 +645,20 @@ Newest at the bottom. One entry per run, written by the orchestrator.
 - Screens: docs/screens/iter-47-light.png
 - Decided without Josh: committed the dead run's work as-is after the tests and screenshots passed, per ITERATE step 1; moved the Now item to Shipped. Manifest 0.2.39 → 0.2.40.
 - Next candidates: Exam trust, round 2; Done fold, Peek and redraw focus.
+
+## Iteration 48: Views, one tap from what matters (2026-12-13 13:33)
+- Why: full review panel (`## Now` was empty). ux-researcher (deep-dive: the Canvas Student mobile To-do screen; 8.6.0 added date-range and show-completed filters, and its Weekly Summary splits Missing from Upcoming) found the list runs past 1500px across eight groups and three folds (ux48). The product-manager picked view tabs, with a "Before your next exam" view no competitor has. Wrong-data riders: ticking "Final Exam Part 1" hid the final's time and room (qa48 #1); six real exam titles vanished, e.g. "Exam 1 Location TBD" (qa48 #2, review48 #3); a running exam with no link disappeared from the top (review48 #1).
+- Shipped:
+  - A row of tabs under the big button: All, Tonight, Before ECE 304 Midterm 2, Missing, Done, each with its count. Search and the course filter work inside every tab.
+  - Missing gathers everything overdue, including old or closed work that used to hide in a fold; Done replaces the "Done this week" fold. A row ticked in any tab stays there, ticked, until the next load.
+  - Handing in Part 1 of a two-part final keeps the final's time and room, and "Exam 1 Location TBD"-style finals count again.
+- Checks: tests 138→142/142 (also TZ=America/Los_Angeles). src 1907→1907 lines (two folds deleted). ui-designer: checks 1-2 pass, slop 1.5→1.5, no banned-list hits. qa-expert first pass: 1, 3, 4, 5 pass, 2 failed (an undated closed item and ticked old work were unreachable; tab rows gave events a checkbox; six notice titles like "Exam 1 Ends Dec 5" became exams). One fix round by the frontend-developer fixed all of these plus ui-designer's "Sat, 8:00 AM on a Sunday" date in Before/Tonight. I re-verified it myself (26 exam/notice titles, tests, screenshots, the Before tab) and didn't re-run the reviewers. a11y: tabs are role=tablist with a roving tabindex, one tab stop, Left/Right select; white on Miami Red 6.0:1.
+- Screens: docs/screens/iter-48-light.png
+- Decided without Josh:
+  - Role subagent types weren't available, so each role ran as a general-purpose agent told to read its full role file first.
+  - Recovered iteration 47 first (lock from 09:02 was over 3 h old; tests and screenshots passed) and committed it separately.
+  - Tonight ends at 6 AM tomorrow (PM), not 9 AM (ux). All no longer lists old or closed work; it lives in Missing. Before covers overdue work too, so it can repeat in Missing.
+  - Notice rule: "Final Exam Period 4" is an exam (only a bare number follows); "Midterm Exam Period 2 Section B" and "Exam 3 Location: Pearson 128" are notices.
+  - I set the tab counts in ink-2 so "Midterm 2 8" reads as a name and a count, and converted test/core.test.js back to CRLF after the developer's edit turned it to LF.
+  - Manifest 0.2.40 → 0.2.41.
+- Next candidates: Button and headline agree (ui48 #1, ux48 #1 #2); Exam schedule reads whole (ui48 #5, a11y48 #3 #4).
