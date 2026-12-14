@@ -4,7 +4,7 @@
 :host {
   --red: #c41230;     /* Miami Red: band, the big button, selected filters, today marker */
   --bg: #fff;         /* White: panel, as on miamioh.edu */
-  --band: #edece2;    /* Light Tan: the campus band and runway wells, as Miami's section bands */
+  --band: #edece2;    /* Light Tan: the campus band and the map's heaviest day, as Miami's section bands */
   --ink: #000;        /* Black: text */
   --ink-2: #666666;   /* Medium Gray: secondary text, 5.7:1 on white, 4.8:1 on Light Tan */
   --rule: #ccc9b8;    /* Medium Tan: dividers, control borders */
@@ -111,13 +111,6 @@ header :focus-visible { outline-color: #fff; }
 .fb button:hover { color: var(--ink); border-bottom-color: transparent; } .fb button[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 700; }
 .sq { display: block; height: 10px; margin-bottom: 3px; background: var(--band); box-shadow: inset 0 0 0 1px var(--c); } /* the track reads in dark too */
 .sq::before { content: ""; display: block; width: var(--f); height: 100%; background: var(--c); }
-/* Exam schedule: one ruled row per exam behind its course-colour rule, as task rows. Narrow: two lines, when and exam over what's before it. */
-.xs { margin: -4px 0 14px; container-type: inline-size; }
-.xr { display: grid; grid-template-columns: 13em minmax(0, 1.4fr) minmax(0, 1fr) 7em; gap: 0 12px; padding: 3px 0 3px 10px; border-left: 3px solid var(--c); border-bottom: 1px solid var(--rule); font-size: 13px; line-height: 18px; color: var(--ink-2); }
-.xr b { color: var(--ink); font-size: 14px; } .xn > span { white-space: nowrap; } .xb { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .xd, .xl { color: var(--ink); font-variant-numeric: tabular-nums; } .xl { font-weight: 600; text-align: right; }
-@container (max-width: 560px) { .xr { grid-template-columns: 10.5em minmax(0, 1fr) auto; } .xd { grid-row: span 2; } .xb { grid-column: 2; } .xn { grid-column: 2 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
-/* Rendered in both columns: under the bar when narrow, heading the right column when wide. */
-@container (max-width: 959.98px) { .side > .xsec { display: none; } .side > .xsec + * { margin-top: 0; padding-top: 0; border-top: 0; } }
 .cw { color: var(--ink-2); }
 .fl button, .remind button { padding: 0; border: 0; }
 /* Plan the rest: inline, one item at a time, between two rules. */
@@ -129,24 +122,24 @@ header :focus-visible { outline-color: #fff; }
 .wb [data-act="walk-done"] { margin-left: auto; }
 .note { margin: 8px 0; font-size: 13px; color: var(--ink-2); }
 
-/* Runway: 14 days of open work. Bar height = share of points, so heavy days look heavy. */
-.runway { list-style: none; margin: 0 0 14px; padding: 0; display: grid; grid-template-columns: repeat(14, 1fr); gap: 3px; }
-.day, .dbtn { display: flex; flex-direction: column; gap: 4px; }
-button.dbtn { width: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
-button.dbtn:hover .dl { color: var(--ink); text-decoration: underline; }
-.day:not(.today) button.dbtn:hover .stack { box-shadow: inset 0 0 0 1px var(--ink-2); }
-.stack { height: 56px; display: flex; flex-direction: column-reverse; gap: 2px; padding: 3px; background: var(--band); }
-.wknd .stack { background: transparent; box-shadow: inset 0 0 0 1px var(--band); }
-.today .stack { box-shadow: inset 0 0 0 2px var(--red); }
-.bar { height: max(4px, var(--h)); background: var(--c); flex: none; max-height: 100%; }
-.bar.pl { background: transparent; box-shadow: inset 0 0 0 2px var(--c); } /* planned: outlined */
-.dl { display: flex; justify-content: center; gap: 3px; font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.today .dl { color: var(--ink); font-weight: 700; }
-.today .dl span { color: var(--bad); }
-.heavy { margin: -6px 0 14px; font-size: 13px; color: var(--ink-2); }
-.heavy:has(+ .heavy) { margin-bottom: 0; }
-.heavy + .heavy { margin-top: 2px; }
-.heavy.over { color: var(--ink); font-weight: 700; }
+
+/* Finals map: 14 days in one strip, 7 x 2 when narrow. Exam blocks behind a course-colour edge, then open work as chips, taller with more points.
+   Today: a Miami Red top rule. Heaviest: Light Tan and the word. Pressed (the list shows that day): the day label solid red, as day tabs. */
+.map { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 3px; }
+.map button { display: flex; flex-direction: column; gap: 3px; width: 100%; height: 100%; padding: 0 0 4px; border-top-width: 3px; background: var(--bg); text-align: left; font-size: 12px; line-height: 1.25; }
+.map .today { border-top-color: var(--red); } .map .today .dl { color: var(--bad); }
+.map .heavy { background: var(--band); box-shadow: inset 0 0 0 1px var(--ink-2); }
+.dl { padding: 2px 4px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dl span { display: block; font-weight: 400; color: var(--ink-2); }
+.map [aria-pressed="true"], .map [aria-pressed="true"]:hover { border-color: var(--red); }
+.map [aria-pressed="true"] :is(.dl, .dl span) { background: var(--red); color: #fff; }
+.xb { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin: 0 3px; padding: 2px 4px; border: 1px solid var(--ink-2); border-left: 4px solid var(--c); background: var(--bg); overflow-wrap: break-word; }
+.xb b { display: block; }
+.chip { margin: 0 3px; padding: 1px 4px; min-height: calc(2.5em + 2px + var(--h) * 0.5px); border-left: 3px solid var(--c); background: var(--band); overflow-wrap: break-word; }
+.chip span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } /* points add height under 2 lines of title */
+.heavy .chip { background: var(--bg); }
+.mshow { margin: -8px 0 14px; font-size: 13px; color: var(--ink-2); } .mshow button { padding: 0; border: 0; color: var(--ink); font-weight: 600; text-decoration: underline; }
+@container (max-width: 640px) { .map { grid-template-columns: repeat(7, minmax(0, 1fr)); } .map button { font-size: 11px; } .map :is(.xb, .chip) { margin: 0; padding-inline: 3px 1px; overflow-wrap: normal; hyphens: auto; } .xb b { white-space: nowrap; } }
 
 /* List */
 .group { border-top: 1px solid var(--rule); }
@@ -195,11 +188,6 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .remind input { margin: 0; accent-color: var(--ink); }
 .side { margin: 8px -24px 0; padding: 22px 24px 20px; background: var(--band); border-top: 1px solid var(--rule); }
 .side > * + * { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--rule); }
-/* The runway on the tan column: white wells, stacked day labels so 14 days fit. */
-.side .stack { background: var(--bg); }
-.side .wknd .stack { background: transparent; box-shadow: inset 0 0 0 1px var(--rule); }
-.side .dl { flex-direction: column; align-items: center; gap: 0; line-height: 1.25; }
-.side .heavy { margin-bottom: 0; }
 /* Ask on a row: there for the keyboard, shown on hover or focus so rows stay quiet. The default role is first, in ink. */
 .asks { display: inline-flex; gap: 10px; }
 /* Visually hidden (clip, still in the tab order and read by screen readers) until the row is hovered or holds focus; touch shows them. */
@@ -247,8 +235,6 @@ button.ics[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
 @container (min-width: 960px) {
   .docket { max-width: none; }
   .cols { display: grid; grid-template-columns: minmax(0, 1fr) 38%; column-gap: 24px; align-items: start; }
-  .work > .xs { display: none; }
-  .xsec .xs { margin: 10px 0 0; }
   .work { grid-column: 1; grid-row: 1; }
   .side, .peek { grid-column: 2; grid-row: 1; }
   .peek { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; margin: 0; }
@@ -290,8 +276,6 @@ button.ics[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
   .find input { width: 100%; }
   .row { grid-template-columns: 20px 3px 1fr auto; }
   .pts { display: none; }
-  .runway { grid-template-columns: repeat(7, 1fr); }
-  .day:nth-child(n + 8) { display: none; }
   .ev { grid-template-columns: 64px 1fr 96px; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }

@@ -37,7 +37,7 @@
     shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><div class="app"></div><span class="sr" role="status" aria-live="polite"></span>`;
     const app = shadow.querySelector('.app'), say = (m) => { shadow.querySelector('[role="status"]').textContent = m; };
     const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', at: 0, error: '', loading: true, saving: {}, saved: {},
-      cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', remind: false, keep: new Set(), badPh: new Set(), people: [], pat: 0, popen: {}, copied: '', target: D.target(localStorage.getItem('docket:target')), plans: {}, planKey: null, walk: null, weekAll: false, peek: null, view: 'all', skip: [] }; // skip: "Not now" ids this session, in the order skipped
+      cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', remind: false, keep: new Set(), badPh: new Set(), people: [], pat: 0, popen: {}, copied: '', target: D.target(localStorage.getItem('docket:target')), plans: {}, planKey: null, walk: null, weekAll: false, peek: null, view: 'all', skip: [], mday: '' }; // skip: "Not now" ids this session, in the order skipped
     let det = new Map(); // Peek: item id -> null (loading), {d} or {err}; a new map on every load and sign-out
     // Reads one item's details into the map current when it starts, so an answer that lands after a refresh never fills the new map.
     const fetchDet = (it) => { const m = det; if (!detail || !D.detailUrl(it) || m.has(it.id)) return;
@@ -206,26 +206,6 @@
         <div class="wb">${it ? D.planDays(it, t).map((d) => `<button type="button" data-act="walk" data-day="${d}">${esc(dayLabel(d, t))}</button>`).join('') + '<button type="button" data-act="walk" data-day="">Skip</button>' : ''}<button type="button" data-act="walk-done">Done</button></div></div>`;
     }
 
-    function runway(items, t) {
-      const ds = D.days(items, t, 14), h = D.heaviest(ds), load = D.planLoad(state.items, plans, t, 14), over = D.overloaded(load); // planned: all courses, so a filter never hides an over-full day
-      const wt = (l) => l.reduce((s, i) => s + Math.max(5, i.points || 0), 0), bar = (it, pl) => `<span class="bar${pl ? ' pl' : ''}" style="--c:${esc(colorOf(it))};--h:${(Math.max(5, it.points || 0) / max) * 100}%" title="${esc(`${pl ? 'Planned: ' : ''}${it.course}: ${it.title}`)}"></span>`;
-      const max = Math.max(1, ...ds.map((d, i) => wt(d.items) + wt(load[i].items)));
-      const dname = (d) => `${wdFmt.format(d)} ${d.getDate()}`;
-      return `<ol class="runway" aria-label="Open work over the next 14 days">${ds.map((d, i) => {
-        const wk = d.date.getDay() % 6 === 0 ? ' wknd' : '';
-        const label = d.date.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
-        const bars = d.items.map((it) => bar(it)).join('') + load[i].items.map((it) => bar(it, true)).join(''), pc = load[i].items.length ? `, ${load[i].items.length} planned` : ''; // planned sits on top, outlined
-        const inner = `<span class="stack">${bars}</span>
-          <span class="dl"><span>${d.date.toLocaleDateString(undefined, { weekday: 'short' })}</span>${d.date.getDate()}</span>`;
-        // A day with work is a button that jumps to its first item in the list below.
-        return `<li class="day${i === 0 ? ' today' : ''}${wk}">${d.items.length
-          ? `<button type="button" class="dbtn" data-act="day-${i}" data-id="${esc(d.items[0].id)}" aria-label="${esc(`${label}: ${d.items.length} due${pc}. Go to ${d.items[0].title}`)}">${inner}</button>`
-          : `<span class="dbtn" role="img" aria-label="${esc(`${label}: nothing due${pc}`)}">${inner}</span>`}</li>`;
-      }).join('')}</ol>${[h && !over ? `Heaviest: ${dname(h.date)}, ${h.count} things${h.points ? `, ${h.points} pts` : ''}` : '',
-        over ? `${dname(ds[over.i].date)}: ${over.count} planned${over.points ? `, ${over.points} pts` : ''}. Move one?` : '',
-        load.some((d) => d.items.length) ? 'Outlined: planned. Solid: due.' : ''].filter(Boolean).map((l) => `<p class="heavy${l.endsWith('?') ? ' over' : ''}">${esc(l)}</p>`).join('')}`;
-    }
-
     const code = (e) => (e.courseId != null ? labels.get(D.courseKey(e)) ?? e.course : /^[A-Z]{2,4} ?\d{3}[A-Z]?\b/.exec(e.title)?.[0] ?? D.examName(e)); // personal: "CHM 141" from the title
     const xname = (e, c = code(e)) => `${D.examName(e).startsWith(c) ? '' : `${c} `}${D.examName(e)}`;
     // Finals mode lists day by day: the heading is the day ("Today", "Sun Dec 20"), each exam a quiet line under it ("CHM 141 Final Exam, 8 AM, Benton 102").
@@ -240,18 +220,23 @@
       let j = i; while (free(gs[j + 1])) j++;
       return `<p class="free">${esc(`${dn(g)}${j > i ? ` to ${dn(gs[j])}` : ''}: free`)}</p>`;
     }
-    // Exam schedule: one ruled row per exam, soonest first: when ("Mon Dec 21, 8 AM"; a quiz alone "Mon Dec 21, due 11:59 PM"),
-    // the exam and room (within 3 h, room and "in 57 min" in red), the open work due before it (D.board), what's left.
     const ticking = (l) => l.map((i) => (i.id in state.saving ? { ...i, done: state.saving[i.id] } : i)); // a tick counts before Canvas answers
     const nm = (i) => (D.isExam(i) ? D.examName(i) : D.dropCode(i.title)); // qa51 #5: "Read Ch. 4, 5, and 6: answer questions" stays whole
     const bname = (i) => { const x = D.dropCode(i.title); return x.split(':')[0] || x; };
-    function boardHtml(f, t) {
-      return `<ul class="xs" aria-label="Your exams">${D.board(f, ticking(state.items), t).map(({ e, before, pts }) => { const ms = e.due - t, soon = ms > 0 && ms <= 3 * 36e5;
-        const w = D.examWhen(e, t), at = ms <= 0 ? w[0].toUpperCase() + w.slice(1) : `${D.dateOf(D.dueDay(e.due, e.type === 'calendar_event'))}, ${w}`, room = [e.location, soon && D.relative(e.due, t)].filter(Boolean).join(', ');
-        return `<li class="xr" style="--c:${esc(colorOf(e))}">
-          <span class="xd">${esc(at)}</span><span class="xn"><b>${esc(xname(e))}</b>${room ? `, <span${soon ? ' class="bad"' : ''}>${esc(room)}</span>` : ''}</span>
-          <span class="xb">${esc(before.length ? `Before it: ${before.map((i) => `${bname(i)}${i.due < t ? ' (late)' : ''}`).join(', ')}` : 'Nothing left before it')}</span>
-          <span class="xl">${esc(before.length ? `${before.length} left${pts ? `, ${pts} pts` : ''}` : '')}</span></li>`; }).join('')}</ul>`;
+    // Finals map: the next 14 days, each an aria-pressed button that filters the list to its day. Exam blocks (course, time; what's left before it
+    // in the name) over the day's open work as chips, taller with more points. The heaviest day (D.heaviest) says so in words as well as shading.
+    function mapHtml(ds, t) {
+      const bf = new Map(D.board({ row: ds }, ticking(state.items), t).map((b) => [b.e, b]));
+      const pts = ds.map((d) => D.r2(d.items.reduce((s, i) => s + (+i.points || 0), 0))), h = D.heaviest(ds);
+      return `<ol class="map" aria-label="The next 14 days. Pick a day to show only its work.">${ds.map((d, i) => { const k = D.ymd(d.date), heavy = h?.date === d.date;
+        const xs = d.exams.map((e) => { const b = bf.get(e), c = code(e), n = xname(e).slice(c.length).trim(), at = D.examWhen(e, t).replace(/^due /, ''), w = `${at} ${n}`; // shown: the time first, so a clamp never hides it
+          const l = `${c} ${n} ${at}${b.before.length ? ` (before it: ${b.before.length} left${b.pts ? `, ${b.pts} pts` : ''})` : ''}`;
+          return [l, `<span class="xb" style="--c:${esc(colorOf(e))}" title="${esc(l)}"><b>${esc(c)}</b> ${esc(w)}</span>`]; });
+        const label = `${D.dateOf(d.date)}: ${[...xs.map(([l]) => l), `${d.items.length} item${d.items.length === 1 ? '' : 's'}${pts[i] ? `, ${pts[i]} pts` : ''}`].join(', ')}${heavy ? ', heaviest' : ''}`;
+        return `<li><button type="button" class="${i ? '' : 'today'}${heavy ? ' heavy' : ''}" data-act="mday-${k}" aria-pressed="${state.mday === k}" aria-label="${esc(label)}">
+          <span class="dl">${esc(`${wdFmt.format(d.date)} ${d.date.getDate()}`)}${heavy ? '<span>Heaviest</span>' : ''}</span>${xs.map(([, h]) => h).join('')}
+          ${d.items.map((it) => `<span class="chip" style="--c:${esc(colorOf(it))};--h:${Math.min(100, +it.points || 0)}" title="${esc(`${it.title}${it.points ? `, ${+it.points} pts` : ''}`)}"><span>${esc(bname(it))}</span></span>`).join('')}</button></li>`; }).join('')}</ol>
+        ${state.mday ? `<p class="mshow">${esc(`Showing ${D.dateOf(D.ymdDate(state.mday))} only.`)} <button type="button" data-act="mday-">Show all days</button></p>` : ''}`;
     }
 
     function campusHtml(t) {
@@ -383,20 +368,24 @@
       walkIds = D.unplanned(items, plans, t).map((i) => i.id);
       // Do this now (D.picks): one ranking drives the headline clause, the card, the red button and the Corn Yellow row. "Not now" sends a pick to the back.
       const ps = D.picks(items, t), [top, then] = ps.filter((i) => !state.skip.includes(i.id)).concat(state.skip.map((id) => ps.find((i) => i.id === id)).filter(Boolean));
-      const run = D.examsOpen(items, t)[0], lq = run && D.examQuiz(items, run, t); // the running exam's own quiz keeps its row in finals mode
-      // Finals week: Miami's exam week is on today, or 2+ finals in 10 days. Then the exam schedule takes the runway's place.
+      // Finals week: Miami's exam week is on today, or 2+ finals in 10 days. Then the list goes day by day.
       const listed = state.at && !(state.error && !state.items.length);
       const fall = listed ? D.finals(state.items, t, { examWeek: !!C && C.examWeek(state.cdates, t) }) : null; // all courses decide; a filter narrows the row
       const fin = state.course ? D.finalsIn(fall, (i) => D.courseKey(i) === state.course) : fall;
       const s = D.summary(items, t);
       // Events aren't work: no row, no checkbox. Each open one is a quiet line in its group's header; the leading exam shows only up top.
+      // The map's day (state.mday) shows exactly what its column counts (plus rows ticked there since the load), after the tabs are counted.
+      const ds = listed ? D.days(items, t, 14) : [], md = ds.find((d) => D.ymd(d.date) === state.mday); if (!md) state.mday = ''; // a picked day now past
+      const dset = md ? D.dayIds(md) : new Set();
+      const onDay = (i) => dset.has(i.id) || (state.keep.has(i.id) && !!i.due && D.ymd(D.dueDay(i.due)) === state.mday);
       const lab = (i) => labels.get(D.courseKey(i)) ?? i.course, sq = D.search(items, state.q, lab);
-      const gs = D.groups(sq, t, { keep: state.keep, plans: state.plans, row: fin && !state.q.trim() ? fin.row : null, open: lq?.id })
-        // raw plans: a row ticked in Planned for today stays there. Search narrows the list only, not the headline or runway.
-        // An exam on a finals day is a quiet line under its day (ex; the open exam only up top): groups() leaves it out of the rows, except the running exam's own quiz.
-        .map((g) => ({ ...g, ex: g.day ? g.day.exams.filter((e) => e.id !== top?.id) : [], evs: g.items.filter((i) => i.type === 'calendar_event' && !i.done && i !== top),
+      const mk = (l, row) => D.groups(l, t, { keep: state.keep, plans: state.plans, row, open: ps.exam.keys().next().value?.id }) // a stand-in quiz keeps its row
+        // raw plans: a row ticked in Planned for today stays there. Search and the map's day narrow the list only, not the headline or map.
+        // An exam on a finals day is a day of its own (groups() leaves it out of the rows, except the stand-in quiz); the map says it, so no line here.
+        .map((g) => ({ ...g, ex: g.day && !listed ? g.day.exams.filter((e) => e.id !== top?.id) : [], evs: g.items.filter((i) => i.type === 'calendar_event' && !i.done && i !== top),
           items: g.items.filter((i) => i.type !== 'calendar_event' || i.done) })) // a done event keeps its row, so it can be unticked
         .filter((g) => g.items.length || g.evs.length || g.day); // old or closed work lives in Missing
+      const gs = mk(sq, fin && !state.q.trim() ? fin.row : null), dg = state.mday ? mk(sq.filter(onDay), null) : gs;
       const where = state.course ? ` in ${esc(labels.get(state.course))}` : '', all = D.summary(state.items, t).week;
       // One clause: the overdue count, else the week. The pick follows it as the card.
       const sentence = (s.overdue ? ((o) => `<span class="bad">${esc(o[0])}</span>${esc(o[1])}`)(D.overdueLine(items, t))
@@ -415,26 +404,25 @@
       const tabs = [['all', 'All', gs.flatMap((g) => g.items), ''], ['before', ex && `Before ${xname(ex)}`, v.before, 'planned'], ['missing', 'Missing', v.missing, 'overdue'], ['done', 'Done', v.done, 'done']]
         .filter(([k, l, x]) => k === 'all' || (l && x.length)), vt = tabs.find(([k]) => k === state.view) || tabs[0]; state.view = vt[0];
       const tabHtml = `<div class="tabs" role="tablist" aria-label="Show">${tabs.map(([k, l, x]) => `<button type="button" role="tab" id="dk-t-${k}" data-act="view-${k}" aria-controls="dk-view" aria-selected="${k === state.view}" tabindex="${k === state.view ? 0 : -1}">${esc(l)} <span class="n">${x.length}</span></button>`).join('')}</div>`;
-      const list = state.view === 'all' ? gs.map((g, i) => groupHtml(g, i, t)) : [`<ul class="vlist">${vt[2].map((it) => row(it, vt[3], top && it.id === top.id, t)).join('')}</ul>`];
+      const vl = vt[2].filter((i) => !state.mday || onDay(i)), list = state.view === 'all' ? dg.map((g, i) => groupHtml(g, i, t)) : vl.length ? [`<ul class="vlist">${vl.map((it) => row(it, vt[3], top && it.id === top.id, t)).join('')}</ul>`] : [];
 
       const key = shadow.activeElement && keyOf(shadow.activeElement); // only move focus that was already in the panel
       const tops = ['.side', '.campus'].map((q) => shadow.querySelector(q)?.scrollTop || 0); // the right column keeps its scroll
       // The bar counts every course through finals' last exam day (else 7 days); a tick fills its segment at once.
-      const pc = listed ? D.perCourse(ticking(state.items), t, state.target, fall ? Math.max(7, fall.row.length) : 7).map((c) => ({ ...c, code: labels.get(String(c.id)) ?? c.code })) : [], inList = new Set(pc.map((c) => String(c.id)));
+      const pc = listed ? D.perCourse(ticking(state.items), t, state.target, fall ? Math.max(7, fall.row.length) : 7, new Set([...state.keep, ...Object.keys(state.saving)])).map((c) => ({ ...c, code: labels.get(String(c.id)) ?? c.code })) : [], inList = new Set(pc.map((c) => String(c.id)));
       const cs = pc.concat(listed ? state.people.filter((c) => !inList.has(String(c.id))).map((c) => ({ id: c.id, code: labels.get(String(c.id)) ?? c.code, score: null })) : [])
         .map((c) => ({ ...c, color: colorOf(c.first || { courseId: c.id }) })); // instructors but nothing listed: a block with just the fold, no filter
       // The next 24 hours: one line of stops by clock ("5 PM Proposal memo 50 pts", "Mon 9 AM Take-home midterm exam closes", "started 5 PM Final Exam"), red within 6 h; each opens Peek.
       // The pick (or the exam its quiz stands in for) is said once, on the card, never again as a stop.
-      const day = listed ? D.next24(items, t).filter((i) => i !== top && !(top && top === lq && i === run)) : [], stop = (i, a = D.stopAt(i, t), ev = i.type === 'calendar_event', st = ev && i.due < t && !(i.end > i.due)) =>
+      const day = listed ? D.next24(items, t).filter((i) => i !== top && i !== ps.exam.get(top)) : [], stop = (i, a = D.stopAt(i, t), ev = i.type === 'calendar_event', st = ev && i.due < t && !(i.end > i.due)) =>
         `<button type="button" class="stop${a - t <= 6 * 36e5 ? ' bad' : ''}" data-pk="${esc(i.id)}" data-k="${esc(`s24:${i.id}`)}">${esc(`${i.allDay ? 'all day' : `${st ? 'started ' : ''}${D.dayAt(a, t, ev)}`} ${nm(i)}${st ? '' : i.due < t ? ' closes' : i.points ? ` ${+i.points} pts` : ''}`)}</button>`;
       // The card: the pick's title in the headline area, then course, points and why it's first; Open (the one red block), Mark done (the rows' own save), Not now.
       const card = top ? `<div class="now" role="group" aria-labelledby="dk-now"><p class="nt" id="dk-now">Do this now: <b>${esc(nm(top))}</b></p>
-        <p class="nw">${esc(`${lab(top)}${top.points ? `, ${+top.points} pts` : ''}. ${D.reason(top, t)}.`)}</p>
+        <p class="nw">${esc(`${lab(top)}${top.points ? `, ${+top.points} pts` : ''}. ${D.reason(top, t, ps.exam.get(top))}.`)}</p>
         <p class="na">${top.url ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(top.url)}">Open<span class="sr"> ${esc(top.title)}</span></a></span>` : ''}
         ${top.type === 'calendar_event' ? '' : `<label class="chk"><input type="checkbox" data-pd="${esc(top.id)}" data-k="${esc(`now-done:${top.id}`)}" ${top.id in state.saving ? 'checked aria-disabled="true"' : ''}> Mark done</label>`}
         ${then ? `<button type="button" data-act="skip" data-skip="${esc(top.id)}">Not now</button>` : ''}</p>${then ? `<p class="nw">${esc(`then: ${nm(then)}`)}</p>` : ''}</div>` : '';
-      // Wide: the exam schedule heads the right column, so the list starts right under the one next thing; narrow: under the bar.
-      const side = (fall ? `<section class="xsec" aria-labelledby="dk-exams"><div class="sec-head"><h3 id="dk-exams">Your exams</h3></div>${boardHtml(fall, t)}</section>` : '') + coursesHtml(cs, t, fin) + (listed && !fin ? `<div class="ahead">${runway(items, t)}</div>` : '') + campusHtml(t);
+      const side = coursesHtml(cs, t, fin) + campusHtml(t);
       app.innerHTML = `<section class="docket" aria-label="Docket: everything due">
         <header>
           <div><h2 class="mark">Docket</h2><div class="who">Unofficial student tool. Your Canvas data stays in this browser.</div></div>
@@ -444,18 +432,17 @@
             </label>
           </div>
         </header>
-        <div class="cols">${peekHtml(t)}<div class="work">
         ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ''}
-        ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>${card}`}
+        ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>${card}${listed ? mapHtml(ds, t) : ''}`}
+        <div class="cols">${peekHtml(t)}<div class="work">
         ${state.error && !state.items.length ? '' : `${finHtml(cs, t, fall && D.dateOf(D.ymdDate(fall.row.at(-1).day)), plan)}
         ${day.length ? `<p class="day24" role="group" aria-labelledby="dk-24"><span id="dk-24">Next 24 hours:</span> ${day.map((i) => stop(i)).join(', ')}</p>` : ''}
         ${walkHtml(t)}
         ${state.at ? tabHtml : ''}
-        ${fall ? boardHtml(fall, t) : ''}
         ${state.mpartial ? '<p class="note">Some overdue work couldn\'t load. Refresh to try again.</p>' : ''}
 `}
         <div role="tabpanel" id="dk-view" aria-labelledby="dk-t-${state.view}">${list.length ? '<h3 class="sr">Your work</h3>' : ''}${list.join('')}
-        ${gs.length || state.view !== 'all' ? '' : state.q.trim() ? `<p class="empty">Nothing matches "${esc(state.q.trim())}".</p>` : state.loading || state.error || state.mpartial ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
+        ${list.length ? '' : state.mday ? '<p class="empty">Nothing due that day.</p>' : state.q.trim() ? `<p class="empty">Nothing matches "${esc(state.q.trim())}".</p>` : state.loading || state.error || state.mpartial ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
         </div>${state.error && !state.items.length ? '' : sinceHtml(t)}${utilHtml(t, status)}
         </div>${side ? `<div class="side">${side}</div>` : ''}</div>
       </section>`;
@@ -601,7 +588,7 @@
       }
       if (act === 'walk-done') closeWalk();
       if (act === 'skip') { const id = e.target.closest('[data-skip]').dataset.skip; state.skip = state.skip.filter((x) => x !== id).concat(id); render(); say('Skipped for now'); }
-      if (act.startsWith('day-')) jump(e.target.closest('[data-act]').dataset.id);
+      if (act.startsWith('mday-')) { const k = act.slice(5); state.mday = state.mday === k ? '' : k; render(); }
       if (act === 'dismiss') { seenReset(); render(); (shadow.querySelector('[data-act="go"]') || shadow.querySelector('[data-act="refresh"]')).focus(); }
     });
 

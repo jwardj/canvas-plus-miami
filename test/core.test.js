@@ -37,6 +37,15 @@ test('runway buckets open work by day', () => {
 });
 
 
+test('heaviest: most points among days with 2+ items, null when nothing stands out', () => {
+  const day = (d, ...pts) => ({ date: new Date(2026, 11, d), items: pts.map((points) => ({ points })) });
+  assert.deepEqual(D.heaviest([day(11, 60), day(12, 10, 20), day(14, 50, 40)]), { date: new Date(2026, 11, 14), count: 2, points: 90 });
+  assert.equal(D.heaviest([day(11, 100), day(14, 1, 1)]), null); // a lone 100-pt day outweighs it
+  assert.equal(D.heaviest([day(11, 100), day(12, 50)]), null); // no day has 2 items
+  assert.equal(D.heaviest([day(12, 10, 20), day(14, 20, 10)]), null); // tie
+  assert.equal(D.heaviest([day(12, null, null, null), day(14, null, null)]).count, 3); // no points: most items wins
+});
+
 test('helpers', () => {
   assert.equal(D.nextLink('<https://x/api?page=2>; rel="next", <https://x/api?page=5>; rel="last"'), 'https://x/api?page=2');
   assert.equal(D.nextLink('<https://x/api?page=5>; rel="last"'), null);
@@ -482,8 +491,8 @@ test('progress: one set, open and done work due from 6 days ago through day 6', 
   assert.deepEqual([pr(nine, three), pr([{ ...nine[0], done: true }], three)], [{ done: 0, total: 1, missing: 0 }, { done: 1, total: 1, missing: 0 }]);
   const ticked = items.map((i) => (i.title.startsWith('Homework 11') ? { ...i, done: true } : i)); // the fixture's overdue HW 11, ticked
   assert.deepEqual([pr(ticked).done, pr(ticked).total], [6, 17]);
-  // qa51 #1: done work counts under the open rule, so work due 7+ days ago counts done as it did open; 4+ weeks late is in neither.
-  assert.deepEqual(pr([it({ done: true, due: new Date(2026, 11, 7, 9) }), it({ done: true, due: new Date(2026, 11, 9, 23, 59) }), it({ done: true, due: new Date(2026, 11, 4, 9) }), it({ done: true, due: new Date(2026, 10, 1) })]), { done: 3, total: 3, missing: 0 });
+  // iter 52: done work counts only if due or handed in within the last 7 days; 4+ weeks late is in neither.
+  assert.deepEqual(pr([it({ done: true, due: new Date(2026, 11, 7, 9) }), it({ done: true, due: new Date(2026, 11, 9, 23, 59) }), it({ done: true, due: new Date(2026, 11, 4, 9) }), it({ done: true, due: new Date(2026, 10, 1) })]), { done: 2, total: 2, missing: 0 });
   // The bar's open count is the headline's week number plus its overdue count (all of the fixture's is under 7 days late), all day long.
   for (let h = 0; h < 48; h += 1.5) { const t = new Date(+now + h * 36e5), p = D.progress(items, t), s = D.summary(items, t); assert.equal(p.total - p.done, s.week + s.overdue, `at +${h} h`); }
   assert.deepEqual(D.progress(items, now).items.map((i) => i.due), D.progress(items, now).items.map((i) => i.due).sort((a, b) => a - b)); // by due, for the bar
@@ -550,17 +559,6 @@ test('countdown: today, tomorrow, in N days, blank once past', () => {
   assert.equal(D.countdown(new Date(2026, 11, 11, 9), now), '');
   assert.equal(D.countdown(null, now), '');
   assert.equal(D.countdown(new Date(NaN), now), '');
-});
-
-test('heaviest: most points among days with 2+ items, null when nothing stands out', () => {
-  const day = (d, ...pts) => ({ date: new Date(2026, 11, d), items: pts.map((points) => ({ points })) });
-  assert.deepEqual(D.heaviest([day(11, 60), day(12, 10, 20), day(14, 50, 40)]), { date: new Date(2026, 11, 14), count: 2, points: 90 });
-  assert.equal(D.heaviest([day(11, 100), day(14, 1, 1)]), null); // a lone 100-pt day outweighs it
-  assert.equal(D.heaviest([day(11, 100), day(12, 50)]), null); // no day has 2 items
-  assert.equal(D.heaviest([day(12, 10, 20), day(14, 20, 10)]), null); // tie
-  assert.equal(D.heaviest([day(12, null, null, null), day(14, null, null)]).count, 3); // no points: most items wins
-  // Fixture: day 4 (Tue 15 at the test's now) has Lab 11 (50) and Midterm 2 (100).
-  assert.deepEqual(D.heaviest(D.days(items, now)), { date: new Date(2026, 11, 15), count: 2, points: 150 });
 });
 
 test('isExam hyphens', () => {
@@ -808,7 +806,7 @@ test('iter 51: one ranking (picks): hard closes in 24 h and a running exam by ti
     'Problem set 13: Z-transform and ROC', 'Homework 11: Joint distributions', 'Peer review: two proposal memos', 'Email Prof. about final grade']);
   const wd = (d) => d.toLocaleDateString(undefined, { weekday: 'short' });
   assert.deepEqual(p.slice(0, 6).map((i) => D.reason(i, t(11, 13))), ['Due tonight 5 PM', 'Late window closes tonight 11:59 PM', 'Due tonight 11:59 PM', `Due ${wd(t(12, 9))} 9 AM`,
-    `Exam open to ${wd(t(12, 9))} 9 AM`, `Due ${wd(t(13, 9))} 11:59 PM, the most points per hour left`]);
+    `Exam open to ${wd(t(12, 9))} 9 AM`, `Due ${wd(t(13, 9))} 11:59 PM`]);
   // An exam event takes the lead within 2 h of its start (before work closing later), and while it runs; not 3 h out.
   assert.equal(D.picks(linked, t(11, 7))[0].title, 'Proposal memo, final draft');
   assert.deepEqual([D.picks(linked, t(11, 8, 30))[0].title, D.reason(D.picks(linked, t(11, 8, 30))[0], t(11, 8, 30))], ['ECE 287 Final Exam', 'Exam starts 10 AM']);
