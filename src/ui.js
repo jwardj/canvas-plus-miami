@@ -5,10 +5,13 @@
   const TYPE = { quiz: 'Quiz', discussion_topic: 'Discussion', wiki_page: 'Page', calendar_event: 'Event', planner_note: 'Note', assessment_request: 'Peer review' };
   const FALLBACK = ['#2F6FB3', '#7A4FA0', '#2E8A6A', '#B5651D', '#A3366B', '#4F6B7A'];
 
-  // ev: a calendar event's midnight is the start of its day (12:00 AM), not the end of the one before.
-  const time = (d, ev) => (D.dueDay(d, ev) === d ? d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : 'Midnight');
-  const date = (d, ev) => D.dueDay(d, ev).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); // midnight: the day it ends
-  const wday = (d, ev) => D.dueDay(d, ev).toLocaleDateString(undefined, { weekday: 'short' });
+  // ev: a calendar event's midnight is the start of its day (12:00 AM), not the end of the one before. md: "Mon, Dec 14".
+  const wdFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short' }), md = (d) => new Date(d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const time = (d, ev) => (D.dueDay(d, ev) === d ? clock(d) : 'Midnight');
+  const date = (d, ev) => md(D.dueDay(d, ev)); // midnight: the day it ends
+  const wday = (d, ev) => wdFmt.format(D.dueDay(d, ev));
+  const wdd = (d) => `${wdFmt.format(d)} ${d.getDate()}`; // "Tue 15"
+  const head = (it) => { const x = D.dropCode(it.title); return x.split(':')[0] || x; }; // "Lab 11 report: ..." -> "Lab 11 report"
   function when(it, group) {
     if (!it.due) return '';
     const ev = it.type === 'calendar_event';
@@ -17,8 +20,8 @@
     if (group === 'later' || group === 'overdue' || group === 'done') return `${date(it.due, ev)}, ${time(it.due, ev)}`;
     return time(it.due, ev);
   }
-  // Overdue work Canvas still takes says when it closes ("closes Sun 11:59 PM", "no close date"); old or closed work (in Missing) says how late.
-  // Open work due within 6 h counts down. The absolute date (and how late) goes in title and screen-reader text.
+  // Overdue work Canvas still takes says when it closes ("closes Sun 11:59 PM", "no close date"), old work how late; work due within 6 h counts down.
+  // The absolute date goes in title and screen-reader text.
   function whenSpan(it, group, t) {
     const open = it.due && group === 'overdue' && !it.done && it.type !== 'calendar_event' && !D.old(it, t), cw = open && D.closeWord(it.lockAt, t);
     const cls = `when${group === 'overdue' && (!open || cw) ? ' bad' : ''}`; // still accepted: red only when it closes today
@@ -58,9 +61,8 @@
       if (state.loadErr) state.error = D.loadError(state.loadErr, true); // the load failed first: now a saved list is on screen
       render();
     });
-    // Reminders are off until the stored choice says otherwise; the service worker gets only remindList records.
-    // Every push carries the Canvas user id: the worker never fires another user's list. Signed out pushes an empty list.
-    // Course labels as the picker shows them: "ECE 306 L" when two courses share a code, instructor-only courses included.
+    // Course labels as the list shows them: "ECE 306 L" when two courses share a code, instructor-only courses included.
+    // Reminders are off until the stored choice says otherwise; the worker gets only remindList records, with the Canvas user id (signed out: empty).
     const courseLabels = () => new Map(D.courseOpts(state.items.concat(state.people.map((c) => ({ courseId: c.id, course: c.code, section: c.section ?? null })))).map((c) => [c.key, c.label]));
     const pushRemind = () => { if (!remind || !state.remind || !state.uid) return; const l = courseLabels();
       remind.push(D.remindList(state.items, now(), location.origin, (i) => l.get(D.courseKey(i)) ?? i.course), state.uid); };
@@ -79,9 +81,7 @@
         const r = await campus();
         Object.assign(state, { cev: r.events || [], cdates: r.dates || [], cat: +now(), cpartial: r.partial || '' });
         sessionStorage.setItem('docket:campus', JSON.stringify({ at: state.cat, events: state.cev, dates: state.cdates, partial: state.cpartial }));
-      } catch (e) {
-        state.cerr = `Couldn't load campus events (${e.message}). Your coursework above is not affected.`;
-      }
+      } catch (e) { state.cerr = `Couldn't load campus events (${e.message}). Your coursework above is not affected.`; }
       state.cloading = false; render();
     }
 
@@ -103,6 +103,7 @@
       } catch { /* quiet: the work list never depends on this */ }
     }
 
+    const saveCache = () => sessionStorage.setItem(cacheKey, JSON.stringify({ uid: state.uid, at: state.at, items: state.items, partial: state.mpartial }));
     async function refresh() {
       state.loading = true; state.error = ''; state.loadErr = null; render();
       try {
@@ -114,7 +115,7 @@
         const pk = state.peek && state.items.find((i) => i.id === state.peek); if (pk) fetchDet(pk); // the open Peek reads again
         state.uid = user ? await user().catch(() => null) : null; // read every load: another login in this tab gets its own cache
         loadPlans();
-        sessionStorage.setItem(cacheKey, JSON.stringify({ uid: state.uid, at: state.at, items: state.items, partial: state.mpartial }));
+        saveCache();
         await seenBaseline().catch(() => {}); // storage full or blocked: just no "since" line
         pushRemind();
         refreshPeople();
@@ -125,13 +126,11 @@
       state.loading = false; render();
     }
 
-    // Baseline: written on the first ever load (or when the stored one is unreadable), then advanced only by Dismiss.
-    // The user id is read every load, so another login in this tab never diffs against someone else's snapshot.
+    // Baseline: written on the first ever load (or when unreadable), then advanced only by Dismiss; per Canvas user id, read every load.
     async function seenBaseline() {
       state.seen = null;
-      const id = state.uid;
-      if (id == null || id === '') return; // no Canvas user id: no snapshot, no line
-      state.seenKey = `docket:seen:${id}`;
+      if (state.uid == null || state.uid === '') return; // no Canvas user id: no snapshot, no line
+      state.seenKey = `docket:seen:${state.uid}`;
       let s = null;
       try { s = JSON.parse(localStorage.getItem(state.seenKey) || 'null'); } catch { /* unreadable: reset below */ }
       if (!s || !Number.isFinite(s.at) || s.at > +now() || !s.items || typeof s.items !== 'object') seenReset(); else state.seen = s;
@@ -151,11 +150,10 @@
     const dayLabel = (s, t, low) => { const d = D.ymdDate(s), i = Math.round((d - D.startOfDay(t)) / D.DAY), w = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : wdFmt.format(d); return low && i < 2 ? w.toLowerCase() : w; };
     function seenReset() { state.seen = D.snapshot(state.items, now()); localStorage.setItem(state.seenKey, JSON.stringify(state.seen)); }
 
-    // "Since Tue: 2 new (A, B), 1 moved (Lab 11 report is now Tue, Dec 15 11:59 PM), 1 graded (C with feedback), 1 new feedback (D)". Every title links to its item.
-    // Uses every item, not the course filter, so Dismiss never clears changes the student couldn't see.
-    // Since folds to one line; open or closed is remembered (docket:open-since).
+    // "Since Tue: 2 new (A, B), 1 moved (Lab 11 report is now Tue, Dec 15 11:59 PM), 1 graded (C with feedback), 1 new feedback (D)", each title a link.
+    // Every item, not the course filter, so Dismiss never clears changes the student couldn't see. One fold, remembered (docket:open-since).
     const opened = (k) => (localStorage.getItem(`docket:open-${k}`) === '1' ? 'open' : '');
-    const short = (it) => { const t = D.dropCode(it.title), x = esc(t.split(':')[0] || t); return it.url ? `<a href="${esc(it.url)}">${x}</a>` : x; }; // "Lab 11 report: ..." -> "Lab 11 report"
+    const short = (it) => (it.url ? `<a href="${esc(it.url)}">${esc(head(it))}</a>` : esc(head(it)));
     // "today", "tomorrow", a weekday this week, else the date.
     const dayWord = (e, t) => { const ev = e.type === 'calendar_event', c = D.examCountdown(e, t); return c === 'today' || c === 'tomorrow' ? c : D.dayDiff(e.due, t, ev) < 7 ? wday(e.due, ev) : date(e.due, ev); };
     function sinceHtml(t) {
@@ -217,12 +215,11 @@
 
     const code = (e) => (e.courseId != null ? labels.get(D.courseKey(e)) ?? e.course : /^[A-Z]{2,4} ?\d{3}[A-Z]?\b/.exec(e.title)?.[0] ?? D.examName(e)); // personal: "CHM 141" from the title
     const xname = (e, c = code(e)) => `${D.examName(e).startsWith(c) ? '' : `${c} `}${D.examName(e)}`;
-    // Finals mode lists day by day: the heading is the day ("Today", "Sun Dec 20"), each exam a quiet line under it ("CHM 141 Final Exam, 8 AM, Benton 102").
-    // A day with nothing listed is one quiet line, never a group: "Thu 17 to Sat 19: free" (runs merge); none when its work is listed above
-    // (planned or overdue). A day with an exam is never free: with no work it's one plain line, "Mon Dec 21: CHM 141 Final Exam, 8 AM", no fold.
-    const exLine = (e, t) => [xname(e), D.examWhen(e, t), e.location].filter(Boolean).join(', '), dayHead = (g, t) => { const d = D.ymdDate(g.key), w = dayLabel(g.key, t); return w === wdFmt.format(d) ? D.dateOf(d) : w; };
-    const quiet = (g) => g?.day && !g.items.length && !g.evs.length && !g.ex.length, hid = (g) => g.day.due.filter((i) => !i.done);
-    const dn = (g) => { const d = D.ymdDate(g.key); return `${wdFmt.format(d)} ${d.getDate()}`; };
+    // Finals mode lists day by day, headed by the day ("Today", "Sun Dec 20"); the map above shows the exams. A day with nothing listed is one
+    // quiet line, never a group: "Thu 17 to Sat 19: free" (runs merge); none when its work is listed above (planned or overdue) or it has an exam.
+    const dayHead = (g, t) => { const d = D.ymdDate(g.key), w = dayLabel(g.key, t); return w === wdFmt.format(d) ? D.dateOf(d) : w; };
+    const quiet = (g) => g?.day && !g.items.length && !g.evs.length, hid = (g) => g.day.due.filter((i) => !i.done);
+    const dn = (g) => wdd(D.ymdDate(g.key));
     function quietLine(gs, i, t) {
       const g = gs[i], free = (x) => quiet(x) && !hid(x).length && !x.day.exams.length; // only the open exam: nothing, never "free"
       if (hid(g).length || g.day.exams.length || free(gs[i - 1])) return '';
@@ -231,9 +228,8 @@
     }
     const ticking = (l) => l.map((i) => (i.id in state.saving ? { ...i, done: state.saving[i.id] } : i)); // a tick counts before Canvas answers
     const nm = (i) => (D.isExam(i) ? D.examName(i) : D.dropCode(i.title)); // qa51 #5: "Read Ch. 4, 5, and 6: answer questions" stays whole
-    const bname = (i) => { const x = D.dropCode(i.title); return x.split(':')[0] || x; };
-    // Finals map: the next 14 days, each an aria-pressed button that filters the list to its day. Exam blocks (course, time; what's left before it
-    // in the name) over the day's open work as chips, taller with more points. The heaviest day (D.heaviest) says so in words as well as shading.
+    // Finals map: 14 days, each an aria-pressed button filtering the list to its day. Exam blocks (course, time; what's left before it in the name)
+    // over the day's open work as chips, taller with more points. The heaviest day (D.heaviest) says so in words as well as shading.
     function mapHtml(ds, t) {
       const bf = new Map(D.board({ row: ds }, ticking(state.items), t).map((b) => [b.e, b]));
       const pts = ds.map((d) => D.r2(d.items.reduce((s, i) => s + (+i.points || 0), 0))), h = D.heaviest(ds);
@@ -243,14 +239,13 @@
           return [l, `<span class="xb" style="--c:${esc(colorOf(e))}" title="${esc(l)}"><b>${esc(c)}</b> ${esc(w)}</span>`]; });
         const label = `${D.dateOf(d.date)}: ${[...xs.map(([l]) => l), `${d.items.length} item${d.items.length === 1 ? '' : 's'}${pts[i] ? `, ${pts[i]} pts` : ''}`].join(', ')}${heavy ? ', heaviest' : ''}`;
         return `<li><button type="button" class="${i ? '' : 'today'}${heavy ? ' heavy' : ''}" data-act="mday-${k}" aria-pressed="${state.mday === k}" aria-label="${esc(label)}">
-          <span class="dl">${esc(`${wdFmt.format(d.date)} ${d.date.getDate()}`)}${heavy ? '<span>Heaviest</span>' : ''}</span>${xs.map(([, h]) => h).join('')}
-          ${d.items.map((it) => `<span class="chip" style="--c:${esc(colorOf(it))};--h:${Math.min(100, +it.points || 0)}" title="${esc(`${it.title}${it.points ? `, ${+it.points} pts` : ''}`)}"><span>${esc(bname(it))}</span></span>`).join('')}</button></li>`; }).join('')}</ol>
+          <span class="dl">${esc(wdd(d.date))}${heavy ? '<span>Heaviest</span>' : ''}</span>${xs.map(([, h]) => h).join('')}
+          ${d.items.map((it) => `<span class="chip" style="--c:${esc(colorOf(it))};--h:${Math.min(100, +it.points || 0)}" title="${esc(`${it.title}${it.points ? `, ${+it.points} pts` : ''}`)}"><span>${esc(head(it))}</span></span>`).join('')}</button></li>`; }).join('')}</ol>
         ${state.mday ? `<p class="mshow">${esc(`Showing ${D.dateOf(D.ymdDate(state.mday))} only.`)} <button type="button" data-act="mday-">Show all days</button></p>` : ''}`;
     }
 
     function campusHtml(t) {
       if (!campus || !C) return '';
-      const md = (d) => new Date(d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
       const ds = C.dates(state.cdates, t); // shown as Miami dates, so not again as the day's events
       const all = C.list(C.notDates(C.withSaved(state.cev, state.sev), ds), t, 7), keys = new Set(state.sev.map((e) => e.key)), saved = (e) => keys.has(C.savedKey(e));
       const evs = (state.kind === 'saved' ? all.filter(saved) : state.kind ? all.filter((e) => e.kinds.includes(state.kind)) : all).filter((e) => C.match(e, state.cq));
@@ -259,7 +254,7 @@
       const at0 = (d) => (e) => +D.startOfDay(e.start) === +d, on = (d) => rest.filter(at0(d)); // tabs count every match, banners too
       const pick = state.cday ?? Math.max(0, days.findIndex((d) => evs.some(at0(d)))); // first day that has something
       const today = on(days[pick]), shown = state.call ? today : today.slice(0, 10);
-      const dayName = (d, i) => (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString(undefined, { weekday: 'short' }));
+      const dayName = (d, i) => (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : wdFmt.format(d));
       const long = days[pick].toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
       // Photos (Localist only, checked in campus.js; a failed one is dropped for good) are decorative: the title is the name.
       const img = (src) => (src && !state.badPh.has(src) ? `<span class="ph"><img src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>` : '');
@@ -299,8 +294,7 @@
         ${mdates ? `<div class="mdates"><h4 id="dk-mdates">Miami dates</h4><ul aria-labelledby="dk-mdates">${mdates}</ul></div>` : ''}
       </section>`;
 
-      // Clubs: chips from the directory's own categories, then cards (logo or name tile, name, category, mission in 3 lines with More,
-      // the club's next Miami Central event, its page), 30 at a time.
+      // Clubs: category chips, then cards (logo or name tile, name, category, next event, mission in 3 lines with More, its page), 30 at a time.
       function clubsHtml() {
         if (!state.cl) return state.clload ? '<p class="note">Loading Miami Central\'s club list…</p>' : state.clerr ? `<p class="error" role="alert">${esc(state.clerr)}</p>` : '';
         const chips = C.CLUB_KINDS.filter((k) => state.cl.some((c) => c.kinds.includes(k))), hits = C.findClubs(state.cl, state.clq, state.ckind), shown = hits.slice(0, state.cn);
@@ -323,10 +317,8 @@
     // Coming up shows 5 rows until "Show all N"; a search or the picked row past 5 shows every row.
     const cap = (g, pick) => (g.key !== 'week' || state.weekAll || state.q.trim() || g.items.slice(5).some((i) => i.id === pick?.id) ? g.items : g.items.slice(0, 5));
     let byCourse = new Map(), plans = {}, walkIds = [], labels = new Map(); // set by render; labels: course key -> "ECE 306 L" on a code collision
-    const wdFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
-    // Your courses: one block per course, its Canvas colour as the rule rows use. Grade against "Aim for", the next exam, what's left,
-    // and the instructors in a fold: professor then TAs, each with Email, Copy and Message in Canvas.
-    // No address (Canvas hid it and the syllabus didn't have it): Message in Canvas only.
+    // Your courses: one block per course in its Canvas colour: grade against "Aim for", the next exam, what's left, and the instructors in a fold
+    // (professor then TAs, each with Email, Copy and Message in Canvas; Message only when Canvas and the syllabus give no address).
     const left = (c) => `${c.left} left${c.late ? ` incl. ${c.late} late` : ''}${c.points ? `, ${c.points} pts` : ''}${c.missing ? `, ${c.missing} missing` : ''}`;
     // The finish line: one square segment per course (its Canvas colour, filled by the share done, solid once done) under one Georgia line.
     // Each segment is the course filter (one roving tab stop, arrows move); pressed again shows every course. last: finals' last exam day.
@@ -360,18 +352,15 @@
         <p class="src">Current scores from Canvas, against plain 90/80/70 lines. Your course may draw them differently.</p></section>`;
     }
 
-    // The utility line under the list: "Updated just now. Refresh", then the reminder opt-in and what's true
-    // (next notice, nothing coming, or why it failed).
+    // The utility line under the list: "Updated just now. Refresh", then the reminder opt-in and what's true (next notice, none, or why it failed).
     function utilHtml(t, status) {
       return `<div class="remind"><p><span><span class="status" aria-live="polite">${esc(status && !status.endsWith('…') ? `${status}.` : status)}</span> <button type="button" data-act="refresh" ${state.loading ? 'aria-disabled="true"' : ''}>Refresh</button>${canvasSide && !(state.error && !state.items.length) ? ` <button type="button" data-act="cside">${state.cshow ? 'Hide' : 'Show'} Canvas sidebar</button>` : ''}</span></p>${remindHtml(t)}</div>`;
     }
     function remindHtml(t) {
       if (!remind) return '';
-      const n = state.remind && !state.rerr && D.nextReminder(D.remindList(state.items, +t, location.origin), +t);
-      const at = n && new Date(n.at);
-      const dd = at && Math.round((D.startOfDay(at) - D.startOfDay(t)) / D.DAY); // a notice time, not a due date: no dueDay shift
-      const day = dd === 0 ? 'Today' : dd === 1 ? 'Tomorrow' : at && at.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-      const msg = state.rerr || (!state.remind || !state.at ? '' : n ? `Next: ${day} ${clock(at)}, ${n.r.title}` : D.remindList(state.items, +t, location.origin).length ? 'No more reminders scheduled' : 'Nothing due in the next 8 days');
+      const rl = D.remindList(state.items, +t, location.origin), n = state.remind && !state.rerr && D.nextReminder(rl, +t), at = n && new Date(n.at);
+      const dd = at && Math.round((D.startOfDay(at) - D.startOfDay(t)) / D.DAY), day = dd === 0 ? 'Today' : dd === 1 ? 'Tomorrow' : at && md(at); // no dueDay shift
+      const msg = state.rerr || (!state.remind || !state.at ? '' : n ? `Next: ${day} ${clock(at)}, ${n.r.title}` : rl.length ? 'No more reminders scheduled' : 'Nothing due in the next 8 days');
       return `<p><label class="chk"><input type="checkbox" data-act="remind" ${state.remind ? 'checked' : ''}> Desktop reminders, 24 h and 3 h before unsubmitted work is due</label> <span class="rstat${state.rerr ? ' bad' : ''}" aria-live="polite">${esc(msg)}</span></p>`;
     }
 
@@ -412,16 +401,14 @@
       const fall = listed ? D.finals(state.items, t, { examWeek: !!C && C.examWeek(state.cdates, t) }) : null; // all courses decide; a filter narrows the row
       const fin = state.course ? D.finalsIn(fall, (i) => D.courseKey(i) === state.course) : fall;
       const s = D.summary(items, t);
-      // Events aren't work: no row, no checkbox. Each open one is a quiet line in its group's header; the leading exam shows only up top.
-      // The map's day (state.mday) shows exactly what its column counts (plus rows ticked there since the load), after the tabs are counted.
-      const ds = listed ? D.days(items, t, 14) : [], md = ds.find((d) => D.ymd(d.date) === state.mday); if (!md) state.mday = ''; // a picked day now past
-      const dset = md ? D.dayIds(md) : new Set();
+      // Events aren't work: each open one is a quiet line in its group's header. The map's day (state.mday) shows what its column counts (plus ticks).
+      const ds = listed ? D.days(items, t, 14) : [], mdd = ds.find((d) => D.ymd(d.date) === state.mday); if (!mdd) state.mday = ''; // a picked day now past
+      const dset = mdd ? D.dayIds(mdd) : new Set();
       const onDay = (i) => dset.has(i.id) || (state.keep.has(i.id) && !!i.due && D.ymd(D.dueDay(i.due)) === state.mday);
       const lab = (i) => labels.get(D.courseKey(i)) ?? i.course, sq = D.search(items, state.q, lab);
       const mk = (l, row) => D.groups(l, t, { keep: state.keep, plans: state.plans, row, open: ps.exam.keys().next().value?.id }) // a stand-in quiz keeps its row
         // raw plans: a row ticked in Planned for today stays there. Search and the map's day narrow the list only, not the headline or map.
-        // An exam on a finals day is a day of its own (groups() leaves it out of the rows, except the stand-in quiz); the map says it, so no line here.
-        .map((g) => ({ ...g, ex: g.day && !listed ? g.day.exams.filter((e) => e.id !== top?.id) : [], evs: g.items.filter((i) => i.type === 'calendar_event' && !i.done && i !== top),
+        .map((g) => ({ ...g, evs: g.items.filter((i) => i.type === 'calendar_event' && !i.done && i !== top),
           items: g.items.filter((i) => i.type !== 'calendar_event' || i.done) })) // a done event keeps its row, so it can be unticked
         .filter((g) => g.items.length || g.evs.length || g.day); // old or closed work lives in Missing
       const gs = mk(sq, fin && !state.q.trim() ? fin.row : null), dg = state.mday ? mk(sq.filter(onDay), null) : gs;
@@ -433,9 +420,9 @@
       const plan = state.planKey && (walkIds.length || state.walk) ? `<button type="button" data-act="plan" aria-controls="dk-walkbox" aria-expanded="${!!state.walk}">Plan the rest (${walkIds.length})</button>` : '';
       const status = state.loading ? 'Updating…' : state.at ? `Updated ${ago(t - state.at)}` : '';
       // One group: a quiet "free" line, an exam day with no work, or a fold of rows.
-      const groupHtml = (g, i, t) => (quiet(g) ? quietLine(gs, i, t) : g.day && !g.items.length && !g.evs.length ? `<p class="free x">${esc(`${dayHead(g, t)}: ${g.ex.map((e) => exLine(e, t)).join('; ')}`)}</p>` : `<details class="group g-${g.key}" data-key="${g.key}" ${state.q.trim() || (state.open[g.key] ?? !['later', 'undated'].includes(g.key)) ? 'open' : ''}>
+      const groupHtml = (g, i, t) => (quiet(g) ? quietLine(gs, i, t) : `<details class="group g-${g.key}" data-key="${g.key}" ${state.q.trim() || (state.open[g.key] ?? !['later', 'undated'].includes(g.key)) ? 'open' : ''}>
           <summary data-k="${esc(`g:${g.key}`)}"><span class="gl">${esc(g.day ? dayHead(g, t) : g.label)}</span>${g.items.length ? `<span class="n">${g.items.length}</span>` : ''}</summary>
-          ${g.ex.map((e) => `<p class="gev">${esc(exLine(e, t))}</p>`).join('')}${g.evs.map((e) => `<p class="gev">${esc(`${e.title} (${when(e, g.key)})`)}</p>`).join('')}
+          ${g.evs.map((e) => `<p class="gev">${esc(`${e.title} (${when(e, g.key)})`)}</p>`).join('')}
           <ul>${cap(g, top).map((it) => row(it, g.key, top && it.id === top.id, t)).join('')}${cap(g, top).length < g.items.length ? `<li><button type="button" class="morerows" data-act="week-all">Show all ${g.items.length}</button></li>` : ''}</ul>
         </details>`);
       // Views: one tab row under the big button, each with its count (search and course filter apply). All is the groups; a tab with nothing hides.
@@ -451,8 +438,7 @@
       const pc = listed ? D.perCourse(ticking(state.items), t, state.target, fall ? Math.max(7, fall.row.length) : 7, new Set([...state.keep, ...Object.keys(state.saving)])).map((c) => ({ ...c, code: labels.get(String(c.id)) ?? c.code })) : [], inList = new Set(pc.map((c) => String(c.id)));
       const cs = pc.concat(listed ? state.people.filter((c) => !inList.has(String(c.id))).map((c) => ({ id: c.id, code: labels.get(String(c.id)) ?? c.code, score: null })) : [])
         .map((c) => ({ ...c, color: colorOf(c.first || { courseId: c.id }) })); // instructors but nothing listed: a block with just the fold, no filter
-      // The next 24 hours: one line of stops by clock ("5 PM Proposal memo 50 pts", "Mon 9 AM Take-home midterm exam closes", "started 5 PM Final Exam"), red within 6 h; each opens Peek.
-      // The pick (or the exam its quiz stands in for) is said once, on the card, never again as a stop.
+      // The next 24 hours: stops by clock ("5 PM Proposal memo 50 pts", "started 5 PM Final Exam"), red within 6 h, each opening Peek; never the pick.
       const day = listed ? D.next24(items, t).filter((i) => i !== top && i !== ps.exam.get(top)) : [], stop = (i, a = D.stopAt(i, t), ev = i.type === 'calendar_event', st = ev && i.due < t && !(i.end > i.due)) =>
         `<button type="button" class="stop${a - t <= 6 * 36e5 ? ' bad' : ''}" data-pk="${esc(i.id)}" data-k="${esc(`s24:${i.id}`)}">${esc(`${i.allDay ? 'all day' : `${st ? 'started ' : ''}${D.dayAt(a, t, ev)}`} ${nm(i)}${st ? '' : i.due < t ? ' closes' : i.points ? ` ${+i.points} pts` : ''}`)}</button>`;
       // The card: the pick's title in the headline area, then course, points and why it's first; Open (the one red block), Mark done (the rows' own save), Not now.
@@ -535,7 +521,7 @@
         const cur = state.items.find((i) => i.id === id) || it; // refresh() may have swapped state.items mid-save
         cur.overrideId = overrideId; cur.done = want; state.keep.add(id); // ticked or unticked: the row stays where it is until the next load
         delete state.saving[id]; state.saved[id] = { done: want, overrideId, at: Date.now() }; // so a load already in flight can't undo it
-        sessionStorage.setItem(cacheKey, JSON.stringify({ uid: state.uid, at: state.at, items: state.items, partial: state.mpartial }));
+        saveCache();
         pushRemind(); // ticked done: no reminder for it
         render(); // the row stays in place, struck through, until the next load
       } catch (err) {
@@ -543,19 +529,18 @@
         state.error = `Couldn't save that to Canvas (${err.message}). Try again.`; render();
       }
     });
-    // A photo Canvas's CSP (or the network) blocks: drop its box for good, so the card reads as text only.
-    // A failed thumbnail falls back to the club's name tile; a failed banner gives its place to the next standout.
+    // A photo Canvas's CSP (or the network) blocks is dropped for good: a thumbnail falls back to the name tile, a banner to the next standout.
     shadow.addEventListener('error', (e) => { const src = e.target.closest?.('.ph') && e.target.getAttribute('src'); if (!src || state.badPh.has(src)) return; state.badPh.add(src); requestAnimationFrame(render); }, true);
     // Two search boxes: q (work) and cq (campus events; a new search starts on its first day with a hit).
     const typed = (el, v) => { if (el.dataset.act === 'q') state.q = v; else if (el.dataset.act === 'clq') { state.clq = v; state.cn = 30; } else { state.cq = v; state.cday = null; state.call = false; state.cn = 30; } render(); };
     function cview(k) { state.cv = k; state.cn = 30; state.cday = null; state.call = false; render(); if (k === 'clubs') loadClubs(); shadow.querySelector(`[data-act="cv-${k}"]`)?.focus(); }
     for (const ev of ['input', 'compositionend']) shadow.addEventListener(ev, (e) => { if (/^c?l?q$/.test(e.target.dataset.act) && !e.isComposing) typed(e.target, e.target.value); }); // no re-render mid-IME
     shadow.addEventListener('keydown', (e) => { if (e.key === 'Escape' && /^c?l?q$/.test(e.target.dataset.act) && e.target.value) { e.preventDefault(); typed(e.target, ''); }
-      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.target.getAttribute?.('role') === 'tab') { // roving tabindex: arrows move and select
-        const ts = [...shadow.querySelectorAll('[role="tab"]')], n = ts[(ts.indexOf(e.target) + (e.key === 'ArrowRight' ? 1 : ts.length - 1)) % ts.length]; e.preventDefault(); view(n.dataset.act.slice(5)); }
-      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.target.closest?.('.fb')) { // the bar: arrows move the one tab stop, Enter or Space presses
-        const bs = [...shadow.querySelectorAll('.fb button')], n = bs[(bs.indexOf(e.target) + (e.key === 'ArrowRight' ? 1 : bs.length - 1)) % bs.length];
-        e.preventDefault(); bs.forEach((b) => { b.tabIndex = b === n ? 0 : -1; }); n.focus(); }
+      // Roving tabindex: arrows move along the view tabs (and select) or the bar (Enter or Space presses).
+      const tab = e.target.getAttribute?.('role') === 'tab', sel = tab ? '[role="tab"]' : e.target.closest?.('.fb') ? '.fb button' : null;
+      if (sel && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        const l = [...shadow.querySelectorAll(sel)], n = l[(l.indexOf(e.target) + (e.key === 'ArrowRight' ? 1 : l.length - 1)) % l.length];
+        e.preventDefault(); if (tab) view(n.dataset.act.slice(5)); else { l.forEach((b) => { b.tabIndex = b === n ? 0 : -1; }); n.focus(); } }
       if (e.key === 'Escape' && state.walk && e.target.closest?.('.walk')) { e.preventDefault(); closeWalk(); }
       if (e.key === 'Escape' && state.peek && !e.defaultPrevented) { e.preventDefault(); closePeek(); }
       if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && state.peek && e.target.closest?.('.peek') && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) { // Peek steps through the rows
@@ -566,8 +551,7 @@
     function openPeek(id) {
       const it = state.items.find((i) => i.id === id);
       if (!it) return;
-      state.peek = id;
-      if (det.get(id)?.err) det.delete(id);
+      state.peek = id; if (det.get(id)?.err) det.delete(id); // a failed read retries
       fetchDet(it);
       render(); const h = shadow.querySelector('.peek h3'); h.focus({ preventScroll: true }); h.closest('.peek').scrollIntoView({ block: 'nearest' });
     }
@@ -644,7 +628,7 @@
     });
 
     // Keep up with the clock: rows cross midnight, "Updated" ages. render() restores focus by key, so a tick doesn't move it.
-    setInterval(() => shadow.activeElement?.tagName === 'SELECT' || render(), 60e3); // don't close an open course picker
+    setInterval(() => shadow.activeElement?.tagName === 'SELECT' || render(), 60e3); // don't close an open select (Do on, Aim for)
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) return;
       if (D.stale(state.at, now()) && !state.loading) refresh(); else render();
@@ -657,8 +641,7 @@
     return { refresh };
   }
 
-  // Canvas's own right sidebar (#right-side-wrapper: To Do, Coming Up) repeats Docket and takes width. Returns hide(bool), or null when
-  // the page has none. One class on <html> plus a small style outside the shadow root; Canvas's with-right-side margins go with it.
+  // Canvas's right sidebar (To Do, Coming Up) repeats Docket and takes width: hide(bool), by one class on <html> and a style; null with none.
   let sideHide = null;
   function canvasSide(doc = document) {
     if (!doc.getElementById('right-side-wrapper')) return null;

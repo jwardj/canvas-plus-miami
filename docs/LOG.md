@@ -794,3 +794,20 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - src is past ~2000 lines (2069): per the hard rule, the next goal is a simplification pass.
   - Role subagent types weren't available; the roles ran as general-purpose agents told to read their role file. Manifest 0.2.48 → 0.2.49.
 - Next candidates: simplification pass (src over 2000 lines); then Count and view trust.
+
+## Iteration 57: Simplification pass, src back under 2000 lines (2026-12-14 00:29)
+- Why: the docs/ITERATE.md hard rule (src past ~2000 lines means the next goal is a simplification pass); iteration 56 ended at 2069 lines and named this as next. N=57 isn't a multiple of 5, so there was no panel. I wrote the acceptance checks myself and folded in the BACKLOG "Code tidy" item.
+- Shipped:
+  - Nothing a student sees changes. src went from 2069 to 1948 lines and from 193,441 to 185,922 chars; lines over 250 chars went from 36 to 31.
+  - Removed: dead code (the finals-mode exam line `g.ex`/`.free.x`, which could never render; the unused `Campus.CENTRAL` export), duplicate helpers (a `ptsOf` sum, `r2`, `hex`, one shared date formatter, `saveCache`, one arrow-key handler for tabs and the course bar), merged CSS chip and input rules, and shorter comments.
+  - From Code tidy: the `NOTICE` regex array, `statusText` merged with `doneText`, one `head(i)`, `r2` everywhere, and the stale "course picker" comments fixed.
+- Checks: tests 181/181 (also TZ=America/Los_Angeles). The before and after screenshots are pixel-identical (light, dark, narrow, Clubs light and dark, club=1, campus=fail). qa-expert: 4/4 pass. It found 0 differences across about 408k old-vs-new comparisons in docket.js (NOTICE on 200k titles, status text, reminders, normalize, rounding), identical toIcs output, identical shadow DOM and computed styles in 32 headless runs, and identical bg.js results on 10 messages. ui-designer: pass on rendering, CSS states and slop; slop score 2→2. Security: still 3 innerHTML sites, every string escaped, the same hosts, the bg.js sender check first, manifest only version-bumped. a11y: no change.
+- Screens: docs/screens/iter-57-light.png
+- Decided without Josh:
+  - Josh's queue item 5 (Greek life finder) says it goes ahead of `## Now`, but the hard rule's simplification pass is not a `## Now` item, and the item would add ~200 lines to an already over-cap src. I ran the simplification first; Greek life is the next goal.
+  - The visible-difference test doesn't apply to a simplification pass; zero visual change was the acceptance check.
+  - Skipped from Code tidy: `examOpenText(e, verb)` (already gone, covered by `examWhen`), and `D.dateOf` replacing ui `date()` (it would change "Mon, Dec 14" to "Mon Dec 14").
+  - Left `planLoad` and `overloaded` in place (only tests use them now).
+  - ui-designer flagged a few CSS merges that group unrelated components because their declarations match (`.xb b, .mis.open`, `.cview button:hover, .org:hover`). There's no rendering effect, so I kept them; split one if it ever changes.
+  - Role subagent types weren't available; the roles ran as general-purpose agents told to read their role file. Manifest 0.2.49 → 0.2.50.
+- Next candidates: Josh's queue item 5 (Greek life finder), then item 6 (Sports finder).

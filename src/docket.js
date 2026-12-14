@@ -1,11 +1,9 @@
-// Docket core: Canvas API access + pure planning logic. No DOM in here.
-// Loaded as a classic script (content scripts can't be ES modules) and by node for tests.
+// Docket core: Canvas API access + pure planning logic, no DOM. A classic script (content scripts can't be ES modules), also run by node tests.
 (function (root) {
   const DAY = 864e5;
 
   const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
-  // Work due at exactly 00:00:00 belongs to the day that just ended (Canvas's "due midnight"). Day bucketing only;
-  // overdue still compares the real instant. ev: a calendar event starts at its time, so midnight is the new day.
+  // Work due at exactly 00:00:00 belongs to the day that just ended (Canvas's "due midnight"); day bucketing only. ev: an event's midnight starts its day.
   const dueDay = (d, ev) => (ev || d.getHours() || d.getMinutes() || d.getSeconds() || d.getMilliseconds() ? d : new Date(d - 1));
   const isEv = (it) => it?.type === 'calendar_event';
   // Calendar days from a to b (b is a due date, or an event start with ev). Round, not floor: a DST day is 23 or 25 hours long.
@@ -15,44 +13,38 @@
   const byClose = (a, b) => (a.lockAt ?? Infinity) - (b.lockAt ?? Infinity) || (num(b.points) || 0) - (num(a.points) || 0) || byDue(a, b);
   // Calendar events can't be late: once one has ended (or started, with no end) it's over, same as done.
   const past = (it, now) => it.type === 'calendar_event' && (it.end || it.due) && (it.end || it.due) < now;
-  // Only open assignments, quizzes, discussions and notes are work. Events show in the list but never
-  // count, never fill the runway and are never next up; announcements never show at all.
-  const work = (it) => !it.done && it.type !== 'calendar_event' && it.type !== 'announcement';
-  // Links and paging must stay on this Canvas origin (blocks javascript: and off-site URLs).
-  // Folded at the end of Overdue: open work more than 4 weeks late, or past its lock date ("Closed"). Never next up, not in the headline count.
+  // Only open assignments, quizzes, discussions and notes are work. Events show in the list but never count or lead; announcements never show.
+  const work = (it) => !it.done && tracked(it);
+  // Old (in Missing): open work more than 4 weeks late, or past its lock date ("Closed"). Never next up, not in the headline count.
   const closed = (it, now) => !!it.lockAt && it.lockAt < now;
   const old = (it, now) => work(it) && (closed(it, now) || (!!it.due && now - it.due > 28 * DAY));
+  // Links and paging must stay on this Canvas origin (blocks javascript: and off-site URLs).
   const sameOrigin = (u) => { try { return new URL(u, location.origin).origin === location.origin; } catch { return false; } };
 
-  // Canvas numbers can arrive as strings ("10"); anything non-numeric is null.
-  const num = (v) => (v == null || v === '' || !Number.isFinite(+v) ? null : +v), r2 = (n) => Math.round(n * 100) / 100; // r2: Peek's score and points
+  // Canvas numbers can arrive as strings ("10"); anything non-numeric is null. ptsOf: a list's points, to 2 decimals.
+  const num = (v) => (v == null || v === '' || !Number.isFinite(+v) ? null : +v), r2 = (n) => Math.round(n * 100) / 100;
+  const ptsOf = (l) => r2(l.reduce((s, i) => s + (num(i.points) || 0), 0));
   // ids (API paths, cached overrides): positive integers only, from a number or a string.
   const pos = (v) => { const n = typeof v === 'number' || typeof v === 'string' ? num(v) : null; return Number.isInteger(n) && n > 0 ? n : null; };
-  const isObj = (x) => x && typeof x === 'object';
+  const isObj = (x) => x && typeof x === 'object', plain = (v) => (isObj(v) && !Array.isArray(v) ? v : {}); // plain: stored maps
+  const hex = (c) => (/^#[0-9a-f]{3,8}$/i.test(c) ? c : null); // a course colour goes into style
 
   // Canvas planner item -> the flat shape the UI renders.
   function normalize(p, courses = {}, colors = {}) {
-    const pl = p.plannable || {};
-    const sub = p.submissions || {};
+    const pl = p.plannable || {}, sub = p.submissions || {}, override = p.planner_override;
+    const date = (v) => (v && !isNaN(new Date(v)) ? new Date(v) : null); // unparseable: "No due date"
     const allDay = p.plannable_type === 'calendar_event' && !!pl.all_day; // an assignment's due_at is an exact instant, all_day or not
-    let due = pl.due_at || pl.todo_date || p.plannable_date;
-    due = due ? new Date(due) : null;
+    let due = date(pl.due_at || pl.todo_date || p.plannable_date);
     // All-day events: Canvas's all_day_date is the local calendar date; the timestamp can land on the wrong day.
     const ymd = allDay && /^(\d{4})-(\d{2})-(\d{2})$/.exec(pl.all_day_date || '');
     if (ymd) due = new Date(ymd[1], ymd[2] - 1, ymd[3]);
-    // No all_day_date: Canvas sends midnight in the student's Canvas zone (2026-12-14T05:00:00Z). +12 h lands mid-day,
-    // so its UTC date is that day for any zone within 12 h of UTC; the laptop's zone never moves it.
-    else if (allDay && due && !isNaN(due)) { const u = new Date(+due + 432e5); due = new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate()); }
-    if (due && isNaN(due)) due = null; // unparseable date files under "No due date"
+    // No all_day_date: Canvas sends midnight in the student's Canvas zone (2026-12-14T05:00:00Z); +12 h lands mid-day, that UTC date in any zone.
+    else if (allDay && due) { const u = new Date(+due + 432e5); due = new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate()); }
     if (due && allDay) due.setHours(23, 59, 59, 999); // all-day event: due at the end of its day
-    const end = !allDay && pl.end_at && !isNaN(new Date(pl.end_at)) ? new Date(pl.end_at) : null; // timed event: stays until it ends
-    const override = p.planner_override;
-    // Same rule as Canvas's planner: an explicit override wins, otherwise the submission decides.
-    // Graded but missing (a zero for nothing turned in) is still open, and so is anything with a redo requested.
+    const end = allDay ? null : date(pl.end_at); // timed event: stays until it ends
+    // Canvas's planner rule: an override wins, else the submission decides; graded but missing (a zero), or a redo requested, is still open.
     const done = override ? !!override.marked_complete
       : !!((!sub.redo_request && (sub.submitted || (sub.graded && !sub.missing))) || sub.excused || (p.plannable_type === 'assessment_request' && pl.workflow_state === 'completed')); // a peer review is done when Canvas says completed
-    const date = (v) => (v && !isNaN(new Date(v)) ? new Date(v) : null);
-    const color = colors[`course_${p.course_id}`];
     return {
       id: `${p.plannable_type}:${p.plannable_id}`,
       type: p.plannable_type,
@@ -63,35 +55,26 @@
       course: p.course_id == null && p.context_type !== 'Group' ? 'Personal' : courses[p.course_id]?.code || shortCode(p.context_name) || 'Unknown course',
       courseId: p.course_id ?? null,
       section: courses[p.course_id]?.section ?? null, // "A" of "ECE 306 A FS26": shown only when two courses share a code
-      color: /^#[0-9a-f]{3,8}$/i.test(color) ? color : null,
-      due,
-      allDay,
-      end,
+      color: hex(colors[`course_${p.course_id}`]),
+      due, allDay, end,
       location: typeof pl.location_name === 'string' && pl.location_name.trim() ? pl.location_name.trim() : null,
-      lockAt: date(pl.lock_at),
-      submittedAt: date(sub.submitted_at),
-      points: num(pl.points_possible),
+      lockAt: date(pl.lock_at), submittedAt: date(sub.submitted_at), points: num(pl.points_possible),
       // Planner notes link to /api/v1/planner_notes/42: JSON, not a page. No link beats a raw API dump.
       url: p.html_url && sameOrigin(p.html_url) && p.plannable_type !== 'planner_note' && !/^(https?:\/\/[^/]+)?\/api\//.test(p.html_url) ? p.html_url : null,
       missing: !!sub.missing, redo: !!sub.redo_request, excused: !!sub.excused, // redo and excused: Peek's Status says so first
-      late: !!sub.late,
-      submitted: !!sub.submitted,
-      graded: !!sub.graded || sub.workflow_state === 'graded',
+      late: !!sub.late, submitted: !!sub.submitted, graded: !!sub.graded || sub.workflow_state === 'graded',
       got: num(sub.score), // the submission's score, when Canvas sends one: "Graded 18/20"
       // Canvas sets new_activity until the student views the item, so this clears itself.
       newFeedback: sub.has_feedback === true && p.new_activity === true,
       unread: Number.isInteger(pl.unread_count) && pl.unread_count > 0 ? pl.unread_count : 0,
-      done,
-      overrideId: override?.id ?? null,
-      score: courses[p.course_id]?.score ?? null, // the course's current score in Canvas, for Study first
-      grade: courses[p.course_id]?.grade ?? null,
+      done, overrideId: override?.id ?? null,
+      score: courses[p.course_id]?.score ?? null, grade: courses[p.course_id]?.grade ?? null, // the course's current score in Canvas, for Study first
     };
   }
 
-  // Planner items plus GET /users/self/missing_submissions (Assignment objects, all time), one row per assignment.
-  // a.course (include[]=course) names a course that isn't in the active map.
-  // A planner entry with no plannable_type or plannable_id is dropped: it would be an "Untitled" row with a shared id.
-  // Planner wins: an assignment it already lists (directly, or a quiz/discussion via plannable.assignment_id) is skipped.
+  // Planner items plus GET /users/self/missing_submissions (Assignment objects, all time; a.course names a course not in the active map), one row
+  // per assignment: the planner wins (directly, or a quiz/discussion via plannable.assignment_id). A planner entry with no plannable_type or
+  // plannable_id is dropped: it would be an "Untitled" row with a shared id.
   function merge(raw, missing = [], courses = {}, colors = {}) {
     const seen = new Set();
     raw = raw.filter((p) => isObj(p) && p.plannable_type && p.plannable_id != null); missing = missing.filter(isObj); // a null or junk entry is skipped, never fatal
@@ -103,8 +86,7 @@
     return raw.map((p) => normalize(p, courses, colors)).concat(extra);
   }
 
-  // "2 days late" once due has passed (calendar days once 24 h+ late, so due Wed reads 2 days late on Fri, whatever the hour);
-  // under 24 h late in h/min; "in 3 h" / "in 40 min" when due within the next 6 h (further out, the clock time says more); '' otherwise.
+  // "2 days late" (calendar days once 24 h+ late), under 24 h late in h/min; "in 3 h" / "in 40 min" when due within the next 6 h; '' otherwise.
   function relative(due, now = new Date()) {
     const ms = due - now, m = Math.floor(Math.abs(ms) / 6e4), h = Math.floor(m / 60), d = ms > -DAY ? 0 : -dayDiff(due, now);
     if (ms < 0) return d ? `${d} day${d === 1 ? '' : 's'} late` : h ? `${h} h late` : `${Math.max(1, m)} min late`;
@@ -112,15 +94,12 @@
     return h ? `in ${h} h` : m ? `in ${m} min` : 'due now';
   }
 
-  // Ordered, non-empty groups for the list. Days 2-6 get their own weekday group.
-  // keep: ids ticked done since the last load; they stay in their date group (struck through) until the next load. Other done work is left out.
-  // plans: work planned for today leads in its own group, moved out of its date group. Overdue work stays in Overdue (its row says "Do today"),
-  // so the headline's overdue count always matches the group.
+  // Ordered, non-empty groups for the list. keep: ids ticked since the last load stay in their group, struck through; other done work is left out.
+  // plans: work planned for today leads in its own group; overdue work stays in Overdue, so the headline's count matches it. .old: old or closed work.
   // row: finals mode (finals().row): one group per row day, keyed 'yyyy-mm-dd' with .day = the row entry, even when empty, in place of
   // Today, Tomorrow and Coming up; work after the last exam day but within 7 days gets its own day group (no exams), later work is Later.
-  // Every overdue item the headline counts is a row in Overdue; .old holds old or closed work only.
-  // With row, an exam a row day lists (an unpaired quiz, an event, a merged quiz) shows once, in that day's heading, not as a row; open: the
-  // running exam's own quiz id, which keeps its tickable row. A merged quiz files on its block's day (as finals().row), not its due day.
+  // With row, an exam a row day lists shows once, in that day's heading, not as a row; open: the running exam's own quiz id, which keeps
+  // its tickable row. A merged quiz files on its block's day (as finals().row), not its due day.
   function groups(items, now = new Date(), { keep = null, plans = {}, row = null, open = null } = {}) {
     const map = new Map(), today = ymd(now), qday = new Map((row || []).flatMap((r) => r.exams.filter((e) => e.quiz).map((e) => [e.quiz.id, r.day])));
     const head = new Set([...qday.keys(), ...(row || []).flatMap((r) => r.exams.map((e) => e.id))]);
@@ -157,7 +136,7 @@
     for (const it of items) {
       if (!work(it) || isExam(it) || !it.due || it.due < now || old(it, now)) continue;
       const i = Math.max(0, dayDiff(it.due, now)); // -1 only when now is that exact midnight, same as groups
-      if (i >= 0 && i < n) out[i].items.push(it);
+      if (i < n) out[i].items.push(it);
     }
     out.forEach((d) => d.items.sort(byDue));
     return out;
@@ -173,48 +152,44 @@
   // Days it can be done on: today through the due day; overdue, today and the next 6. ponytail: capped at 7 days so weekday names stay unique.
   const planDays = (it, now = new Date()) => { const last = it.due < now ? 6 : Math.min(6, Math.max(0, dayDiff(it.due, now)));
     return Array.from({ length: last + 1 }, (_, i) => ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() + i))); };
-  // On load: a listed item keeps its plan only while plannable on a day it can still be done (done items and past days drop).
-  // An id not in the list (a partial load, another course) keeps its plan until that day is past.
+  // On load: a listed item keeps its plan only while plannable on a day it can still be done; an unlisted id (partial load) keeps it until that day.
   const prunePlans = (plans, items, now = new Date()) => { const by = new Map(items.map((i) => [i.id, i])), today = ymd(now);
     return Object.fromEntries(Object.entries(isObj(plans) ? plans : {}).filter(([id, d]) => typeof d === 'string'
       && (by.has(id) ? plannable(by.get(id), now) && planDays(by.get(id), now).includes(d) : /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= today))); };
   // One plan change applied to what's stored now (raw JSON), not to this tab's copy: another tab may have planned since. day '' deletes.
   const planSet = (raw, id, day) => { let p = {}; try { p = JSON.parse(raw || '{}'); } catch { /* unreadable: start empty */ }
-    p = isObj(p) && !Array.isArray(p) ? { ...p } : {}; if (day) p[id] = day; else delete p[id]; return p; };
+    p = { ...plain(p) }; if (day) p[id] = day; else delete p[id]; return p; };
   // "Plan the rest": open work due in the next 7 days (overdue included) with no plan, soonest first.
   const unplanned = (items, plans, now = new Date()) => items.filter((i) => plannable(i, now) && dayDiff(i.due, now) < 7 && !Object.hasOwn(plans, i.id)).sort(byDue);
   // Planned work per day for the runway, n days from today: [{items, points}].
   const planLoad = (items, plans, now = new Date(), n = 14) => { const out = Array.from({ length: n }, () => ({ items: [], points: 0 }));
     for (const it of items) { const p = Object.hasOwn(plans, it.id) && plans[it.id], i = p && work(it) ? Math.round((ymdDate(p) - startOfDay(now)) / DAY) : -1;
-      if (i >= 0 && i < n) { out[i].items.push(it); out[i].points = Math.round((out[i].points + (num(it.points) || 0)) * 100) / 100; } }
+      if (i >= 0 && i < n) { out[i].items.push(it); out[i].points = r2(out[i].points + (num(it.points) || 0)); } }
     return out; };
   // The first over-full day: 4+ planned items or 100+ planned points. {i, count, points} or null.
   const overloaded = (load) => { const i = load.findIndex((d) => d.items.length >= 4 || d.points >= 100); return i < 0 ? null : { i, count: load[i].items.length, points: load[i].points }; };
 
   // Exams: only quizzes and calendar events (a discussion or assignment named "Final ..." is coursework about the exam).
-  // exam(s) and midterm(s) always count; final and test only when no word follows them, so "Unit 3 test", "Test 2" and
-  // "ECE 287 Final, Benton 102" count but "test cases", "testbench" and "Final project report" don't.
-  // Practice, review sessions, solutions, grade posts and paperwork around it aren't the exam: "Exam review session",
-  // "Midterm grades posted", "Midterm Course Feedback", "Exam Wrapper", "Exam 2 Corrections", "Exam Accommodation Request".
-  // Office hours, help and Q&A sessions, schedules and "window opens" notices aren't the exam either.
-  // The exam word must sit in the title's head, before any "(", " - ", "before", "after", "covers" or "covering":
-  // "Quiz 4 (covers midterm material)" and "Academic Integrity Quiz (required before Exam 1)" aren't exams; "Final Quiz" is.
-  // Breaks, "no ...", sessions, help, Q&A, schedules and "opens" only count in the head too, so "Exam 1 (no break, 75 min)",
-  // "Midterm Exam (Session A)" and "Final Exam (help sheet allowed)" are still the exam.
-  const isExam = (it) => { const t = String(it.title ?? ''), head = t.split('(')[0].split(/\s-\s|\b(?:before|after|covers?|covering)\b/i)[0];
+  // exam(s) and midterm(s) always count; final and test only when no word follows them ("Unit 3 test", "ECE 287 Final, Benton 102", not "testbench").
+  // Practice, reviews, solutions, grade posts and paperwork aren't the exam ("Exam review session", "Midterm grades posted", "Exam 2 Corrections").
+  // The exam word, breaks, "no ...", sessions, help, Q&A, schedules and "opens" count only in the title's head, before any "(", " - ", "before",
+  // "after" or "covers": "Quiz 4 (covers midterm material)" isn't an exam; "Exam 1 (no break, 75 min)" and "Midterm Exam (Session A)" are.
+  // NOTICE, read on the head up to its first ":" or ",": "Location of..."; begin/end/period/info ending it; or begin/end/period/info/location
+  // after the exam word (+ a number) before the end, a date, time, "change" or "section" ("Exam 1 Ends Dec 5", not "Final Exam Period 4").
+  const NOTICE = [/^location\b/i, /\b(?:last\s+day|deadline|conflicts?|forms?(?!\s+\w)|regrades?|bring)\b/i, /\binfo(?:rmation)?\s+(?:about|for|on)\b/i,
+    /\b(?:begins?|ends?|period|info(?:rmation)?)$/i,
+    /\b(?:exams?|mid-?terms?|finals?|tests?)(?:\s+\d+)?\s+(?:begins?|ends?|period|info(?:rmation)?|location)(?:$|\s+(?:\d+\s+)?(?:section|change)\b)/i,
+    /\b(?:exams?|mid-?terms?|finals?|tests?)(?:\s+\d+)?\s+(?:begins?|ends?|period|info(?:rmation)?|location)\s+(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*\d|\d{1,2}[/-]\d|(?:at\s+)?\d{1,2}(?::\d{2})?\s*[ap]\.?m\b)/i];
+  const isExam = (it) => { const t = String(it.title ?? ''), head = t.split('(')[0].split(/\s-\s|\b(?:before|after|covers?|covering)\b/i)[0], lead = head.split(/[:,]/)[0].trim();
     return (it.type === 'quiz' || it.type === 'calendar_event')
       && (/\b(exams?|mid-?terms?)\b/i.test(head) || /\b(final|(?<!-)test)\b(?!\s+(?!quiz\b)[a-z])/i.test(head)) // "Self-test", "Pre-test" aren't
       && !/\b(practice|review|prep|solutions?|grades?|makeup|sign[-\s]?ups?|study|mock|feedback|surveys?|wrappers?|corrections?|accommodation\s+requests?|reflections?|(?:pre|self|post)-test|room\s+assignments?|seating(?:\s+charts?)?)\b/i.test(t)
       && !/\b(break|office\s+hours?|help|q\s*&\s*a|sessions?|schedules?|opens|(?:exams?|finals?|mid-?terms?)\s+weeks?|no[-\s]+(?:exams?|class(?:es)?|finals?|mid-?terms?|tests?))\b/i.test(head)
-      // Notices: "Location of..."; begin/end/period/info ending the head; or begin/end/period/info/location after the exam word (+ a number) before head end, a date, time, "change" or "section" ("Exam 1 Ends Dec 5", not "Final Exam Period 4").
-      && !/^location\b|\b(?:last\s+day|deadline|conflicts?|forms?(?!\s+\w)|regrades?|bring)\b|\binfo(?:rmation)?\s+(?:about|for|on)\b|\b(?:begins?|ends?|period|info(?:rmation)?)$|\b(?:exams?|mid-?terms?|finals?|tests?)(?:\s+\d+)?\s+(?:begins?|ends?|period|info(?:rmation)?|location)(?:$|\s+(?:(?:\d+\s+)?(?:section|change)\b|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*\d|\d{1,2}[/-]\d|(?:at\s+)?\d{1,2}(?::\d{2})?\s*[ap]\.?m\b))/i.test(head.split(/[:,]/)[0].trim()); };
-  // Countdown in words for the exam tag: "today", "tomorrow", "in 3 days"; '' once it's past.
-  // end: a timed event still running reads "today" until it ends, even one that started days ago. ev: see dueDay.
-  const countdown = (due, now = new Date(), end = null, ev = false) => {
-    if (ev && due && due < now && runsUntil(due, end) > now) return 'today';
+      && !NOTICE.some((re) => re.test(lead)); };
+  // The exam tag: "today", "tomorrow", "in 3 days"; '' once past. ev (see dueDay) with end: a running timed event reads "today" until it ends.
+  const countdown = (due, now = new Date(), end = null, ev = false) => { if (ev && due && due < now && runsUntil(due, end) > now) return 'today';
     const d = due && !isNaN(due) ? dayDiff(due, now, ev) : -1;
-    return d < 0 || due < now ? '' : d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`;
-  };
+    return d < 0 || due < now ? '' : d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`; };
   // An item's countdown: an all-day event never runs past its day (its due is 23:59:59, so no +3 h).
   const examCountdown = (i, now = new Date()) => countdown(i.due, now, i.end, isEv(i) && !i.allDay);
 
@@ -225,26 +200,18 @@
   const dropCode = (s) => String(s ?? '').replace(/^\s*[A-Z]{2,4} ?\d{3}[A-Z]?\s*:\s*/, '') || String(s ?? '');
   const examName = (e) => { const t = dropCode(e.title); return t.replace(/^[\s:,]+/, '').split(/[:,]/)[0].trim() || t; };
   // ---- Finals week: in Miami's exam week (campus examWeek) or with 2+ finals in the next 10 days, the finals board replaces the week bar ----
-  // Exams: open, not over, through day 10. A quiz and a calendar event for the same exam (same course; same day or same name, as
-  // studyFirst) are one exam: the event's time, end and room, the quiz's link. Midterms show, but only titles saying final count toward 2.
-  // row: one entry per day from today to the last exam day ('yyyy-mm-dd'), its exams (a running window under today) and the
-  // work due that day, done or not (no exams or events). null when finals mode is off.
+  // Exams: open, not over, through day 10; a quiz and its event are one exam (the event's time and room, the quiz's link). Only finals count toward 2.
+  // row: one entry per day from today to the last exam day ('yyyy-mm-dd'), its exams (a running window under today) and its work, done or not.
   // Quiz q is event e's exam: the same name once a course code, "(...)", and a trailing "part N", "pt N", "quiz" or "online" are dropped
-  // ("Exam 1" never joins "Exam 10", "Final" never "Lab Final"), and q due on e's calendar day
-  // (a quiz due 00:00 counts on that day) or from e's start to 12 h after it ends. "Final Exam" never joins "Lab Practical Exam".
+  // ("Exam 1" never joins "Exam 10", "Final" never "Lab Final"), and q due on e's calendar day or from e's start to 12 h after it ends.
   const bare = (e) => examName(e).replace(/^\s*[A-Z]{2,4} ?\d{3}[A-Z]?(?=[\s\-–—])/, '').toLowerCase().replace(/\([^)]*\)/g, ' ')
     .replace(/(?:[\s\-–—]+(?:(?:part|pt\.?)\s*\d+|quiz|online))+[\s\-–—]*$/, '').replace(/^[\s\-–—:]+|[\s\-–—:]+$/g, '');
   const sameExam = (q, e) => { const a = bare(q), b = bare(e);
     return a === b && (dayDiff(q.due, e.due, true) === 0 || (q.due >= e.due && q.due - (e.end || e.due) <= 12 * 36e5)); };
   // quiz -> the nearest event it belongs to (same course, sameExam): a quiz merges into one event at most.
-  const examPairs = (all) => { const evOf = new Map();
-    for (const q of all.filter((i) => !isEv(i) && i.courseId != null)) {
-      const e = all.filter((i) => isEv(i) && i.courseId === q.courseId && sameExam(q, i)).sort((a, b) => Math.abs(q.due - a.due) - Math.abs(q.due - b.due))[0];
-      if (e) evOf.set(q, e);
-    }
-    return evOf; };
-  // An exam event whose quizzes (paired over every item, done or not) are all done is over too: a take-home turned in early never leads.
-  // One part done and one open ("Final Exam Part 1", "Part 2") keeps the event: its time and room still hold.
+  const examPairs = (all) => new Map(all.filter((i) => !isEv(i) && i.courseId != null).map((q) => [q, all
+    .filter((i) => isEv(i) && i.courseId === q.courseId && sameExam(q, i)).sort((a, b) => Math.abs(q.due - a.due) - Math.abs(q.due - b.due))[0]]).filter(([, e]) => e));
+  // An exam event whose quizzes (paired over every item) are all done is over too (a take-home turned in early); one part still open keeps it.
   const live = (items) => { const ps = [...examPairs(items.filter(isExam))], gone = new Set(ps.filter(([q, e]) => q.done && ps.every(([p, x]) => x !== e || p.done)).map(([, e]) => e)); return items.filter((i) => !gone.has(i)); };
   // The one open quiz for exam event e (none when two match, as finals): the big button opens it and the list doesn't repeat it.
   const examQuiz = (items, e, now = new Date()) => { const qs = [...examPairs(items.filter((i) => !i.done && isExam(i) && examCountdown(i, now)))].filter(([, x]) => x === e);
@@ -253,8 +220,7 @@
   function examList(items, now, n) {
     const all = live(items).filter((i) => !i.done && isExam(i) && examCountdown(i, now) && dayDiff(i.due, now, isEv(i)) <= n).sort(byDue);
     const evOf = examPairs(all);
-    // An event two quizzes match ("Final Exam Part 1", "Part 2") merges neither: every part keeps its own block.
-    // Toward the 2-finals rule an event and every quiz it matched are one exam, merged or not.
+    // An event two quizzes match ("Part 1", "Part 2") merges neither; toward the 2-finals rule an event and its quizzes are one exam, merged or not.
     const words = new Map(), paired = new Set(evOf.keys());
     for (const [q, e] of evOf) words.set(e, `${words.get(e) ?? ''} ${q.title}`);
     const finalsN = all.filter((e) => !paired.has(e) && /\bfinals?\b/i.test(`${e.title}${words.get(e) ?? ''}`)).length;
@@ -274,22 +240,18 @@
   }
   // Finals mode is decided on every course; a course filter only narrows the row's exams and work (null stays null).
   const finalsIn = (f, keep) => f && { ...f, row: f.row.map((r) => ({ ...r, exams: r.exams.filter(keep), due: r.due.filter(keep) })) };
-  // Before each exam (f: anything with row[].exams, as days() or finals()): its course's open work due before it starts (before it closes, once running),
-  // overdue included, old or closed not. Exams (a merged quiz too) are never "before it". pts: their points.
+  // Before each exam (f: row[].exams, from days() or finals()): its course's open work due before it starts (closes, once running), not old, no exams.
   const board = (f, items, now = new Date()) => f.row.flatMap((r) => r.exams).map((e) => { const by = e.due > now ? e.due : runsUntil(e.due, e.end);
     const before = items.filter((i) => work(i) && i.due && i.due <= by && e.courseId != null && i.courseId === e.courseId && !isExam(i) && !old(i, now)).sort(byDue);
-    return { e, before, pts: r2(before.reduce((s, i) => s + (num(i.points) || 0), 0)) }; });
-  // An exam's time: an event's start ("8 AM"), "open to Sun 9 AM" while its window runs, "started 9 AM" once started with no end from Canvas
-  // (never a guessed close), "all day"; a quiz alone is "due 10 AM", never "starts".
+    return { e, before, pts: ptsOf(before) }; });
+  // An exam's time: an event's start ("8 AM"), "open to Sun 9 AM" while it runs, "started 9 AM" with no end (never a guessed close), "all day"; a quiz "due 10 AM".
   const examWhen = (e, now = new Date()) => (!isEv(e) ? `due ${dueDay(e.due) === e.due ? clk(e.due) : 'midnight'}` : e.allDay ? 'all day'
     : e.due < now ? (e.end > e.due ? `open to ${dayAt(e.end, now, true)}` : `started ${dayAt(e.due, now, true)}`) : clk(e.due));
 
-  // ---- Study first: where each upcoming exam's course stands against a target letter, from Canvas's own current score ----
-  // Never a grade calculator: Canvas doesn't say what the final is worth, so Docket never says what it needs.
+  // ---- Study first: each upcoming exam's course against a target letter, from Canvas's own current score. Never a grade calculator. ----
   // ponytail: plain 90/80/70/60 lines; Canvas doesn't expose the course's grading scheme on /courses.
   const LINES = { A: 90, B: 80, C: 70, D: 60 };
-  const TARGETS = ['A', 'B', 'C'];
-  const target = (v) => (TARGETS.includes(v) ? v : 'B');
+  const target = (v) => (['A', 'B', 'C'].includes(v) ? v : 'B');
   const pct = (n) => (Math.round(n * 10) / 10).toFixed(1);
   // Below the line, never round toward it: 89.96 for an A is "Now 89.9%, 0.1 short", not "Now 90.0%" or "0.0 short".
   const pctUp = (n) => (Math.ceil(n * 10 - 1e-6) / 10).toFixed(1);
@@ -307,9 +269,8 @@
   // "78.6% (C+)", never rounded up to the line; gradeLine adds the short standing: "78.6% (C+), 1.4 short of a B" ('' with no score).
   const scoreText = (score, grade, aim) => `${score < LINES[target(aim)] ? pctDown(score) : pct(score)}%${grade ? ` (${grade})` : ''}`;
   const gradeLine = (score, grade, aim) => (score == null ? '' : `${scoreText(score, grade, aim)}, ${standing(score, grade, aim, true)}`);
-  // Open exams in the next 14 days, one per course: the soonest, except a quiz replaces a calendar event for the same exam
-  // (same day or same name). Courses under the target
-  // line come first, then those above it, each closest to the line first; no score goes last. Personal events have no course: one row each.
+  // Open exams in the next 14 days, one per course: the soonest, except a quiz replaces a calendar event for the same exam (same day or name).
+  // Courses under the target line first, then above it, each closest to the line first; no score last. Personal events: one row each.
   function studyFirst(items, now = new Date(), aim = 'B') {
     const line = LINES[target(aim)], per = new Map();
     for (const e of live(items).filter((i) => !i.done && isExam(i) && !past(i, now) && examCountdown(i, now) && dayDiff(i.due, now, isEv(i)) < 14).sort(byDue)) {
@@ -328,40 +289,31 @@
     const rank = (c) => { const i = ex.findIndex((e) => e.courseId === c.id); return i < 0 ? ex.length : i; };
     return [...by.values()].map((c) => { const s = c.items.find((i) => i.score != null), left = c.items.filter((i) => work(i) && !old(i, now));
       return { id: c.id, code: c.code, first: c.items[0], score: s?.score ?? null, grade: s?.grade ?? null, exam: ex.find((e) => e.courseId === c.id) || null,
-        week: progress(c.items, now, n, keep), late: left.filter((i) => i.due && i.due < now).length, old: c.items.filter((i) => old(i, now)).length, left: left.length, points: Math.round(left.reduce((n, i) => n + (num(i.points) || 0), 0) * 100) / 100, missing: left.filter((i) => i.missing).length }; })
+        week: progress(c.items, now, n, keep), late: left.filter((i) => i.due && i.due < now).length, old: c.items.filter((i) => old(i, now)).length, left: left.length, points: ptsOf(left), missing: left.filter((i) => i.missing).length }; })
       .sort((a, b) => rank(a) - rank(b) || a.code.localeCompare(b.code));
   }
 
-  // Heaviest day on the map, from days(): among days with 2+ open items, the most points (then most items).
-  // null unless one day stands out: fewer than 2 items everywhere, a tie for the top, or a single item outweighing it means no mark.
-  function heaviest(ds) {
-    const w = ds.filter((d) => d.items.length >= 2)
-      .map((d) => ({ date: d.date, count: d.items.length, points: Math.round(d.items.reduce((s, i) => s + (num(i.points) || 0), 0) * 100) / 100 }))
-      .sort((a, b) => b.points - a.points || b.count - a.count);
-    const top = Math.max(0, ...ds.map((d) => d.items.reduce((s, i) => s + (num(i.points) || 0), 0)));
-    return !w.length || w[0].points < top || (w[1] && w[1].points === w[0].points && w[1].count === w[0].count) ? null : w[0];
-  }
+  // Heaviest day on the map (days()): of days with 2+ open items, the most points (then items); null on a tie or when one item outweighs it.
+  const heaviest = (ds) => { const w = ds.filter((d) => d.items.length >= 2).map((d) => ({ date: d.date, count: d.items.length, points: ptsOf(d.items) }))
+    .sort((a, b) => b.points - a.points || b.count - a.count), top = Math.max(0, ...ds.map((d) => d.items.reduce((s, i) => s + (num(i.points) || 0), 0)));
+    return !w.length || w[0].points < top || (w[1] && w[1].points === w[0].points && w[1].count === w[0].count) ? null : w[0]; };
 
   // Overdue work Canvas still takes: past due, not locked, not 4+ weeks late. Finals mode counts the same (its list folds no-close-date rows).
   const overdueOf = (items, now) => items.filter((i) => work(i) && i.due && i.due < now && !old(i, now));
   const summary = (items, now = new Date()) => { const week = items.filter((i) => work(i) && i.due && i.due >= now && dayDiff(i.due, now) < 7); // calendar days 0-6, same as groups
-    return { overdue: overdueOf(items, now).length, week: week.length, points: r2(week.reduce((s, i) => s + (num(i.points) || 0), 0)) }; };
+    return { overdue: overdueOf(items, now).length, week: week.length, points: ptsOf(week) }; };
 
-  // This week's set: work due by day n-1 (n = 7 is summary's week; finals mode passes the days to the last exam) that Canvas still takes,
-  // open or done under one rule (overdueOf's, so late work is never hidden), done counting if due or handed in within 7 days or ticked this session
-  // (keep: ids, so ticking never drops it). The old/closed fold is never in it. items: the set by due, for the bar and "Done this week"; pts and got: points in the set and done;
-  // missing = open items Canvas flags missing, any date.
+  // This week's set: work due by day n-1 (7, or through finals' last exam) that Canvas still takes, open or done (overdueOf's rule, so late work
+  // shows); done counts if due or handed in within 7 days or ticked (keep). Never old. items: the set by due; pts, got: points in it and done;
+  // missing: open items Canvas flags missing, any date.
   function progress(items, now = new Date(), n = 7, keep = null) {
     const set = items.filter((i) => i.due && tracked(i) && dayDiff(i.due, now) < n && !old({ ...i, done: false }, now)
       && (!i.done || !!keep?.has(i.id) || dayDiff(i.due, now) > -7 || (i.submittedAt && dayDiff(i.submittedAt, now, true) > -7))).sort(byDue);
-    const pts = (l) => r2(l.reduce((s, i) => s + (num(i.points) || 0), 0)), done = set.filter((i) => i.done);
-    return { done: done.length, total: set.length, got: pts(done), pts: pts(set), missing: items.filter((i) => work(i) && i.missing).length, items: set };
+    const done = set.filter((i) => i.done);
+    return { done: done.length, total: set.length, got: ptsOf(done), pts: ptsOf(set), missing: items.filter((i) => work(i) && i.missing).length, items: set };
   }
   // The bar's fill for one perCourse() entry, 0-100: nothing counted is empty; solid only when all of it is done and nothing is late or old.
   const fill = (c) => (!c.week.total ? 0 : c.week.done < c.week.total || !(c.late || c.old) ? (100 * c.week.done) / c.week.total : 90);
-  // A "Done this week" row: "Redo requested", "Graded 18/20", "Submitted Tue 11:42 PM, waiting for grade", "Excused", or "Marked done" (ticked, nothing submitted).
-  const doneText = (i, now = new Date()) => (i.redo ? 'Redo requested' : i.excused ? 'Excused' : i.graded ? `Graded${i.got != null ? ` ${r2(i.got)}${i.points ? `/${r2(i.points)}` : ' pts'}` : ''}`
-    : i.submitted || i.submittedAt ? `Submitted${i.submittedAt ? ` ${stamp(i.submittedAt, now)}` : ''}, waiting for grade` : 'Marked done');
 
   // Views under the big button. items: course-filtered, searched; exam: nextExam(); keep: as groups(). before: open work (no exams, nothing old) due before exam starts; missing: overdue, missing, old or closed (dated or not), old last;
   // done: every done item (any date, undated too) plus rows ticked or unticked since the last load, newest first.
@@ -383,11 +335,10 @@
   const examsOpen = (items, now = new Date(), ahead = 0) => live(items)
     .filter((i) => isEv(i) && !i.done && !i.allDay && isExam(i) && i.due && i.due - now <= ahead && runsUntil(i.due, i.end) > now)
     .sort((a, b) => runsUntil(a.due, a.end) - runsUntil(b.due, b.end));
-  // Do this now: one ranking; [0] drives the headline clause, the card, the red button and the Corn Yellow mark. (1) Open work whose hard close is
-  // in the next 24 h: work not yet due by its due, overdue work by its lock (overdue with no lock is never soon). (2) An exam running or
-  // starting within 2 h, its one open quiz standing in so Open and Mark done reach it (.exam: stand-in quiz -> its event). (1) and (2) go soonest
-  // first (an exam by its start, else its close), then most points. (3) The rest by points per hour left to its close (overdue, no lock: the
-  // 28-day fold). Old, closed and undated work never ranks, nor an exam quiz due more than 24 h out (Study first has those).
+  // Do this now: one ranking; [0] drives the headline clause, the card, the red button and the Corn Yellow mark. (1) Open work whose hard close
+  // (due, or an overdue item's lock) is in the next 24 h, and (2) an exam running or starting within 2 h, its one open quiz standing in (.exam:
+  // stand-in quiz -> its event), soonest first (an exam by its start, else its close), then most points. (3) The rest by points per hour left to
+  // its close (overdue, no lock: the 28-day fold). Old, closed and undated work never ranks, nor an exam quiz due more than 24 h out.
   const shut = (i, now) => (i.due >= now ? i.due : i.lockAt || new Date(+i.due + 28 * DAY));
   const picks = (items, now = new Date()) => { const pts = (i) => num(i.points) || 0, at = new Map(), exam = new Map();
     const ex = examsOpen(items, now, 2 * 36e5).map((e) => { const q = examQuiz(items, e, now) || e; if (q !== e) exam.set(q, e); at.set(q, e.due > now ? e.due : runsUntil(e.due, e.end)); return q; });
@@ -430,16 +381,15 @@
   const closeWord = (lock, now = new Date()) => (!lock || dayDiff(lock, now) !== 0 ? '' : dueDay(lock).getHours() >= 17 ? 'tonight' : 'today');
   // ["2 overdue", " you can still turn in (40 pts), 1 closes tonight."] ([] with none): the count goes red, the rest doesn't. Closed and old work never count.
   const overdueLine = (items, now = new Date()) => { const o = overdueOf(items, now); if (!o.length) return [];
-    const pts = Math.round(o.reduce((s, i) => s + (num(i.points) || 0), 0) * 100) / 100, w = o.map((i) => closeWord(i.lockAt, now)).filter(Boolean), n = w.length;
+    const pts = ptsOf(o), w = o.map((i) => closeWord(i.lockAt, now)).filter(Boolean), n = w.length;
     return [`${o.length} overdue`, ` you can still turn in${pts ? ` (${pts} pt${pts === 1 ? '' : 's'})` : ''}${n ? `, ${n} close${n === 1 ? 's' : ''} ${w.includes('today') ? 'today' : 'tonight'}` : ''}.`]; };
   // Headline sentence after the overdue count. where = ' in ECE 306' (already escaped) or ''. Points are numbers from summary.
   const headline = (s, where = '') => (!s.week ? `Nothing due${where} in the next 7 days.`
     : `${s.week} due${where} in the next 7 days${s.points ? `, worth ${s.points} point${s.points === 1 ? '' : 's'}` : ''}.`);
 
-  // "Since you last looked": a snapshot keeps only ids, due timestamps, graded and new-feedback flags (no titles). Events and
-  // announcements aren't tracked. Diff: new = not in the snapshot and open; graded = graded now, not then;
-  // moved = open and due changed with both set. Items gone since the snapshot are ignored.
-  // feedback = Canvas's new-feedback flag set now but not in the snapshot, done or not; new and just-graded items carry it inline instead.
+  // "Since you last looked": a snapshot keeps only ids, due timestamps, graded and new-feedback flags (no titles; no events or announcements).
+  // Diff: new = not in it and open; graded = graded now, not then; moved = open and due changed with both set; feedback = the flag set now,
+  // not then (new and just-graded items say it inline instead). Items gone since are ignored.
   const tracked = (it) => it.type !== 'calendar_event' && it.type !== 'announcement';
   const snapshot = (items, at) => ({ at: +at, items: Object.fromEntries(items.filter(tracked).map((i) => [i.id, { due: Number.isFinite(+i.due) && i.due ? +i.due : null, graded: !!i.graded, fb: !!i.newFeedback }])) });
   // Work in the old-or-closed fold is never new: a quiz crossing 28 days late comes back as assignment:<id>.
@@ -455,36 +405,26 @@
     return out;
   }
 
-  // Reminders: open, unsubmitted work due in the next 8 days, as minimal records for the service worker (no done/event/announcement).
-  // Canvas links can be relative (/courses/1/assignments/1): made absolute against the Canvas origin so the worker can open them.
+  // Reminders: open, unsubmitted work due in the next 8 days as minimal records for the service worker, links made absolute so it can open them.
   const absUrl = (u, origin) => { try { return u ? new URL(u, origin).href : null; } catch { return null; } };
-  // label: the course as the picker shows it ("ECE 306 L" on a code collision).
+  // label: the course as the list shows it ("ECE 306 L" on a code collision).
   const remindList = (items, now, origin, label = (i) => i.course) => items.filter((i) => work(i) && !i.submitted && i.due && i.due > now && i.due - now <= 8 * DAY)
     .map((i) => ({ id: i.id, title: i.title, course: label(i), url: absUrl(i.url, origin), due: +i.due }));
   // The stored list belongs to one Canvas user: a push from another user (or signed out, uid null) replaces it and forgets sent notices.
-  // Stored values can be anything (an old version, a bad write): only a plain object counts as a sent-notices map.
-  const plain = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
   const remindSave = (stored, uid, items) => ({ rlist: items, ruid: uid ?? null, rsent: (stored.ruid ?? null) === (uid ?? null) ? plain(stored.rsent) : {} });
   // Stored reminder records: only well-formed ones, so one bad entry can't throw mid-run (and re-fire the notices before it).
   const remindValid = (list) => (Array.isArray(list) ? list : []).filter((r) => r && typeof r.id === 'string' && typeof r.title === 'string' && typeof r.course === 'string'
     && (r.url == null || typeof r.url === 'string') && Number.isFinite(r.due));
   // Which notices are due now: one 24 h notice, one 3 h notice, keyed by id@due so a moved due date fires again.
   // The 24 h notice only fires more than 6 h out, so work first seen late gets just the 3 h one. sent = {key: ms} already shown.
-  function reminders(list, now, sent = {}) {
-    const out = [];
-    for (const r of remindValid(list)) {
-      const ms = r.due - now, k = (w) => `${r.id}@${r.due}:${w}`;
-      if (ms > 0 && ms <= 3 * 36e5) { if (!sent[k(3)]) out.push({ key: k(3), ...r }); }
-      else if (ms > 6 * 36e5 && ms <= 24 * 36e5 && !sent[k(24)]) out.push({ key: k(24), ...r });
-    }
-    return out;
-  }
-  // The next notice the worker will show: earliest due - 24 h or due - 3 h strictly after now, as { at, r }; null if none.
-  // (A 24 h time in the future is always more than 6 h before due, so it matches reminders().)
+  const reminders = (list, now, sent = {}) => remindValid(list).flatMap((r) => { const ms = r.due - now;
+    const w = ms > 0 && ms <= 3 * 36e5 ? 3 : ms > 6 * 36e5 && ms <= 24 * 36e5 ? 24 : 0, key = `${r.id}@${r.due}:${w}`;
+    return w && !sent[key] ? [{ key, ...r }] : []; });
+  // The worker's next notice: the earliest due - 24 h or due - 3 h after now, as { at, r }, or null (a future 24 h time is 6 h+ out, as reminders()).
   const nextReminder = (list, now) => { let best = null;
     for (const r of list) for (const at of [r.due - 24 * 36e5, r.due - 3 * 36e5]) if (at > now && (!best || at < best.at)) best = { at, r }; return best; };
   // Due text for a notice, on the same day as the list (dueDay): due Sun 00:00 reads "Sat 11:59 PM".
-  const dueText = (ms) => { const d = dueDay(new Date(ms)); return `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`; };
+  const dueText = (ms) => { const d = dueDay(new Date(ms)); return `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${clock(d)}`; };
 
   // ---- Canvas API (same-origin: runs inside the logged-in Canvas tab) ----
 
@@ -510,15 +450,13 @@
       getAll('/api/v1/courses?enrollment_state=active&include[]=total_scores&per_page=100').catch(() => []),
       getJSON('/api/v1/users/self/colors').then((r) => r.data?.custom_colors || {}, () => ({})),
     ]);
-    const byId = courseMap(courses);
     // Array with a .partial flag: the UI reads it before D.overlay maps the array (and JSON drops it).
-    return Object.assign(merge(raw, missing, byId, colors), { partial });
+    return Object.assign(merge(raw, missing, courseMap(courses), colors), { partial });
   }
 
   const scoreOf = (v) => ((typeof v === 'number' || typeof v === 'string') && num(v) >= 0 ? num(v) : null); // no booleans or negatives
   const gradeOf = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
-  // GET /courses?include[]=total_scores -> {id: {code, score, grade}}. Score is the student enrollment's computed_current_score,
-  // never recomputed; null when Canvas gives none (a course that hides totals leaves the fields out). Junk entries are skipped.
+  // GET /courses?include[]=total_scores -> {id: {code, score, grade}}: the student enrollment's computed_current_score, never recomputed; null if none.
   const courseMap = (courses) => Object.fromEntries((Array.isArray(courses) ? courses : []).filter((c) => isObj(c) && c.id != null).map((c) => {
     const ens = (Array.isArray(c.enrollments) ? c.enrollments : []).filter((e) => isObj(e) && /^student/i.test(e.type || ''));
     const en = ens.find((e) => scoreOf(e.computed_current_score) != null) || ens[0] || {}; // cross-listed: the section with a score
@@ -527,23 +465,21 @@
 
   // A cache's "at": a real time, not in the future (a forged or skewed one would never look stale).
   const okAt = (at, t = Date.now()) => Number.isFinite(at) && at >= 0 && at <= +t;
-  // Session cache {uid, at, items, partial}: only the Canvas user who wrote it gets it back. No id, other id, bad at or bad JSON -> null.
-  // sessionStorage is writable by any script on the page: re-check what goes into href, style and API paths.
+  // Session cache {uid, at, items, partial}: only its own Canvas user gets it back, else null. Any page script can write sessionStorage, so
+  // what goes into href, style and API paths is re-checked.
   const fixDate = (v) => { const d = new Date(typeof v === 'string' ? v : NaN), y = d.getFullYear(); return y > 2000 && y < 2200 ? d : null; }; // JSON dates are strings; no 1969
   const fixItem = (i) => ({ ...i, due: fixDate(i.due), end: fixDate(i.end), lockAt: fixDate(i.lockAt), submittedAt: fixDate(i.submittedAt), location: i.location == null ? null : String(i.location), points: num(i.points), score: scoreOf(i.score), grade: gradeOf(i.grade),
     title: String(i.title ?? ''), section: i.section == null ? null : String(i.section), type: String(i.type ?? ''), course: String(i.course ?? ''), unread: Number.isInteger(i.unread) && i.unread > 0 ? i.unread : 0, overrideId: pos(i.overrideId), plannableId: pos(i.plannableId), got: num(i.got), // ids go into API paths
-    url: typeof i.url === 'string' && sameOrigin(i.url) ? i.url : null, color: /^#[0-9a-f]{3,8}$/i.test(i.color) ? i.color : null });
+    url: typeof i.url === 'string' && sameOrigin(i.url) ? i.url : null, color: hex(i.color) });
   // fix: revives one cached entry (work items by default; fixCourse for the instructor list).
   function readCache(raw, uid, t = Date.now(), fix = fixItem) {
-    try {
-      const c = JSON.parse(raw);
-      if (uid == null || uid === '' || String(c.uid) !== String(uid) || !Array.isArray(c.items) || !okAt(c.at, t)) return null;
-      return { at: c.at, partial: !!c.partial, items: c.items.filter(isObj).map(fix) };
+    try { const c = JSON.parse(raw);
+      return uid == null || uid === '' || String(c.uid) !== String(uid) || !Array.isArray(c.items) || !okAt(c.at, t) ? null : { at: c.at, partial: !!c.partial, items: c.items.filter(isObj).map(fix) };
     } catch { return null; }
   }
   // The course filter goes by id, never the short code: "ECE 306 A" and "ECE 306 L" are two courses. No id (Personal): by name.
   const courseKey = (i) => (i.courseId != null ? String(i.courseId) : `~${i.course}`);
-  // Course picker: one option per course, by label. Two courses sharing a code get their section ("ECE 306 A", "ECE 306 L").
+  // Course labels: one per course. Two courses sharing a code get their section ("ECE 306 A", "ECE 306 L").
   function courseOpts(items) {
     const by = new Map(), n = {};
     for (const i of items) if (!by.has(courseKey(i))) by.set(courseKey(i), i);
@@ -564,10 +500,8 @@
   // then first initial, optional middle initial, digits (hallt, leesa, smithj2), or first initial + last name (thall), or first.last.
   // others: the course's other staff; an address that fits one of them too is dropped. No match, or two, means null: never a guess.
   const fits = (name, local) => {
-    const ps = String(name ?? '').toLowerCase().split(/[\s,]+/).map((p) => p.replace(/[^\p{L}]/gu, '')).filter((p) => p.length >= 2);
-    if (ps.length < 2) return false;
-    const [f, l] = [ps[0], ps.at(-1)];
-    return new RegExp(`^(${l}(${f[0]}[a-z]?)?|${f[0]}\\.?${l}|${f}\\.${l})\\d*$`, 'u').test(local);
+    const ps = String(name ?? '').toLowerCase().split(/[\s,]+/).map((p) => p.replace(/[^\p{L}]/gu, '')).filter((p) => p.length >= 2), [f, l] = [ps[0], ps.at(-1)];
+    return ps.length >= 2 && new RegExp(`^(${l}(${f[0]}[a-z]?)?|${f[0]}\\.?${l}|${f}\\.${l})\\d*$`, 'u').test(local);
   };
   function syllabusEmail(name, html, others = []) {
     const hits = [...new Set([...String(html ?? '').matchAll(/[a-z0-9._+-]+@miamioh\.edu\b/gi)].map((m) => m[0].toLowerCase()))]
@@ -587,11 +521,8 @@
   const fixCourse = (c) => ({ id: num(c.id), code: String(c.code ?? ''), ...(c.section ? { section: String(c.section) } : {}), people: (Array.isArray(c.people) ? c.people : []).filter((p) => isObj(p) && num(p.id) != null)
     .map((p) => ({ id: num(p.id), name: String(p.name ?? ''), role: p.role === 'ta' ? 'ta' : 'teacher', email: EMAIL.test(p.email || '') ? p.email : null })) });
   // "Ask" on a row: [[role, addresses]] for roles with an address, the default first (professor for exams, TAs otherwise).
-  function ask(it, course) {
-    const to = (r) => (course?.people || []).filter((p) => p.role === r && p.email).map((p) => p.email);
-    const opts = [['ta', to('ta')], ['teacher', to('teacher')]].filter(([, l]) => l.length);
-    return isExam(it) ? opts.reverse() : opts;
-  }
+  const ask = (it, course) => { const to = (r) => (course?.people || []).filter((p) => p.role === r && p.email).map((p) => p.email);
+    const opts = [['ta', to('ta')], ['teacher', to('teacher')]].filter(([, l]) => l.length); return isExam(it) ? opts.reverse() : opts; };
   // mailto for a row: subject "ECE 304: Lab 11 report" (title up to its colon), body has the absolute assignment link. Docket sends nothing.
   const askMail = (it, to, origin) => {
     const url = absUrl(it.url, origin), short = it.title.split(':')[0].trim() || it.title;
@@ -645,9 +576,14 @@
       rubric: arr(r.rubric, a.rubric).filter(isObj).map((c) => ({ text: String(c.description ?? '').trim(), points: num(c.points) })).filter((c) => c.text),
       points: num(r.points_possible ?? a.points_possible), score: num(sub.score), redo: sub.redo_request === true, excused: sub.excused === true };
   }
-  // Peek's Status, it plus detail() d when read: redo and excused win over graded and submitted; score and points to 2 decimals.
-  const statusText = (it, d, now = new Date()) => { const pts = it.points ?? d?.points; return it.redo || d?.redo ? 'Redo requested' : it.excused || d?.excused ? 'Excused' : it.graded ? `Graded${d?.score != null ? `, ${r2(d.score)}${pts ? ` of ${r2(pts)}` : ''} pts` : ''}`
-      : it.submitted ? `Submitted${it.submittedAt ? ` ${stamp(it.submittedAt, now)}` : ''}` : it.missing ? 'Missing' : 'Not submitted'; };
+  // Peek's Status (it plus detail() d when read: "Graded, 8.67 of 10 pts", "Missing") or a Done row (done: "Graded 18/20", "Submitted Tue 11:42 PM,
+  // waiting for grade", "Marked done" when ticked with nothing submitted). Redo and excused win over graded and submitted.
+  const statusText = (it, d, now = new Date(), done = false) => { const pts = it.points ?? d?.points, got = done ? it.got : d?.score;
+    return it.redo || d?.redo ? 'Redo requested' : it.excused || d?.excused ? 'Excused'
+      : it.graded ? `Graded${got == null ? '' : done ? ` ${r2(got)}${pts ? `/${r2(pts)}` : ' pts'}` : `, ${r2(got)}${pts ? ` of ${r2(pts)}` : ''} pts`}`
+      : it.submitted || (done && it.submittedAt) ? `Submitted${it.submittedAt ? ` ${stamp(it.submittedAt, now)}` : ''}${done ? ', waiting for grade' : ''}`
+      : done ? 'Marked done' : it.missing ? 'Missing' : 'Not submitted'; };
+  const doneText = (it, now) => statusText(it, null, now, true);
   // Canvas instructions HTML -> safe HTML, without a DOM: text is escaped (complete character references pass, they decode to text only),
   // only these tags come back, with no attributes; a keeps an https href (resolved against base), opening in a new tab.
   // script/style/iframe/noscript/template lose their content; every other tag, comment or stray "<" is dropped or escaped.

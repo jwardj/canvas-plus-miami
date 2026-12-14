@@ -1,20 +1,13 @@
-// Service worker. Two jobs: fetch Miami's two public event calendars (and Miami Central's club directory) for the dashboard (here, not in the page, because
-// Miami Central's feed doesn't allow cross-origin reads; no cookies sent), and show opt-in desktop reminders from the
-// short list the dashboard hands it (chrome.storage.local, this device only; nothing is sent anywhere).
+// Service worker. Two jobs: fetch Miami's two public event calendars and Miami Central's club directory, no cookies (here, not in the page:
+// Miami Central doesn't allow cross-origin reads), and show opt-in reminders from the dashboard's short list (chrome.storage.local only).
 importScripts('docket.js', 'campus.js');
 
 const store = chrome.storage.local;
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return;
-  if (msg === 'docket:campus') {
-    Campus.load(fetch.bind(self)).then(reply, (e) => reply({ error: e.message }));
-    return true; // reply arrives after the fetches
-  }
-  if (msg === 'docket:clubs') {
-    clubs().then(reply, (e) => reply({ error: e.message }));
-    return true;
-  }
+  const job = msg === 'docket:campus' ? Campus.load(fetch.bind(self)) : msg === 'docket:clubs' ? clubs() : null;
+  if (job) { job.then(reply, (e) => reply({ error: e.message })); return true; } // reply arrives after the fetches
   if (msg?.type === 'docket:remind' && Array.isArray(msg.items) && msg.items.length <= 200) {
     store.get(['remind', 'ruid', 'rsent']).then(async (stored) => {
       if (!stored.remind) return forget(); // turned off while this push was in flight
@@ -25,9 +18,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   }
 });
 
-// Miami Central's club directory: one public page (~4 MB, every group), fetched with no cookies at most once a day and kept
-// parsed in chrome.storage.local. Searches run in the page on this list, so no keyword is ever sent. The stored copy is
-// re-checked on read (shape, age, every field); a failed fetch falls back to an older copy if there is one.
+// Miami Central's club directory: one public page (~4 MB), fetched at most daily, kept parsed in chrome.storage.local and searched in the page
+// (no keyword is ever sent). The stored copy is re-checked on read; a failed fetch falls back to an older copy.
 async function clubs() {
   const now = Date.now(), { clubs: c } = await store.get('clubs'), list = c && Docket.okAt(c.at, now) ? Campus.clubsOk(c.list) : null;
   if (list?.length && now - c.at < Docket.DAY) return { clubs: list };
@@ -50,10 +42,8 @@ chrome.storage.onChanged.addListener((c, area) => {
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'docket:remind') check().catch((e) => console.error(e)); });
 
 async function check() {
-  const { remind, rlist, rsent: raw } = await store.get(['remind', 'rlist', 'rsent']);
-  const rsent = Docket.plain(raw);
+  const { remind, rlist, rsent: raw } = await store.get(['remind', 'rlist', 'rsent']), rsent = Docket.plain(raw), now = Date.now();
   if (!remind) return forget(); // off: whatever a racing push left behind goes too
-  const now = Date.now();
   for (const r of Docket.reminders(rlist, now, rsent)) {
     chrome.notifications.create(r.key, { type: 'basic', iconUrl: 'icon.png', title: r.title, message: `${r.course}, due ${Docket.dueText(r.due)}` });
     rsent[r.key] = now;

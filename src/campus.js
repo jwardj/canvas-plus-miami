@@ -1,7 +1,5 @@
-// Campus events from Miami's two public calendars: events.miamioh.edu (Localist JSON) and Miami Central
-// (CampusGroups .ics, where student orgs post). Read-only, no cookies, nothing about the student is sent.
-// Parsing and filtering only; the service worker (bg.js) does the fetching. No DOM. Loaded by bg.js, the
-// content script and node tests.
+// Campus events from Miami's two public calendars: events.miamioh.edu (Localist JSON) and Miami Central (CampusGroups .ics, where student
+// orgs post). Read-only, no cookies, nothing about the student is sent. Parsing and filtering only (bg.js fetches); no DOM.
 (function (root) {
   const DAY = 864e5;
   const LOCALIST = 'https://events.miamioh.edu/api/2/events';
@@ -104,10 +102,9 @@
     return out;
   }
 
-  // What a student sees for the next `days` days: events that start today or later and aren't over, staff-only
-  // events dropped, repeats folded into their first upcoming date ("+3 more dates"), and the same event listed by
-  // both calendars shown once. Week-long drives and exhibits that started earlier are left out: they'd sit at the
-  // top of every day.
+  // What a student sees for the next `days` days: events that start today or later and aren't over, staff-only events dropped, repeats
+  // folded into their first upcoming date ("+3 more dates"), and an event both calendars list shown once. Week-long drives that started
+  // earlier are left out: they'd sit at the top of every day.
   function list(events, now, days = 7) {
     const today = startOfDay(now), to = new Date(today); to.setDate(to.getDate() + days);
     const evs = (events || []).map((e) => {
@@ -118,11 +115,9 @@
       const allDay = !!e.allDay || (e.src !== 'mu' && midnight(start) && (!end || midnight(end)));
       return { ...e, start, end, allDay, kinds: Array.isArray(e.kinds) ? e.kinds : kinds(e) }; // saved copies carry their kinds
     })
-      .filter((e) => e.title && !isNaN(e.start) && !STAFF.test(e.title) && e.start >= today && e.start < to)
-      .filter((e) => {
+      .filter((e) => { if (!e.title || isNaN(e.start) || STAFF.test(e.title) || e.start < today || e.start >= to) return false;
         const over = e.end || (e.allDay ? new Date(+startOfDay(e.start) + DAY - 1) : new Date(+e.start + 36e5)); // no end: assume an hour
-        return over >= now && over - e.start <= 2 * DAY;
-      })
+        return over >= now && over - e.start <= 2 * DAY; })
       .sort((a, b) => a.start - b.start || a.title.localeCompare(b.title));
     const first = new Map(), at = new Set(), out = [];
     for (const e of evs) {
@@ -205,8 +200,7 @@
   }
   // What "saved" matches on: the id, but an all-day repeat by title and org, since each day has its own id.
   const savedKey = (e) => (e.allDay ? `day|${norm(e.title)}|${norm(e.org)}` : e.id);
-  // The minimal copy kept for an event as list() returns it, so it still shows if the feed drops it.
-  // A folded repeat ("3 days") is kept until its last day.
+  // The minimal copy kept for an event as list() returns it, so it still shows if the feed drops it; a folded repeat ("3 days") until its last day.
   const savedCopy = (e) => ({ id: e.id, key: savedKey(e), until: e.more ? iso(new Date(+startOfDay(new Date(e.start)) + (e.more + 1) * DAY - 1)) : null, title: e.title, start: iso(new Date(e.start)), end: e.end ? iso(new Date(e.end)) : null, allDay: !!e.allDay,
     url: https(e.url), org: e.org || '', place: e.place || '', kinds: e.kinds || [] });
   // Feed events plus saved copies the feed no longer lists; the feed's version wins.
@@ -217,8 +211,7 @@
   const notDates = (events, ds) => (events || []).filter((e) => !(ds || []).some((d) => d.id === e.id
     || (norm(d.title) === norm(e.title) && day0(e.start) >= day0(d.start) && day0(e.start) <= day0(d.end || d.start))));
 
-  // One event (as list() returns it) as an RFC 5545 file for the student's own calendar app. Built here; nothing is sent.
-  // Repeats (e.more) aren't expanded: the file holds the first date.
+  // One event (as list() returns it) as an RFC 5545 file for the student's own calendar app; a repeat holds its first date. Nothing is sent.
   const txt = (s) => String(s).replace(/[\\;,]/g, '\\$&').replace(/\r\n|[\r\n]/g, '\\n');
   const utc = (d) => d.toISOString().replace(/[-:]|\.\d{3}/g, '');
   const ymd = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
@@ -232,13 +225,9 @@
     return out;
   };
   function toIcs(e, stamp = new Date()) {
-    const ended = e.end && e.end > e.start ? e.end : null;
-    let when;
-    if (e.allDay) {
-      const after = startOfDay(ended ? new Date(+ended - 1) : e.start); // an end at midnight belongs to the day before
-      after.setDate(after.getDate() + 1); // DTEND is exclusive
-      when = [`DTSTART;VALUE=DATE:${ymd(e.start)}`, `DTEND;VALUE=DATE:${ymd(after)}`];
-    } else when = [`DTSTART:${utc(e.start)}`, `DTEND:${utc(ended || new Date(+e.start + 36e5))}`]; // no end: an hour
+    const ended = e.end && e.end > e.start ? e.end : null, last = startOfDay(ended ? new Date(+ended - 1) : e.start); // an end at midnight: the day before
+    const when = e.allDay ? [`DTSTART;VALUE=DATE:${ymd(e.start)}`, `DTEND;VALUE=DATE:${ymd(new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1))}`] // DTEND is exclusive
+      : [`DTSTART:${utc(e.start)}`, `DTEND:${utc(ended || new Date(+e.start + 36e5))}`]; // no end: an hour
     return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Docket//Campus events//EN', 'BEGIN:VEVENT',
       `UID:${txt(e.id)}@docket`, `DTSTAMP:${utc(stamp)}`, ...when, `SUMMARY:${txt(e.title)}`,
       e.place ? `LOCATION:${txt(e.place)}` : '', e.org ? `DESCRIPTION:${txt(`Hosted by ${e.org}`)}` : '', e.url ? `URL:${e.url.replace(/[\x00-\x1f\x7f]/g, '')}` : '',
@@ -298,12 +287,11 @@
     const s = norm(q), has = (x) => norm(x).includes(s);
     return list.filter((c) => (!kind || c.kinds.includes(kind)) && (!s || [c.name, c.type, c.mission, ...c.cats].some(has))).sort((a, b) => !s ? 0 : has(b.name) - has(a.name));
   };
-  // The club's soonest event not started yet (an all-day one counts until its day ends), from the Miami Central feed
-  // (ORGANIZER CN, see fromIcs), matched on the name.
+  // The club's soonest event not started yet (all-day: until its day ends) in the Miami Central feed, its ORGANIZER CN matched on the name.
   const nextMeeting = (c, events, now) => (events || []).filter((e) => e.org && norm(e.org) === norm(c.name) && (e.allDay ? +startOfDay(e.start) + DAY : +new Date(e.start)) > +now)
     .sort((a, b) => new Date(a.start) - new Date(b.start))[0] || null;
 
-  const api = { LOCALIST, CENTRAL, DATES, MC, CLUBS, CLUB_KINDS: CLUB_KINDS.map(([k]) => k), clubs, clubsOk, findClubs, nextMeeting, dates, examWeek, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, thumb, match, standouts, notDates, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
+  const api = { LOCALIST, DATES, MC, CLUBS, CLUB_KINDS: CLUB_KINDS.map(([k]) => k), clubs, clubsOk, findClubs, nextMeeting, dates, examWeek, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, thumb, match, standouts, notDates, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Campus = api;
 })(typeof self !== 'undefined' ? self : globalThis);
