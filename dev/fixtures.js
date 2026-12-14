@@ -51,6 +51,9 @@
       // Personal calendar events: no course, and Canvas puts the student's own name in context_name. Two finals, two Study first rows.
       item(null, 'calendar_event', 'CHM 141 Final Exam', at(now, 8, 8), null, {}, { context_type: 'User', context_name: 'Alex Rivera', html_url: '/calendar?event_id=27' }),
       item(null, 'calendar_event', 'PHY 191 Final Exam', at(now, 9, 13), null, {}, { context_type: 'User', context_name: 'Alex Rivera', html_url: '/calendar?event_id=28' }),
+      // The school's own calendar (an Account event) keeps its name; an exam Canvas gave no end time stays listed 3 h after it starts.
+      item(null, 'calendar_event', 'Residence halls close for winter break', at(now, 11, 12), null, {}, { context_type: 'Account', context_name: 'Miami University', html_url: '/calendar?event_id=30' }),
+      item(null, 'calendar_event', 'STA 261 Final Exam', at(now, 12, 8), null, {}, { context_type: 'User', context_name: 'Alex Rivera', html_url: '/calendar?event_id=31' }),
       // qa37: the ECE 306 lab shares the lecture's short code ("ECE 306 L FS26" vs "ECE 306 A FS26"): its own course everywhere.
       // Its prelab was due at 6 AM today, still open: one more overdue, never in the week bar. Lab 11 was done this week.
       item(106, 'assignment', 'Lab 12 prelab: DFT in MATLAB', at(now, 0, 6), 10, {}, { plannable: { id: 29, title: 'Lab 12 prelab: DFT in MATLAB', due_at: at(now, 0, 6), points_possible: 10, lock_at: at(now, 0, 23, 59) } }),

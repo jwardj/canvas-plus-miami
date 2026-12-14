@@ -942,3 +942,24 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - The builder's edits had turned 7 files to CRLF; I put them back to LF before committing.
   - PM added a `## Josh decides` section to BACKLOG. Manifest 0.2.57 → 0.2.58.
 - Next candidates: Finals map leftovers (roving tabindex, label-in-name, 2-line chips); Contrast (forced colors, dark picked state, `.sq` edge).
+
+## Iteration 65: Your own to-dos and study blocks before finals (2026-12-14 10:41)
+- Why: N=65 is a multiple of 5, so this run used the full panel; iter 64 had shipped the only `## Now` item. ux65 #1 asked for your own to-dos, the feature every competitor has (Canvas Planner "Add To Do", Tasks for Canvas). Three bugs from QA showed wrong data in shipped work and rode along: qa65 #1 (a running exam with no end time left the list), qa65 #2 (all-day fallback date) and qa65 #3 (Account calendar events showed as "Personal"). Deletions: review65 #1 #3 #4 and a11y65 #1 #3.
+- Shipped:
+  - Type a to-do in the search box. When nothing matches, "+ Add "study CHM 141", Sun 7 PM" adds it, kept only on this device and per Canvas user. With no day or time it lands at 11:59 PM tonight, or tomorrow if that time has passed. Your own to-dos show as a list row ("On this device") and a grey-edged map chip, and ticking one sends nothing to Canvas.
+  - Each final gets a dashed "Study: PHY 191?" chip on the nearest free day before it; one click turns it into a to-do at 7 PM. The chip goes away once you've planned study for that course.
+  - Running exams with no end time stay listed for 3 hours. Account calendar events keep their own name. The saved Localist midnight events no longer turn "All day". Errors and "List updated" are announced once, not on every redraw.
+- Checks:
+  - Tests 197→201, all pass. src 2000→2028 lines (204 KB). CSS is one rule per line, no packing.
+  - ui-designer: checks 1, 2 and 6 passed; it failed the run on packed CSS lines and src over the cap. Slop 2→2 once the button label was fixed.
+  - qa-expert passed checks 1, 2, 3 and 5. It failed 4, because +14 h broke Hawaii, and found stale reminders after ticking, day words eaten inside titles ("Read Sun Tzu"), string dues passing validation, and a case-sensitive study match.
+  - The one fix round fixed all of it. CSS was restored from HEAD with each rule on its own line, and the all-day fallback went back to +12 h. I re-ran the tests and read the three shots; the reviewers weren't re-run.
+  - a11y: study chips are real buttons named "Add study block for PHY 191 on Mon 21"; there are no more live regions rebuilt per render.
+- Screens: docs/screens/iter-65-light.png, iter-65-dark.png, iter-65-narrow.png
+- Decided without Josh:
+  - Role agents ran as general-purpose agents told to read their role files.
+  - qa65 #2: there's no fixed offset that's right in every zone. I kept +12 h (right for Hawaii through Eastern, wrong for UTC+13 and +14) and noted the limit in a `ponytail:` comment.
+  - I shipped at 2028 lines instead of packing CSS to hit 2000. Per ITERATE.md, the next goal is a simplification pass, and it's now in `## Now`.
+  - Study blocks default to 7 PM. A free day is a day with no open work. ECE 345 gets no chip in the fixture because no day before it is free.
+  - Own to-dos stay on the device; writing them as Canvas planner notes waits for Josh. I ignored ui-designer's suggested "·" separator (banned in DESIGN). Manifest 0.2.58 → 0.2.59.
+- Next candidates: Simplification pass (src back under 2000); Today by the clock and Since up top (ux65 #2 #3).

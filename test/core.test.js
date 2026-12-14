@@ -58,7 +58,7 @@ test('helpers', () => {
 });
 
 test('events and announcements are never overdue; all-day events are due at end of day', () => {
-  const now = new Date(2026, 11, 12, 12); // Dec 12 noon local
+  const now = new Date(2026, 11, 12, 12, 1); // Dec 12 noon local: the 9 AM lecture (no end) is over at 12
   const raw = [
     { plannable_id: 1, plannable_type: 'announcement', plannable_date: new Date(2026, 11, 11, 9).toISOString(), plannable: { title: 'Ann' } },
     { plannable_id: 2, plannable_type: 'calendar_event', plannable_date: new Date(2026, 11, 12, 9).toISOString(), plannable: { title: 'Lecture 9am' } },
@@ -579,7 +579,7 @@ test('all-day events without all_day_date take their date from the timestamp, no
   assert.deepEqual([r.due.getMonth(), r.due.getDate(), r.due.getHours(), r.due.getMinutes()], [11, 14, 23, 59]);
 });
 
-test('a timed event stays listed until it ends; without end_at it goes at its start', () => {
+test('a timed event stays listed until it ends; without end_at, 3 h after its start', () => {
   const at = (h, m) => new Date(2026, 11, 11, h, m);
   const exam = find('ECE 287 Final Exam');
   assert.equal(+exam.end, +at(12, 0));
@@ -587,7 +587,8 @@ test('a timed event stays listed until it ends; without end_at it goes at its st
   assert.deepEqual(listed(at(10, 1)), ['today:ECE 287 Final Exam']);
   assert.deepEqual(listed(at(12, 1)), []);
   const bare = { ...exam, end: null };
-  assert.deepEqual(listed(at(10, 1), [bare]), []);
+  assert.deepEqual(listed(at(10, 1), [bare]), ['today:ECE 287 Final Exam']);
+  assert.deepEqual(listed(at(13, 1), [bare]), []);
   // the session cache revives end as a Date
   globalThis.location = { origin: 'https://canvas.test' };
   assert.equal(+D.readCache(JSON.stringify({ uid: 1, at: 0, items: [exam] }), 1).items[0].end, +at(12, 0));
@@ -785,7 +786,7 @@ test('standing: gap to the target line in Canvas numbers, kind when far, "Can\'t
 test('studyFirst: open exams in 14 days, one per course, under the target first, then closest, no score last', () => {
   const m = D.courseMap(F.rawCourses), its = F(now).map((p) => D.normalize(p, m, F.colors));
   const order = (aim) => D.studyFirst(its, now, aim).map((e) => e.course);
-  const P = ['Personal', 'Personal']; // the two personal finals: no score, after the hidden course by date
+  const P = ['Personal', 'Personal', 'Personal']; // the three personal finals: no score, after the hidden course by date
   assert.deepEqual(order('B'), ['ECE 287', 'ECE 345', 'ECE 304', 'ECE 306', ...P]); // under: 1.4, 25; above: 11.2; hidden last
   assert.deepEqual(order('A'), ['ECE 287', 'ECE 345', 'ECE 304', 'ECE 306', ...P]); // under: 11.4, 35; above: 1.2
   assert.deepEqual(order('C'), ['ECE 345', 'ECE 287', 'ECE 304', 'ECE 306', ...P]); // under: 15; above: 8.6, 21.2
@@ -831,8 +832,8 @@ test('iteration 33: office hours and window notices never hide the real exam; a 
 
 test('iteration 33: personal exams stay separate and say Personal, never the student name', () => {
   const its = F(now).map((p) => D.normalize(p, F.courses, F.colors)), ps = its.filter((i) => / Final Exam$/.test(i.title) && i.courseId == null);
-  assert.deepEqual(ps.map((i) => i.course), ['Personal', 'Personal']);
-  assert.deepEqual(D.studyFirst(its, now).filter((e) => e.course === 'Personal').map((e) => e.title), ['CHM 141 Final Exam', 'PHY 191 Final Exam']);
+  assert.deepEqual(ps.map((i) => i.course), ['Personal', 'Personal', 'Personal']);
+  assert.deepEqual(D.studyFirst(its, now).filter((e) => e.course === 'Personal').map((e) => e.title), ['CHM 141 Final Exam', 'PHY 191 Final Exam', 'STA 261 Final Exam']);
   assert.equal(D.normalize({ plannable_type: 'calendar_event', plannable_id: 1, context_type: 'Group', context_name: 'Study group', plannable: { title: 'Meet' } }).course, 'Study group');
 });
 
@@ -1143,4 +1144,59 @@ test('iter 64 fix: the headline counts the Missing tab\'s own list (ticks too); 
   assert.equal(D.overdueLine([w('wed', new Date(2026, 11, 16, 9), { missing: true })], now).join(''), '1 overdue, 1 can still be turned in (10 pts).');
   assert.equal(D.overdueLine([w('nodate', null, { missing: true })], now).join(''), '1 overdue, 1 can still be turned in (10 pts).');
   assert.equal(D.groups(list.slice(0, 1), now)[0].label, 'Can still turn in'); // the group under the headline says what it holds
+});
+
+test('qa65 #1: a running exam with no end_at stays in groups() (today, not overdue) until start + 3 h', () => {
+  const ex = D.normalize({ plannable_type: 'calendar_event', plannable_id: 1, course_id: 1, plannable_date: new Date(2026, 11, 14, 10).toISOString(), plannable: { title: 'Final Exam' } });
+  const keys = (t) => D.groups([ex], t).map((g) => `${g.key}:${g.items.length}`);
+  assert.deepEqual(keys(new Date(2026, 11, 14, 10, 5)), ['today:1']);
+  assert.deepEqual(keys(new Date(2026, 11, 14, 13, 1)), []);
+});
+
+test('qa65 #2/#3: all-day with no all_day_date is its US date (Eastern 05:00Z, Hawaii 10:00Z); an Account event keeps its name', () => {
+  const e = (d) => D.ymd(D.normalize({ plannable_type: 'calendar_event', plannable_id: 1, plannable_date: d, plannable: { title: 'E', all_day: true } }).due);
+  assert.equal(e('2026-12-14T10:00:00Z'), '2026-12-14');
+  assert.equal(e('2026-12-14T05:00:00Z'), '2026-12-14');
+  const ev = (x) => D.normalize({ plannable_type: 'calendar_event', plannable_id: 2, course_id: null, plannable: { title: 'Break' }, ...x }).course;
+  assert.equal(ev({ context_type: 'Account', context_name: 'Miami University' }), 'Miami University');
+  assert.equal(ev({ context_type: 'User', context_name: 'Alex Rivera' }), 'Personal');
+  assert.equal(ev({}), 'Personal');
+});
+
+test('own to-dos: day and time parsing, defaults, validation; rendered as Personal planner notes', () => {
+  const mon = new Date(2026, 11, 14, 10); // Mon Dec 14, 10 AM
+  const p = (s) => { const o = D.ownParse(s, mon); return `${o.title}|${D.ymd(o.due)} ${o.due.getHours()}:${o.due.getMinutes()}`; };
+  assert.equal(p('study CHM 141 Sun 7 PM'), 'study CHM 141|2026-12-20 19:0');
+  assert.equal(p('Call home tomorrow'), 'Call home|2026-12-15 23:59');
+  assert.equal(p('Pick up gown'), 'Pick up gown|2026-12-14 23:59');
+  assert.equal(p('Gym 9:30am'), 'Gym|2026-12-15 9:30'); // past today: tomorrow
+  assert.equal(p('Lab meeting mon 8 am'), 'Lab meeting|2026-12-21 8:0'); // past this Monday: next week
+  assert.equal(p('Return books monday'), 'Return books|2026-12-14 23:59');
+  assert.equal(p('Fix thumbnail tonight'), 'Fix thumbnail|2026-12-14 23:59');
+  assert.equal(p('tomorrow'), 'tomorrow|2026-12-15 23:59');
+  assert.equal(p('Read Sun Tzu ch 3'), 'Read Sun Tzu ch 3|2026-12-14 23:59'); // day and time words only at the end
+  assert.equal(p('Finish Today show recap'), 'Finish Today show recap|2026-12-14 23:59');
+  assert.equal(p('Quiz prep 7 PM Sun'), 'Quiz prep|2026-12-20 19:0');
+  assert.equal(p('Office hours 3 pm'), 'Office hours|2026-12-14 15:0');
+  assert.equal(D.ownParse('x'.repeat(300), mon).title.length, 200);
+  const l = D.ownValid([{ id: 'own-1', title: 'A', due: +mon }, { id: 'x', title: 'B', due: 1 }, { id: 'own-2', title: '', due: 1 }, { id: 'own-3', title: 'C', due: 9e15 }, { id: 'own-4', title: 'D', due: '1797811200000' }, { id: 'own-5', title: 'E', due: NaN }, null, ...Array.from({ length: 120 }, (_, i) => ({ id: `own-${i + 10}`, title: 'T', due: +mon }))]);
+  assert.equal(l.length, 100);
+  assert.equal(D.ownValid('junk').length, 0);
+  const [it] = D.ownItems([{ id: 'own-1', title: '<b>A</b>', due: +mon }]);
+  assert.deepEqual([it.id, it.type, it.course, it.url, it.done, +it.due, D.isOwn(it), D.isOwn({ id: 'planner_note:42' })], ['planner_note:own-1', 'planner_note', 'Personal', null, false, +mon, true, false]);
+});
+
+test('studySlots: each final gets the nearest free day before it, once; none after a study to-do for it', () => {
+  const t = new Date(2026, 11, 14, 10), day = (n, h) => new Date(2026, 11, 14 + n, h);
+  const fin = (id, n, course) => ({ id, type: 'calendar_event', title: 'Final Exam', course, courseId: 1, due: day(n, 8), done: false });
+  const hw = (n) => ({ id: `h${n}`, type: 'assignment', title: 'HW', course: 'X', courseId: 9, due: day(n, 23), done: false });
+  const items = [fin('a', 5, 'CHM 141'), fin('b', 6, 'PHY 191'), hw(4), hw(2)];
+  const slots = (its) => D.studySlots(D.days(its, t, 14), its).map((s) => `${s.code}@${s.day}`);
+  assert.deepEqual(slots(items), ['CHM 141@2026-12-17', 'PHY 191@2026-12-15']); // day 4 has work, day 3 free; PHY skips 5 (exam), 4, 3 (taken), 2: day 1
+  const own = D.ownItems([{ id: 'own-1', title: 'Study CHM 141 practice exam', due: +day(1, 19) }]);
+  assert.deepEqual(slots([...items, ...own]), ['PHY 191@2026-12-17']);
+  assert.deepEqual(slots([fin('a', 0, 'CHM 141')]), []); // nothing before today
+  const note = (title) => D.ownItems([{ id: 'own-2', title, due: +day(1, 19) }]);
+  assert.deepEqual(slots([...items, ...note('study chm 141')]), ['PHY 191@2026-12-17']); // any case
+  assert.deepEqual(slots([...items, ...note('Study CHM 1410')]), ['CHM 141@2026-12-17', 'PHY 191@2026-12-14']); // the whole code only (the note fills day 1: PHY moves to today)
 });

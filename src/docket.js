@@ -10,8 +10,8 @@
   const byDue = (a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) || a.title.localeCompare(b.title);
   // Overdue, still accepted: soonest lock date first (none last), then most points.
   const byClose = (a, b) => (a.lockAt ?? Infinity) - (b.lockAt ?? Infinity) || (num(b.points) || 0) - (num(a.points) || 0) || byDue(a, b);
-  // Calendar events can't be late: once one has ended (or started, with no end) it's over, same as done.
-  const past = (it, now) => it.type === 'calendar_event' && (it.end || it.due) && (it.end || it.due) < now;
+  // Calendar events can't be late: once one is over (runsUntil: start + 3 h with no end; all-day: its day) it's gone, same as done.
+  const past = (it, now) => isEv(it) && !!it.due && (it.allDay ? it.due : runsUntil(it.due, it.end)) < now;
   // Only open assignments, quizzes, discussions and notes are work. Events show in the list but never count or lead; announcements never show.
   const work = (it) => !it.done && tracked(it);
   // Old (in Missing): open work more than 4 weeks late, or past its lock date ("Closed"). Never next up, not in the headline count.
@@ -35,7 +35,8 @@
     // All-day events: Canvas's all_day_date is the local calendar date; the timestamp can land on the wrong day.
     const ymd = allDay && /^(\d{4})-(\d{2})-(\d{2})$/.exec(pl.all_day_date || '');
     if (ymd) due = new Date(ymd[1], ymd[2] - 1, ymd[3]);
-    // No all_day_date: Canvas sends midnight in the student's Canvas zone (2026-12-14T05:00:00Z); +12 h lands mid-day, that UTC date in any zone.
+    // No all_day_date: Canvas sends midnight in the student's Canvas zone (2026-12-14T05:00:00Z Eastern, 10:00Z Hawaii); +12 h lands mid-day, that UTC date.
+    // ponytail: zones east of UTC+12 (UTC+13 sends 11:00Z the day before) land a day early; fine for US students, read pl.start_at's zone if that changes.
     else if (allDay && due) { const u = new Date(+due + 432e5); due = new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate()); }
     if (due && allDay) due.setHours(23, 59, 59, 999); // all-day event: due at the end of its day
     const end = allDay ? null : date(pl.end_at); // timed event: stays until it ends
@@ -46,8 +47,8 @@
       id: `${p.plannable_type}:${p.plannable_id}`, type: p.plannable_type, plannableId: p.plannable_id,
       assignmentId: p.plannable_type === 'assignment' ? p.plannable_id : pl.assignment_id ?? null, // Peek reads the assignment when there is one
       title: String(pl.title || pl.name || 'Untitled'), // a numeric name (1) is still text
-      // A personal calendar event's context_name is the student's own name: it says Personal instead (groups keep their name).
-      course: p.course_id == null && p.context_type !== 'Group' ? 'Personal' : courses[p.course_id]?.code || shortCode(p.context_name) || 'Unknown course',
+      // A personal calendar event's context_name is the student's own name: it says Personal instead (groups and the school's Account keep their name).
+      course: p.course_id == null && (!p.context_type || p.context_type === 'User') ? 'Personal' : courses[p.course_id]?.code || shortCode(p.context_name) || 'Unknown course',
       courseId: p.course_id ?? null, section: courses[p.course_id]?.section ?? null, // "A" of "ECE 306 A FS26": shown only when two courses share a code
       color: hex(colors[`course_${p.course_id}`]), due, allDay, end,
       location: typeof pl.location_name === 'string' && pl.location_name.trim() ? pl.location_name.trim() : null,
@@ -97,7 +98,7 @@
       if (it.done && !keep?.has(it.id)) continue;
       if (old({ ...it, done: false }, now)) { put('old', '', it); continue; } // a ticked folded row stays in the fold
       if (!it.due) { put('undated', 'No due date', it); continue; }
-      const t = +(it.end || it.due); // an event still running isn't overdue
+      const t = isEv(it) && !it.allDay ? +runsUntil(it.due, it.end) : +it.due; // an event still running isn't overdue
       const d = dayDiff(it.due, now, isEv(it));
       if (t < now.getTime()) put('overdue', 'Can still turn in', it);
       else if (Object.hasOwn(plans, it.id) && plans[it.id] === today && !isEv(it)) put('planned', 'Planned for today', it);
@@ -164,6 +165,11 @@
   const countdown = (due, now = new Date(), end = null, ev = false) => { if (ev && due && due < now && runsUntil(due, end) > now) return 'today';
     const d = due && !isNaN(due) ? dayDiff(due, now, ev) : -1;
     return d < 0 || due < now ? '' : d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`; };
+  // Study blocks on the map (days()): each final's nearest free day before it (no exam, no open work, no other block); none once a "study" to-do for it comes first.
+  const studySlots = (ds, items, code = (e) => e.course, used = new Set()) => ds.flatMap((d, i) => d.exams.filter((e) => /\bfinals?\b/i.test(e.title)).flatMap((e) => { const c = code(e);
+    const re = new RegExp(`(?<!\\w)${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`, 'i'); // the whole code, any case: "CHM 1410" isn't CHM 141
+    let j = items.some((x) => work(x) && x.due < e.due && /\bstudy\b/i.test(x.title) && re.test(x.title)) ? -1 : i - 1; while (j >= 0 && (ds[j].exams.length || ds[j].items.length || used.has(j))) j--;
+    return j < 0 ? [] : (used.add(j), [{ day: ymd(ds[j].date), code: c, e }]); }));
   // An item's countdown: an all-day event never runs past its day (its due is 23:59:59, so no +3 h).
   const examCountdown = (i, now = new Date()) => countdown(i.due, now, i.end, isEv(i) && !i.allDay);
   // When a started event is over: its end, or start + 3 h when Canvas gave no end (or end = start).
@@ -328,6 +334,17 @@
   // Exam meta: "10:00 AM–12:00 PM, Benton 102" (end on another day: "9:00 AM–Sun 9:00 AM"). Only the parts Canvas gave; '' if neither.
   const examWhere = (it) => [it.end && it.due && it.end > it.due ? `${clock(it.due)}–${dayDiff(it.end, it.due, true) ? `${it.end.toLocaleDateString(undefined, { weekday: 'short' })} ` : ''}${clock(it.end)}` : '', it.location || ''].filter(Boolean).join(', ');
 
+  // ---- Own to-dos: "study CHM 141 Sun 7 PM" -> {title, due}, day and time words only at the end ("Read Sun Tzu ch 3" stays whole).
+  // No day: today (a time already past: tomorrow); a weekday already past today: next week; no time: 11:59 PM.
+  const TIME = /\s(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*([ap])\.?m\.?$/i, WDAY = /\s(today|tonight|tomorrow|tmrw|sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?)$/i;
+  const ownParse = (text, now = new Date()) => { const all = String(text ?? '').trim().replace(/\s+/g, ' '); let s = ` ${all}`;
+    const take = (re) => { const x = re.exec(s); if (x) s = s.slice(0, x.index); return x; }, t = take(TIME), w = take(WDAY)?.[1].toLowerCase(), tm = t || take(TIME);
+    const [add, roll] = !w ? [0, 1] : /^to(day|night)/.test(w) ? [0, 0] : /^t(omorrow|mrw)/.test(w) ? [1, 0] : [(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(w.slice(0, 3)) - now.getDay() + 7) % 7, 7];
+    const due = new Date(now.getFullYear(), now.getMonth(), now.getDate() + add, tm ? (tm[1] % 12) + (/p/i.test(tm[3]) ? 12 : 0) : 23, tm ? +(tm[2] || 0) : 59);
+    if (due < now) due.setDate(due.getDate() + roll); return { title: (s.trim() || all).slice(0, 200), due }; };
+  // Kept on this device as [{id: 'own-<ms>', title, due: ms}], at most 100, re-checked on read; rendered as Canvas planner notes, never sent to Canvas.
+  const ownValid = (l) => (Array.isArray(l) ? l : []).filter((o) => isObj(o) && /^own-\d+$/.test(o.id) && typeof o.title === 'string' && o.title.trim() && Number.isFinite(o.due) && o.due > 0 && o.due < 7.3e12).slice(-100).map((o) => ({ id: o.id, title: o.title.slice(0, 200), due: o.due }));
+  const ownItems = (l) => ownValid(l).map((o) => normalize({ plannable_type: 'planner_note', plannable_id: o.id, course_id: null, plannable: { title: o.title, todo_date: new Date(o.due).toISOString() } })), isOwn = (it) => /^planner_note:own-\d+$/.test(it?.id);
   // Saves that finished after a load started win over that load's older answer from Canvas.
   const overlay = (items, saved, startedAt) => items.map((i) => (saved[i.id]?.at >= startedAt ? { ...i, done: saved[i.id].done, overrideId: saved[i.id].overrideId } : i));
   // Where focus goes when row `id` leaves the list: the rows after it, then the ones before, nearest first.
@@ -551,7 +568,7 @@
     return out.join('');
   }
 
-  const api = { examSoon, soonText, picks, reason, fullAt, titleHead, fill, nextExam, views, detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, board, runsUntil, dateOf, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, heaviest, dayIds, summary, headline, progress, doneText, examsOpen, dayAt, examName, standing, scoreText, gradeLine, studyFirst, target, courseMap, old, closed, stamp, clock, esc, statusText, r2, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, remindValid, plain, reminders, nextReminder, dueText };
+  const api = { ownParse, ownValid, ownItems, isOwn, studySlots, examSoon, soonText, picks, reason, fullAt, titleHead, fill, nextExam, views, detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, board, runsUntil, dateOf, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, heaviest, dayIds, summary, headline, progress, doneText, examsOpen, dayAt, examName, standing, scoreText, gradeLine, studyFirst, target, courseMap, old, closed, stamp, clock, esc, statusText, r2, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, remindValid, plain, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

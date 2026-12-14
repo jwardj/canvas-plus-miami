@@ -16,10 +16,9 @@
   const standouts = (evs, n = 3, bad = new Set()) => evs.filter((e) => e.photo && !bad.has(e.photo)).sort((a, b) => b.kinds.includes('food') - a.kinds.includes('food') || a.start - b.start).slice(0, n);
   const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
   const nextDay = (d) => { const x = startOfDay(d); x.setDate(x.getDate() + 1); return x; }; // the next calendar midnight (a DST day is 23 or 25 h)
-  // Miami Central has no all-day flag: a 12:00 AM Oxford start with no end (or a midnight end) is all day, on any laptop zone. Localist says all_day itself.
+  // Miami Central has no all-day flag: add() makes a 12:00 AM Oxford start with no end (or a midnight end) all day, on any laptop zone. Localist says all_day itself.
   const wall = (d) => new Date(+d + nyOff(+d)), midnight = (d) => d && !(wall(d).getUTCHours() || wall(d).getUTCMinutes()); // wall: Eastern, read as UTC
   const eday = (d) => { const w = wall(d); return new Date(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate()); }; // its Oxford date, local midnight
-  const isAllDay = (e, start = new Date(e.start), end = e.end ? new Date(e.end) : null) => !!e.allDay || (e.src !== 'mu' && midnight(start) && (!end || midnight(end)));
   const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const iso = (d) => (d && !isNaN(d) ? d.toISOString() : null);
   // Events meant for employees, or closed to most students.
@@ -109,8 +108,8 @@
   function list(events, now, days = 7) {
     const today = startOfDay(now), to = new Date(today); to.setDate(to.getDate() + days);
     const evs = (events || []).map((e) => {
-      const start = new Date(e.start), end = e.end ? new Date(e.end) : null, allDay = isAllDay(e, start, end);
-      return { ...e, start, end, allDay, kinds: Array.isArray(e.kinds) ? e.kinds : kinds(e) }; // saved copies carry their kinds
+      const start = new Date(e.start), end = e.end ? new Date(e.end) : null;
+      return { ...e, start, end, allDay: !!e.allDay, kinds: Array.isArray(e.kinds) ? e.kinds : kinds(e) }; // saved copies carry their kinds
     })
       .filter((e) => { if (!e.title || isNaN(e.start) || STAFF.test(e.title) || e.start < today || e.start >= to) return false;
         const over = e.end || (e.allDay ? new Date(+nextDay(e.start) - 1) : new Date(+e.start + 36e5)); // no end: assume an hour
@@ -271,7 +270,7 @@
     return list.filter((c) => (!kind || c.kinds.includes(kind)) && (!s || [c.name, c.type, c.mission, ...c.cats].some(has))).sort((a, b) => !s ? 0 : has(b.name) - has(a.name));
   };
   // The club's soonest event not started yet (all-day, flagged or inferred as in list(): until its day ends) in the Miami Central feed, its ORGANIZER CN matched on the name.
-  const nextMeeting = (c, events, now) => (events || []).filter((e) => e.org && norm(e.org) === norm(c.name)).map((e) => ({ ...e, allDay: isAllDay(e) }))
+  const nextMeeting = (c, events, now) => (events || []).filter((e) => e.org && norm(e.org) === norm(c.name)).map((e) => ({ ...e, allDay: !!e.allDay }))
     .filter((e) => (e.allDay ? +nextDay(e.start) : +new Date(e.start)) > +now).sort((a, b) => new Date(a.start) - new Date(b.start))[0] || null;
 
   // Greek life: Miami's chapters page, sections id="IFC" etc. (the last of each id), one accordion per chapter. Only the ROWS keys are

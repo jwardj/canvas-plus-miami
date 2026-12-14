@@ -19,7 +19,7 @@
   const host = document.getElementById('host');
   if (q.get('theme')) host.dataset.theme = q.get('theme');
   if (q.get('theme') === 'dark' || (!q.get('theme') && matchMedia('(prefers-color-scheme: dark)').matches)) document.body.classList.add('dark');
-  if (!q.has('keep')) { sessionStorage.removeItem('docket:v1'); sessionStorage.removeItem('docket:campus'); sessionStorage.removeItem('docket:people'); } // ?keep reuses the last lists, like a real page load
+  if (!q.has('keep')) { sessionStorage.removeItem('docket:v1'); sessionStorage.removeItem('docket:campus2'); sessionStorage.removeItem('docket:people'); } // ?keep reuses the last lists, like a real page load
   // ?campus=fail fails the campus calendars; ?campus=off hides the section (a non-Miami Canvas).
   // ?missing=fail loads the planner but not missing_submissions (the "Some overdue work couldn't load" note).
   // ?fail=401 makes the load fail as if Canvas signed you out.
@@ -47,6 +47,8 @@
   // Plan my week: the final demo planned for today, and two items on the same day 3 days out (150 pts, the overload line). ?plan=0: no plans.
   if (!q.has('keep')) {
     const t = new Date(Date.now() + skew), items = fixture(t), id = (p) => items.find((i) => i.title.startsWith(p)).id, day = (n) => Docket.ymd(new Date(t.getFullYear(), t.getMonth(), t.getDate() + n));
+    const o = Docket.ownParse('Study CHM 141 practice exam Sun 7 PM', t); // one own to-do (?own=0: none), kept like chrome.storage.local would
+    localStorage.setItem('docket:own:dev', JSON.stringify(q.get('own') === '0' ? [] : [{ id: 'own-1', title: o.title, due: +o.due }]));
     localStorage.setItem('docket:plan:dev', JSON.stringify(q.get('plan') === '0' ? {} : { [id('Final demo video')]: day(0), [id('Lab 11 report')]: day(3), [id('Final project report')]: day(3) }));
   }
   // ?cacheuid=dev|other saves a cached list (titles prefixed "Cached ") under that user id; the dev user is "dev". Pair with ?loadMs=3000.
@@ -68,7 +70,7 @@
   if (q.get('remind') === 'on') localStorage.setItem('docket:remind', '1');
   const remind = { get: async () => localStorage.getItem('docket:remind') === '1', set: async (on) => localStorage.setItem('docket:remind', on ? '1' : ''), push: (items) => pushes.push(items) };
   try { Docket.mount(host, {
-    remind,
+    remind, own: { get: async (k) => JSON.parse(localStorage.getItem(k) || 'null'), set: async (k, v) => localStorage.setItem(k, JSON.stringify(v)) },
     canvasSide: Docket.canvasSide(), // ?side=1 starts with it shown (as if remembered)
     user: async () => (q.get('seen') === 'off' ? null : 'dev'),
     css: '../src/docket.css',

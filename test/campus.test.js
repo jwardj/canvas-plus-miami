@@ -46,8 +46,8 @@ test('list: window, over events, repeats, and duplicates across calendars', () =
   const evs = [
     { id: 1, title: 'Morning talk', start: at(11, 8), end: at(11, 9) }, // already over at 10:30
     { id: 2, title: 'Lab open hours', start: at(11, 10), end: at(11, 12) }, // happening now
-    { id: 3, title: 'Art wall', start: at(12, 0), end: null }, // 12:00 AM start = all-day listing
-    { id: 4, title: 'Art wall', start: at(13, 0), end: null },
+    { id: 3, title: 'Art wall', start: at(12, 0), end: null, allDay: true }, // a 12:00 AM start: fromIcs's add() marks it all day
+    { id: 4, title: 'Art wall', start: at(13, 0), end: null, allDay: true },
     { id: 5, title: 'Concert', start: at(12, 19), end: at(12, 21), src: 'mu' },
     { id: 6, title: 'Concert', start: at(12, 19), end: at(12, 21), src: 'mc', org: 'Music Club' }, // same event, other calendar
     { id: 7, title: 'GBM', start: at(14, 18), org: 'Robotics' },
@@ -129,11 +129,9 @@ test('toIcs: an all-day event on the DST change keeps its local date', () => {
 
 test('list: Localist 12:00 AM events keep their time; Miami Central midnight listings stay all-day', () => {
   const at = (d, h) => new Date(2026, 11, d, h).toISOString();
-  const evs = [
-    { id: 'mu:1', title: 'Late Night Skate', start: at(12, 0), end: at(12, 2), allDay: false, src: 'mu' },
-    { id: 'mc:1', title: 'Art wall', start: at(13, 0), end: null, src: 'mc' },
-    { id: 'mc:2', title: 'Book sale', start: at(14, 0), end: at(15, 0), src: 'mc' },
-  ];
+  const ics = (uid, s, e) => ['BEGIN:VEVENT', `DTSTART:${s}`, ...(e ? [`DTEND:${e}`] : []), `UID:${uid}`, `SUMMARY:${uid}`, 'END:VEVENT'];
+  const mc = C.fromIcs(['BEGIN:VCALENDAR', ...ics('1', '20261213T000000'), ...ics('2', '20261214T000000', '20261215T000000'), 'END:VCALENDAR'].join('\r\n'), from, to);
+  const evs = [{ id: 'mu:1', title: 'Late Night Skate', start: at(12, 0), end: at(12, 2), allDay: false, src: 'mu' }, ...mc];
   const out = C.list(evs, now, 7), get = (id) => out.find((e) => e.id === id);
   assert.equal(get('mu:1').allDay, false);
   assert.match(C.toIcs(get('mu:1'), now), /DTSTART:\d{8}T\d{6}Z\r\nDTEND:\d{8}T\d{6}Z\r\n/);

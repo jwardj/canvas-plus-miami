@@ -42,7 +42,6 @@ select, button {
   border: 1px solid var(--rule); border-radius: 0; padding: 5px 10px;
 }
 header :is(select, button) { color: #fff; border-color: #fff; }
-header input { accent-color: #fff; }
 button:hover:not([aria-disabled="true"]), select:hover { border-color: var(--ink); }
 header :is(button:hover:not([aria-disabled="true"]), select:hover) { background: #fff; color: var(--red); border-color: #fff; }
 button[aria-disabled="true"] { opacity: 0.6; cursor: default; }
@@ -116,7 +115,8 @@ header :focus-visible { outline-color: #fff; }
 /* Finals map: 14 days in one strip, 7 x 2 when narrow. Exam blocks behind a course-colour edge, then open work as chips, taller with more points.
    Today: a Miami Red top rule. Heaviest: Light Tan and the word. Pressed (the list shows that day): the day label solid red, as day tabs. */
 .map { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 3px; }
-.map button { display: flex; flex-direction: column; gap: 3px; width: 100%; height: 100%; padding: 0 0 4px; border-top-width: 3px; background: var(--bg); text-align: left; font-size: 12px; line-height: 1.25; }
+.map li { display: flex; flex-direction: column; } /* the day, then its study suggestion */
+.map button { display: flex; flex-direction: column; gap: 3px; width: 100%; flex: 1; padding: 0 0 4px; border-top-width: 3px; background: var(--bg); text-align: left; font-size: 12px; line-height: 1.25; }
 .map .today { border-top-color: var(--red); } .map .today .dl { color: var(--bad); }
 .map .heavy { background: var(--band); box-shadow: inset 0 0 0 1px var(--ink-2); }
 .dl { padding: 2px 4px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -128,6 +128,7 @@ header :focus-visible { outline-color: #fff; }
 .chip { margin: 0 3px; padding: 1px 4px; min-height: calc(2.5em + 2px + var(--h) * 0.5px); border-left: 3px solid var(--c); background: var(--band); overflow-wrap: break-word; }
 .chip span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } /* points add height under 2 lines of title */
 .heavy .chip { background: var(--bg); }
+.map .study { display: block; flex: none; margin-top: 3px; padding: 2px 4px; border: 1px dashed var(--ink-2); background: var(--bg); font-size: 12px; text-align: left; overflow-wrap: anywhere; } /* not planned yet: dashed */
 .mshow { margin: -8px 0 14px; font-size: 13px; color: var(--ink-2); } .mshow button { padding: 0; border: 0; color: var(--ink); font-weight: 600; text-decoration: underline; }
 /* .work is the container: a laptop's 2/3 column gets two weeks of 7 rather than 14 slivers. */
 @container (max-width: 900px) { .map { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
@@ -135,12 +136,13 @@ header :focus-visible { outline-color: #fff; }
 /* Phone width: the map reads as a day-by-day agenda, a ruled line per day with something on it (ux60 #5, ui60 #5). */
 @container (max-width: 600px) {
   .map { grid-template-columns: 1fr; gap: 0; border-bottom: 1px solid var(--rule); }
-  .map li:not(:first-child, :has(.xb, .chip, [aria-pressed="true"])) { display: none; }
+  .map li:not(:first-child, :has(.xb, .chip, .study, [aria-pressed="true"])) { display: none; }
   .map button, .map .heavy { display: grid; grid-template-columns: 4.5em 1fr; align-content: start; gap: 0 8px; padding: 6px 4px; border: 0; border-top: 1px solid var(--rule); box-shadow: none; font-size: 13px; }
   .map .today { border-top: 3px solid var(--red); }
   .map .dl { grid-row: 1 / span 20; padding: 0; }
   .map :is(.xb, .chip) { grid-column: 2; margin: 0; min-height: 0; -webkit-line-clamp: none; }
   .map .chip span { -webkit-line-clamp: 1; }
+  .map .study { width: auto; margin: -4px 4px 6px calc(4.5 * 13px + 12px); } /* under the day's items column */
   .map :is(.xb, .chip) + :is(.xb, .chip) { margin-top: 4px; }
 }
 
