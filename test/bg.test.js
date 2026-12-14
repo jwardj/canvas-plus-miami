@@ -118,3 +118,21 @@ test('bg: an alarm with reminders off forgets the list, sent notices and the ala
   assert.deepEqual(w.alarms, {});
   assert.deepEqual(w.shown, []);
 });
+
+test('bg: bad stored rsent / rlist never throws or repeats; pushes are capped and validated', async () => {
+  const t0 = Date.now(), good = { id: 'a:11', title: 'L', course: 'C', url: null, due: t0 + 2 * H };
+  for (const rsent of [null, 'x', [1]]) {
+    const w = worker();
+    await w.store.set({ remind: true, rlist: [good, { ...good, id: 'a:12', title: 5 }], rsent });
+    await withNow(t0, () => w.alarm());
+    await withNow(t0 + 15 * 6e4, () => w.alarm());
+    assert.deepEqual(w.shown.map((s) => s.key), [`a:11@${good.due}:3`], String(rsent)); // once, not every alarm
+  }
+  const w = worker();
+  await w.store.set({ remind: true, rlist: 'x' });
+  await assert.doesNotReject(() => w.click('a:1@1:3'));
+  await w.push([good, { ...good, id: 'a:13', title: 5 }], 'A');
+  assert.deepEqual(w.data.rlist, [good]);
+  await w.push(Array(201).fill(good), 'A');
+  assert.deepEqual(w.data.rlist, [good]); // over 200: ignored
+});

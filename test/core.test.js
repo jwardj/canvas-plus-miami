@@ -950,7 +950,7 @@ test('peek clean: only safe tags survive, with no attributes; dangerous content 
   assert.equal(c('<a href="https://ex.test/a?b=1&amp;c=2">t</a>'), '<a href="https://ex.test/a?b=1&amp;c=2" rel="noopener noreferrer" target="_blank">t</a>');
   assert.equal(c('<a href="/courses/1/files/2">f</a>'), '<a href="https://canvas.test/courses/1/files/2" rel="noopener noreferrer" target="_blank">f</a>'); // relative: on the Canvas origin
   assert.equal(c('<a href="javascript:alert(1)">x</a>'), 'x');
-  assert.equal(c('<a href="http://ex.test/&quot;onmouseover=x">q</a>'), '<a href="http://ex.test/&amp;quot;onmouseover=x" rel="noopener noreferrer" target="_blank">q</a>'); // never decoded back into a quote
+  assert.equal(c('<a href="https://ex.test/&quot;onmouseover=x">q</a>'), '<a href="https://ex.test/&amp;quot;onmouseover=x" rel="noopener noreferrer" target="_blank">q</a>'); // never decoded back into a quote
   assert.equal(c('<a>no href</a>'), 'no href');
   assert.equal(c('1 < 2 & 3 > 2 "q" \'s\''), '1 &lt; 2 &amp; 3 &gt; 2 &quot;q&quot; &#39;s&#39;');
   assert.equal(c('A&nbsp;B &amp; &#169; &#xA9; &bogus &#x;'), 'A&nbsp;B &amp; &#169; &#xA9; &amp;bogus &amp;#x;'); // complete references pass: they decode to text only
@@ -963,7 +963,7 @@ test('peek clean: only safe tags survive, with no attributes; dangerous content 
   assert.equal(c('<div>one</div><div>two</div>'), 'one<br>two<br>');
   assert.equal(c('a < b <3 </ >'), 'a &lt; b &lt;3 &lt;/ &gt;');
   assert.equal(c(null), '');
-  assert.equal(D.clean('<a href="/x">rel</a>'), 'rel'); // no base: only absolute http(s) links
+  assert.equal(D.clean('<a href="/x">rel</a>'), 'rel'); // no base: only absolute https links
 });
 
 test('peek detail URL: the assignment when there is one, else the quiz or discussion; numbers only', () => {
@@ -1078,4 +1078,19 @@ test('fix 48: views keep ticked rows until the next load; Missing holds every ol
   assert.deepEqual([v.missing.map((i) => i.id), v.before.map((i) => i.id)], [['late', 'old'], ['late', 'night']]);
   const none = D.views(ticked, t, ex);
   assert.deepEqual([none.missing, none.before], [[], []]); // after the next load: gone
+});
+
+test('remindSave/reminders: bad stored rsent and malformed rlist entries never throw', () => {
+  for (const bad of [null, 'x', [1], 5]) assert.deepEqual(D.remindSave({ ruid: 'A', rsent: bad }, 'A', []).rsent, {}, String(bad));
+  assert.deepEqual(D.remindSave({ ruid: 'A', rsent: { k: 1 } }, 'A', []).rsent, { k: 1 });
+  const t = +now, good = { id: 'a:1', title: 'Lab', course: 'C', url: null, due: t + 2 * 36e5 };
+  const bads = [{ ...good, title: 5 }, { ...good, id: 1 }, { ...good, course: null }, { ...good, url: ['https://x/'] }, { ...good, due: 'soon' }, { ...good, due: Infinity }, null, 7];
+  assert.deepEqual(D.reminders([good, ...bads], t, {}).map((r) => r.id), ['a:1']);
+  for (const l of [null, 'x', { 0: good }, undefined]) assert.deepEqual(D.reminders(l, t, {}), []);
+  assert.deepEqual(D.remindValid([good, ...bads]), [good]);
+});
+
+test('clean: http links are dropped to plain text (https only)', () => {
+  assert.equal(D.clean('<a href="http://ex.test/a">t</a>', 'https://canvas.test'), 't');
+  assert.equal(D.clean('<a href="/x">rel</a>', 'http://canvas.test'), 'rel');
 });

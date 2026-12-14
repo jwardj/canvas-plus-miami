@@ -7,7 +7,7 @@
   const LOCALIST = 'https://events.miamioh.edu/api/2/events';
   const CENTRAL = 'https://miamicentral.miamioh.edu/ical/miamioh/ical_miamioh.ics';
   const DATES = 'https://events.miamioh.edu/api/2/events?group_id=31272005967183&days=60&pp=100'; // the Provost's academic calendar
-  const https = (u) => (/^https:\/\/[^/\\]/i.test(u || '') ? u : null); // links open off Canvas, so only plain https
+  const https = (u) => (typeof u === 'string' && /^https:\/\/[^/\\]/i.test(u) ? u : null); // links open off Canvas, so only plain https
   // Event photos: only Localist's image server, over https (Canvas pages load it, so nothing else). "/huge/" is ~10x "/big/".
   const PHOTOS = 'https://localist-images.azureedge.net';
   const photo = (u) => { try { const x = new URL(u); return x.origin === PHOTOS ? PHOTOS + x.pathname.replace('/huge/', '/big/') + x.search : null; } catch { return null; } };

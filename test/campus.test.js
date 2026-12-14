@@ -308,3 +308,14 @@ test('examWeek: Miami\'s final exam week on today, from the full dates list; "No
   for (const t of ['Final Exam Week - no classes', 'Finals Week (No Classes)', 'Final Exams Week']) assert.equal(C.examWeek([wk(t, -1, 3)], now), true, t);
   assert.equal(C.examWeek([], now), false);
 });
+
+test('https/fromSaved/fromCache: a non-string url (planted array) is dropped, not passed through', () => {
+  assert.equal(C.https(['https://a.example/']), null);
+  assert.equal(C.https({ toString: () => 'https://a.example/' }), null);
+  const ev = { id: '1', title: 'T', start: new Date(Date.now() + 864e5).toISOString(), url: ['https://a.example/'], photo: ['x'] };
+  const saved = C.fromSaved(JSON.stringify([ev]), new Date());
+  assert.equal(saved.length, 1); assert.equal(saved[0].url, null);
+  const cached = C.fromCache([ev]);
+  assert.equal(cached[0].url, null); assert.equal(cached[0].photo, null);
+  assert.doesNotThrow(() => C.list(C.withSaved(cached, saved), new Date(), 7).forEach((e) => C.toIcs(e))); // what render() does
+});

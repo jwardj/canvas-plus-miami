@@ -23,3 +23,7 @@ test('manifest: content script only on the Canvas dashboard', () => {
   assert.ok(m.host_permissions.includes('https://*.campusgroups.com/*'));
   assert.deepStrictEqual([...m.permissions].sort(), ['alarms', 'notifications', 'storage']);
 });
+
+test('manifest: extension pages run only packaged scripts', () => {
+  assert.deepStrictEqual(m.content_security_policy, { extension_pages: "script-src 'self'; object-src 'self'" });
+});

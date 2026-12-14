@@ -11,10 +11,10 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     Campus.load(fetch.bind(self)).then(reply, (e) => reply({ error: e.message }));
     return true; // reply arrives after the fetches
   }
-  if (msg?.type === 'docket:remind' && Array.isArray(msg.items)) {
+  if (msg?.type === 'docket:remind' && Array.isArray(msg.items) && msg.items.length <= 200) {
     store.get(['remind', 'ruid', 'rsent']).then(async (stored) => {
       if (!stored.remind) return forget(); // turned off while this push was in flight
-      await store.set(Docket.remindSave(stored, msg.uid, msg.items)); // another Canvas user's list is replaced, never fired
+      await store.set(Docket.remindSave(stored, msg.uid, Docket.remindValid(msg.items))); // another Canvas user's list is replaced, never fired
       if (!(await chrome.alarms.get('docket:remind'))) await chrome.alarms.create('docket:remind', { periodInMinutes: 15 });
       await check(); // re-reads remind: if it went off during the awaits above, check() forgets what this push wrote
     }).catch((e) => console.error(e));
@@ -30,7 +30,8 @@ chrome.storage.onChanged.addListener((c, area) => {
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'docket:remind') check().catch((e) => console.error(e)); });
 
 async function check() {
-  const { remind, rlist = [], rsent = {} } = await store.get(['remind', 'rlist', 'rsent']);
+  const { remind, rlist, rsent: raw } = await store.get(['remind', 'rlist', 'rsent']);
+  const rsent = Docket.plain(raw);
   if (!remind) return forget(); // off: whatever a racing push left behind goes too
   const now = Date.now();
   for (const r of Docket.reminders(rlist, now, rsent)) {
@@ -46,7 +47,7 @@ async function check() {
 chrome.notifications.onClicked.addListener(async (key) => {
   chrome.notifications.clear(key);
   const id = key.split('@')[0];
-  const { rlist = [] } = await store.get('rlist');
-  const url = rlist.find((r) => r.id === id)?.url;
+  const { rlist } = await store.get('rlist');
+  const url = (Array.isArray(rlist) ? rlist : []).find((r) => r.id === id)?.url;
   try { const u = new URL(url); if (u.protocol === 'https:' && u.hostname.endsWith('.instructure.com')) chrome.tabs.create({ url: u.href }); } catch { /* no or bad url */ }
 });

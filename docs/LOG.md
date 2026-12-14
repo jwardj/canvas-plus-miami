@@ -760,3 +760,20 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - Event photos in the shots are the synthetic dev placeholders; real event photos can't go in the repo.
   - Manifest 0.2.46 → 0.2.47.
 - Next candidates: Josh's queue item 3 (security pass and the extension_pages CSP); then Count and view trust.
+
+## Iteration 55: Security pass, hostile stored data can't break Docket or reminders (2026-12-13 19:56)
+- Why: Josh's queue item 3 in docs/ITERATE.md (items 1 and 2 shipped in iterations 53 and 54). code-reviewer and qa-expert each read all of src/ against the queue's checklist; qa-expert ran 40 hand-written attacks and 200k fuzz strings against the Peek sanitizer, plus a hostile-data mount of ui.js in headless Edge.
+- Shipped:
+  - A campus event saved or cached with a malformed link (planted by a page script) no longer stops the whole Docket from rendering.
+  - Reminders keep working when their stored records are bad: a broken "already sent" map no longer stops reminders or repeats them every 15 minutes, and one malformed reminder no longer makes the others repeat. The background script takes at most 200 reminders per push and keeps only well-formed ones.
+  - Links inside Peek instructions are https only (http links show as plain text). The manifest states the extension-pages CSP `script-src 'self'; object-src 'self'`.
+- Checks: tests 168→173/173 (also TZ=America/Los_Angeles); one test per fix in campus, core, bg and manifest tests. src 1935→1940 lines. Both auditors confirmed clean: escaping in text, attributes and URLs, no innerHTML with unescaped data, no eval/new Function/inline handlers, the bg.js `sender.id` check, notification clicks limited to https `*.instructure.com`, validation on storage reads, mailto built with encodeURIComponent, no host outside CLAUDE.md, CSRF token same-origin only. No UI change; iter-55 screenshots match iteration 54. a11y: no change.
+- Screens: docs/screens/iter-55-light.png
+- Decided without Josh:
+  - N=55 is a multiple of 5, but the goal is fixed by Josh's queue, which names its own reviewers (code-reviewer, qa-expert). I ran those two instead of the five-role panel and the product-manager, so BACKLOG and VISION are unchanged this run.
+  - The visible-difference test doesn't apply (the queue says so). The step 6 verify panel wasn't re-run: there's no visual change, and the diff is ~20 lines of src, each line covered by a new test. I reviewed the diff and the screenshots myself.
+  - Peek http links: Canvas would show them, but the queue says links are https only. They are now dropped to text.
+  - Role subagent types weren't available; each role ran as a general-purpose agent told to read its role file first.
+  - docs/ITERATE.md (the queue) is still left uncommitted for Josh, as in iterations 52 to 54.
+  - Manifest 0.2.47 → 0.2.48.
+- Next candidates: Josh's queue is done; next is the top `## Now` item in BACKLOG (Count and view trust), with a full panel at N=60.

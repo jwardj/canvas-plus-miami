@@ -49,7 +49,7 @@ Before step 4, load it unpacked once (chrome://extensions > Developer mode > Loa
   - `notifications`: shows those reminders.
   - Content script on `https://*.instructure.com/` and `https://*.instructure.com/?*` (the Canvas dashboard only): Canvas schools live on instructure.com. Docket runs on the dashboard page and reads the student's own courses and assignments from that same Canvas site with their existing login.
   - Hosts `events.miamioh.edu`, `miamicentral.miamioh.edu`, `*.campusgroups.com`: download Miami University's public event calendars, without cookies. Miami Central's calendar file redirects to campusgroups.com, which sends no CORS header, so that host is needed to read it.
-- **Remote code:** No. All code is in the package.
+- **Remote code:** No. All code is in the package, and the manifest's content security policy only lets extension pages run the extension's own scripts.
 - **Data usage:** tick **Personally identifiable information** (instructor names and emails shown from Canvas; the Canvas user id kept on the device) and **Website content** (assignment titles, due dates and grades read from Canvas). All of it is handled on the device and never sent to the developer.
 - **Certify all three:** not sold or transferred to third parties; not used for purposes unrelated to the single purpose; not used for creditworthiness or lending.
 

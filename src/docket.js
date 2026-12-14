@@ -462,12 +462,17 @@
   const remindList = (items, now, origin, label = (i) => i.course) => items.filter((i) => work(i) && !i.submitted && i.due && i.due > now && i.due - now <= 8 * DAY)
     .map((i) => ({ id: i.id, title: i.title, course: label(i), url: absUrl(i.url, origin), due: +i.due }));
   // The stored list belongs to one Canvas user: a push from another user (or signed out, uid null) replaces it and forgets sent notices.
-  const remindSave = (stored, uid, items) => ({ rlist: items, ruid: uid ?? null, rsent: (stored.ruid ?? null) === (uid ?? null) ? stored.rsent || {} : {} });
+  // Stored values can be anything (an old version, a bad write): only a plain object counts as a sent-notices map.
+  const plain = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  const remindSave = (stored, uid, items) => ({ rlist: items, ruid: uid ?? null, rsent: (stored.ruid ?? null) === (uid ?? null) ? plain(stored.rsent) : {} });
+  // Stored reminder records: only well-formed ones, so one bad entry can't throw mid-run (and re-fire the notices before it).
+  const remindValid = (list) => (Array.isArray(list) ? list : []).filter((r) => r && typeof r.id === 'string' && typeof r.title === 'string' && typeof r.course === 'string'
+    && (r.url == null || typeof r.url === 'string') && Number.isFinite(r.due));
   // Which notices are due now: one 24 h notice, one 3 h notice, keyed by id@due so a moved due date fires again.
   // The 24 h notice only fires more than 6 h out, so work first seen late gets just the 3 h one. sent = {key: ms} already shown.
   function reminders(list, now, sent = {}) {
     const out = [];
-    for (const r of list) {
+    for (const r of remindValid(list)) {
       const ms = r.due - now, k = (w) => `${r.id}@${r.due}:${w}`;
       if (ms > 0 && ms <= 3 * 36e5) { if (!sent[k(3)]) out.push({ key: k(3), ...r }); }
       else if (ms > 6 * 36e5 && ms <= 24 * 36e5 && !sent[k(24)]) out.push({ key: k(24), ...r });
@@ -644,13 +649,13 @@
   const statusText = (it, d, now = new Date()) => { const pts = it.points ?? d?.points; return it.redo || d?.redo ? 'Redo requested' : it.excused || d?.excused ? 'Excused' : it.graded ? `Graded${d?.score != null ? `, ${r2(d.score)}${pts ? ` of ${r2(pts)}` : ''} pts` : ''}`
       : it.submitted ? `Submitted${it.submittedAt ? ` ${stamp(it.submittedAt, now)}` : ''}` : it.missing ? 'Missing' : 'Not submitted'; };
   // Canvas instructions HTML -> safe HTML, without a DOM: text is escaped (complete character references pass, they decode to text only),
-  // only these tags come back, with no attributes; a keeps an http(s) href (resolved against base), opening in a new tab.
+  // only these tags come back, with no attributes; a keeps an https href (resolved against base), opening in a new tab.
   // script/style/iframe/noscript/template lose their content; every other tag, comment or stray "<" is dropped or escaped.
   const KEEP = new Set(['p', 'br', 'ul', 'ol', 'li', 'strong', 'em', 'b', 'i', 'h3', 'h4', 'h5', 'h6', 'a']), MUTE = new Set(['script', 'style', 'iframe', 'noscript', 'template']);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const escText = (s) => esc(s).replace(/&amp;(?=(?:[a-z][a-z0-9]{1,31}|#\d{1,7}|#x[0-9a-f]{1,6});)/gi, '&');
   const safeHref = (attrs, base) => { const m = [...attrs.matchAll(/([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g)].find((x) => x[1].toLowerCase() === 'href');
-    try { const u = m && new URL((m[2] ?? m[3] ?? m[4] ?? '').replace(/&amp;/gi, '&').trim(), base); return u && /^https?:$/.test(u.protocol) ? u.href : null; } catch { return null; } };
+    try { const u = m && new URL((m[2] ?? m[3] ?? m[4] ?? '').replace(/&amp;/gi, '&').trim(), base); return u && u.protocol === 'https:' ? u.href : null; } catch { return null; } };
   function clean(html, base) {
     const s = String(html ?? ''), out = [], open = [], re = /<!--[\s\S]*?(?:--!?>|$)|<[!?][^>]*>?|<(\/?)([a-zA-Z][\w:-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/g;
     let i = 0, m;
@@ -671,7 +676,7 @@
     return out.join('');
   }
 
-  const api = { picks, reason, next24, stopAt, fill, nextExam, views, detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, board, runsUntil, dateOf, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, planLoad, overloaded, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, heaviest, dayIds, summary, headline, progress, doneText, examsOpen, dayAt, examName, standing, scoreText, gradeLine, studyFirst, target, courseMap, old, closed, stamp, clock, esc, statusText, r2, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, reminders, nextReminder, dueText };
+  const api = { picks, reason, next24, stopAt, fill, nextExam, views, detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, board, runsUntil, dateOf, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, planLoad, overloaded, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, heaviest, dayIds, summary, headline, progress, doneText, examsOpen, dayAt, examName, standing, scoreText, gradeLine, studyFirst, target, courseMap, old, closed, stamp, clock, esc, statusText, r2, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, remindValid, plain, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);
