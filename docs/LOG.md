@@ -981,3 +981,24 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - A to-do whose text ends in "Midnight" (e.g. "Watch Midnight") loses the word and is due at midnight. That's the cost of the rider; it's pinned in a test.
   - The fix round was mine (2 restored CSS comments, 2 test asserts), not frontend-developer's, because it was that small. Manifest 0.2.59 → 0.2.60. `## Now` is empty; next run's product-manager writes the next sweeping feature.
 - Next candidates: Today by the clock and Since up top (ux65 #2 #3); Count and view trust.
+
+## Iteration 67: Today by the clock, with a plan you can save (2026-12-14 15:27)
+- Why: the full panel ran (`## Now` was empty). ux67 #3 proposed a free time-blocked day plan after a BetterCampus deep-dive: time slots and work sessions there are Pro, $119/yr. qa67 #1-#3 and review67 #1 found wrong data in iter 65's own to-dos: past-due to-dos counted as overdue Canvas work, "Fri at 3 PM" was saved as today, and adds vanished under a course filter. a11y67 #4 counted 160 Tab stops. product-manager made the strip the goal, with the trust fixes as required checks.
+- Shipped:
+  - A strip under the headline runs 8 AM to midnight. It shows a now line, today's exams, deadline ticks and work blocks placed for you, e.g. "3:30–4:30 PM Proposal memo, final draft (due 5 PM)". Blocks scale with points, finish before the deadline and never overlap an exam. A "Save 3 blocks as to-dos" button turns them into your own to-dos, and those rows show their time span. The separate exam soon line is gone.
+  - Your own to-dos never count as overdue, Missing or "Can still turn in", and never become Do this now. "Call advisor Fri at 3 PM", "weds" and "tonight 1 am" land on the right day. Adding while a course filter is on clears the filter.
+  - "Ask TA/professor" moved from each row into Peek, so a row has at most 3 Tab stops.
+- Checks:
+  - Tests 202→204, all pass. src 1990→2016 lines and 204,933 bytes. No file has more lines over 200 characters than HEAD.
+  - ui-designer: strip PASS, Ask in Peek PASS. Lock in failed in the first round: saved blocks inflated the counts and map chips, and the button stayed after saving. It was fixed in the fix round: saved blocks are left out of `work()`, rows show their span, and the button is gone after saving (I checked this myself on the real clock: All 15 and Plan the rest 10 are unchanged). Slop 2→2.
+  - qa-expert: 5 of 6 passed in the first round. The failure: two items with the same title head ("Quiz: Chapter 5" and "Quiz: Chapter 6") locked onto one block and overlapped. Fixed: saved blocks now carry the source item id (`blk`), with a test for that exact case.
+  - a11y: the strip is an `<ol>` in time order with an aria-hidden track.
+- Screens: docs/screens/iter-67-light.png
+- Decided without Josh:
+  - The roles ran as general-purpose agents told to read their role files. The subagent types weren't available.
+  - I shipped over the line cap (2016). ITERATE.md says past ~2000 the next goal is a simplification pass, so I put that in `## Now` rather than cut features in a second fix round.
+  - Own to-dos moved from `chrome.storage.local` to Canvas-origin `localStorage`, which puts them back inside the CLAUDE.md rule (review67 #3). There is no migration, because own to-dos never shipped in a store zip (qa67).
+  - The button reads "Save N blocks as to-dos" instead of "Lock in".
+  - Group heads (e.g. "Today 5") still count saved blocks. This rides with the simplification pass.
+  - A saved block isn't moved if an exam or a new deadline lands on it later (qa, minor).
+- Next candidates: Simplification pass (src back to 2000 or under); Count and view trust.

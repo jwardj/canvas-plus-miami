@@ -13,10 +13,10 @@
   // Calendar events can't be late: once one is over (runsUntil: start + 3 h with no end; all-day: its day) it's gone, same as done.
   const past = (it, now) => isEv(it) && !!it.due && (it.allDay ? it.due : runsUntil(it.due, it.end)) < now;
   // Only open assignments, quizzes, discussions and notes are work. Events show in the list but never count or lead; announcements never show.
-  const work = (it) => !it.done && tracked(it);
-  // Old (in Missing): open work more than 4 weeks late, or past its lock date ("Closed"). Never next up, not in the headline count.
+  const work = (it) => !it.done && !it.blk && tracked(it); // blk: a locked-in block (dayPlan) is a time, not work
+  // Old (in Missing): open work more than 4 weeks late, or past its lock date ("Closed"). Never next up, not in the headline count. Own to-dos are never late.
   const closed = (it, now) => !!it.lockAt && it.lockAt < now;
-  const old = (it, now) => work(it) && (closed(it, now) || (!!it.due && now - it.due > 28 * DAY));
+  const old = (it, now) => work(it) && !isOwn(it) && (closed(it, now) || (!!it.due && now - it.due > 28 * DAY));
   // Links and paging must stay on this Canvas origin (blocks javascript: and off-site URLs).
   const sameOrigin = (u) => { try { return new URL(u, location.origin).origin === location.origin; } catch { return false; } };
   // Canvas numbers can arrive as strings ("10"); anything non-numeric is null. ptsOf: a list's points, to 2 decimals.
@@ -98,7 +98,7 @@
       if (!it.due) { put('undated', 'No due date', it); continue; }
       const t = isEv(it) && !it.allDay ? +runsUntil(it.due, it.end) : +it.due; // an event still running isn't overdue
       const d = dayDiff(it.due, now, isEv(it));
-      if (t < now.getTime()) put('overdue', 'Can still turn in', it);
+      if (t < now.getTime() && !isOwn(it)) put('overdue', 'Can still turn in', it);
       else if (Object.hasOwn(plans, it.id) && plans[it.id] === today && !isEv(it)) put('planned', 'Planned for today', it);
       else if (row && head.has(it.id) && it.id !== open) continue;
       else if (row) put(qday.get(it.id) ?? (d < row.length ? row[Math.max(0, d)].day : more[d - row.length] ?? 'later'), 'Later', it); // a day's label is never shown
@@ -216,6 +216,22 @@
   const examWhen = (e, now = new Date()) => (!isEv(e) ? `due ${dueDay(e.due) === e.due ? clk(e.due) : 'midnight'}` : e.allDay ? 'all day'
     : e.due < now ? (e.end > e.due ? `open to ${dayAt(e.end, now, true)}` : `started ${dayAt(e.due, now, true)}`) : clk(e.due));
 
+  // ---- Today by the clock, 8 AM-midnight: sit-down exams, deadline ticks, and a block for work due (or planned) today: 30 min per 25 pts (to 3 h) on a 30-min grid
+  // from now, soonest deadline first, ending by it, never over an exam or another block. An own to-do with blk = its id (Lock in) holds its block. span: "12–1 PM".
+  const blockTitle = (i) => `Work on ${titleHead(dropCode(i.title))}`, half = (ms) => Math.ceil(ms / 18e5) * 18e5, pts0 = (i) => num(i.points) || 0;
+  function dayPlan(items, now = new Date(), plans = {}) {
+    const day = startOfDay(now), from = +day + 8 * 36e5, to = +new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1), today = ymd(now), blocks = [];
+    const exams = examList(items, now, 0).exams.filter((e) => isEv(e) && !e.allDay && !takeHome(e)), busy = exams.map((e) => [+e.due, +runsUntil(e.due, e.end)]);
+    const todo = items.filter((i) => work(i) && !isOwn(i) && !isExam(i) && i.due > now && (i.due <= to || plans[i.id] === today))
+      .map((it) => ({ it, own: items.find((o) => isOwn(o) && o.blk === it.id && dayDiff(o.due, now) === 0) })).sort((a, b) => !a.own - !b.own || a.it.due - b.it.due || pts0(b.it) - pts0(a.it));
+    for (const { it, own } of todo) { const len = Math.min(6, Math.max(1, Math.ceil(pts0(it) / 25))) * 18e5, by = Math.min(+it.due, to); let s = own ? +own.due : Math.max(from, half(now)), hit;
+      while (!own && s + len <= by && (hit = busy.find(([a, z]) => s < z && s + len > a))) s = half(hit[1]);
+      if (own || s + len <= by) { blocks.push({ it, own, start: s, end: s + len }); busy.push([s, s + len]); } }
+    const ticks = items.filter((i) => work(i) && !isExam(i) && i.due >= from && i.due <= to).sort(byDue);
+    return { from, to, exams, ticks, blocks: blocks.sort((a, b) => a.start - b.start) };
+  }
+  const span = (a, b) => { const x = clk(new Date(a)), y = clk(new Date(b)); return `${x.slice(-2) === y.slice(-2) ? x.replace(/\s*[AP]\.?M\.?$/i, '') : x}–${y}`; };
+
   // ---- Study first: exam courses against a target letter, from Canvas's current score. ponytail: plain 90/80/70/60 lines; /courses has no scheme.
   const LINES = { A: 90, B: 80, C: 70, D: 60 };
   const target = (v) => (['A', 'B', 'C'].includes(v) ? v : 'B');
@@ -262,7 +278,7 @@
     return !w.length || w[0].points < top || (w[1] && w[1].points === w[0].points && w[1].count === w[0].count) ? null : w[0]; };
 
   // Overdue work Canvas still takes: past due, not locked, not 4+ weeks late. Finals mode counts the same (its list folds no-close-date rows).
-  const overdueOf = (items, now) => items.filter((i) => work(i) && i.due && i.due < now && !old(i, now));
+  const overdueOf = (items, now) => items.filter((i) => work(i) && !isOwn(i) && i.due && i.due < now && !old(i, now));
   const summary = (items, now = new Date()) => { const week = items.filter((i) => work(i) && i.due && i.due >= now && dayDiff(i.due, now) < 7); // calendar days 0-6, same as groups
     return { overdue: overdueOf(items, now).length, week: week.length, points: ptsOf(week) }; };
 
@@ -278,13 +294,8 @@
 
   // Views under the big button. before: open work due before exam starts; missing: overdue, missing, old last; done: newest first.
   const nextExam = (items, now = new Date()) => live(items).filter((i) => !i.done && isExam(i) && i.due > now).sort(byDue)[0] || null;
-  // A timed exam starting within 12 h: "starts in 4 h: 10 AM, Benton 102" (ux60 #3). Take-homes and all-day exams have no start to count down to.
-  const examSoon = (items, now = new Date()) => live(items).filter((i) => !i.done && isExam(i) && isEv(i) && !i.allDay
-    && (i.due > now ? i.due - now <= 12 * 36e5 : !takeHome(i) && runsUntil(i.due, i.end) > now)).sort(byDue)[0] || null; // an in-person one running now too: never the pick
-  const soonText = (e, now = new Date(), m = Math.max(1, Math.round((e.due - now) / 6e4)), h = Math.floor(m / 60)) => // minutes kept under 3 h; running: "is on now: until 12 PM, Benton 102"
-    `${e.due > now ? `starts in ${[h && `${h} h`, (!h || (m < 180 && m % 60)) && `${m % 60} min`].filter(Boolean).join(' ')}` : 'is on now'}: ${[e.due > now ? clk(e.due) : e.end > e.due ? `until ${clk(e.end)}` : `started ${clk(e.due)}`, String(e.location || '').trim()].filter(Boolean).join(', ')}`;
   // Missing (the tab and the headline's count): open work Canvas marks missing, past due, or old or closed.
-  const late = (i, now) => i.missing || (!!i.due && i.due < now) || old({ ...i, done: false }, now);
+  const late = (i, now) => !isOwn(i) && (i.missing || (!!i.due && i.due < now) || old({ ...i, done: false }, now));
   const views = (items, now = new Date(), exam = null, keep = null) => {
     const k = (i) => +(i.submittedAt || (i.due && (i.due < now ? i.due : startOfDay(now)))), w = (i) => work({ ...i, done: false }) && (!i.done || !!keep?.has(i.id)), od = (i) => old({ ...i, done: false }, now); // open, or ticked since the last load
     return { before: exam ? items.filter((i) => w(i) && i.due && i.due < exam.due && !isExam(i) && !od(i)).sort(byDue) : [],
@@ -294,13 +305,13 @@
   const examsOpen = (items, now = new Date(), ahead = 0) => live(items)
     .filter((i) => isEv(i) && !i.done && !i.allDay && isExam(i) && i.due && i.due - now <= ahead && runsUntil(i.due, i.end) > now)
     .sort((a, b) => runsUntil(a.due, a.end) - runsUntil(b.due, b.end));
-  // Do this now, one ranking: by close, work closing in 24 h and exams within 2 h (.exam: stand-in quiz -> event); then points per hour left. Never old.
+  // Do this now, one ranking (never an own to-do): by close, work closing in 24 h and exams within 2 h (.exam: stand-in quiz -> event); then points per hour left. Never old.
   const takeHome = (e) => /take[-\s]?home/i.test(e.title) || runsUntil(e.due, e.end) - e.due > 4 * 36e5; // a sit-down exam is 2-3 h
   const shut = (i, now) => (i.due >= now ? i.due : i.lockAt || new Date(+i.due + 28 * DAY));
-  const picks = (items, now = new Date()) => { const pts = (i) => num(i.points) || 0, at = new Map(), exam = new Map();
+  const picks = (items, now = new Date()) => { const pts = (i) => num(i.points) || 0, at = new Map(), exam = new Map(), key = (i) => at.get(i) ?? shut(i, now);
     const ex = examsOpen(items, now, 2 * 36e5).flatMap((e) => { const q = examQuiz(items, e, now) || (takeHome(e) && e); if (!q) return [];
       if (q !== e) exam.set(q, e); at.set(q, e.due > now ? e.due : runsUntil(e.due, e.end)); return [q]; });
-    const w = items.filter((i) => work(i) && i.due && !old(i, now) && !ex.includes(i)), key = (i) => at.get(i) ?? shut(i, now), soon = (i) => (i.due >= now || !!i.lockAt) && key(i) - now <= DAY;
+    const w = items.filter((i) => work(i) && !isOwn(i) && i.due && !old(i, now) && !ex.includes(i)), soon = (i) => (i.due >= now || !!i.lockAt) && key(i) - now <= DAY;
     return Object.assign([...w.filter(soon), ...ex].sort((a, b) => key(a) - key(b) || pts(b) - pts(a) || byDue(a, b))
       .concat(w.filter((i) => !soon(i) && !isExam(i)).sort((a, b) => pts(b) / (key(b) - now) - pts(a) / (key(a) - now) || byDue(a, b))), { exam }); };
   // Why the pick is first: "Due tonight 5 PM, late until 11:59 PM", "Exam starts 10 AM" (e: the event its quiz stands in for), "Was due Dec 12 11:59 PM, no close date".
@@ -323,17 +334,17 @@
   // Exam meta: "10:00 AM–12:00 PM, Benton 102" (end on another day: "9:00 AM–Sun 9:00 AM"). Only the parts Canvas gave; '' if neither.
   const examWhere = (it) => [it.end && it.due && it.end > it.due ? `${clock(it.due)}–${dayDiff(it.end, it.due, true) ? `${it.end.toLocaleDateString(undefined, { weekday: 'short' })} ` : ''}${clock(it.end)}` : '', it.location || ''].filter(Boolean).join(', ');
 
-  // ---- Own to-dos: "study CHM 141 Sun 7 PM" -> {title, due}, day/time only at the end. No day: today (past: tomorrow); no time: 11:59 PM.
-  const TIME = /\s(?:(1[0-2]|0?[1-9])(?:[:.]([0-5]\d))?\s*([ap])\.?m\.?|(noon|midnight))$/i;
-  const WDAY = /\s(today|tonight|tomorrow|tmrw|sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?)$/i;
+  // ---- Own to-dos: "study CHM 141 Sun 7 PM" -> {title, due}, day/time at the end ("at 3 PM", "on Fri" too). No day: today (past: tomorrow); no time: 11:59 PM.
+  const TIME = /\s(?:(?:at|by|on)\s)?(?:(1[0-2]|0?[1-9])(?:[:.]([0-5]\d))?\s*([ap])\.?m\.?|(noon|midnight))$/i;
+  const WDAY = /\s(?:(?:on|by)\s)?(today|tonight|tomorrow|tmrw|sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:s|nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?)$/i;
   const ownParse = (text, now = new Date()) => { const all = String(text ?? '').trim().replace(/\s+/g, ' '); let s = ` ${all}`;
     const take = (re) => { const x = re.exec(s); if (x) s = s.slice(0, x.index); return x; }, t = take(TIME), w = take(WDAY)?.[1].toLowerCase(), tm = t || take(TIME);
-    const [add, roll] = !w ? [0, 1] : /^to(day|night)/.test(w) ? [0, 0] : /^t(omorrow|mrw)/.test(w) ? [1, 0] : [(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(w.slice(0, 3)) - now.getDay() + 7) % 7, 7];
+    const [add, roll] = !w ? [0, 1] : /^to(day|night)/.test(w) ? [+(w === 'tonight' && /a/i.test(tm?.[3] ?? '')), 0] : /^t(omorrow|mrw)/.test(w) ? [1, 0] : [(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(w.slice(0, 3)) - now.getDay() + 7) % 7, 7];
     const due = new Date(now.getFullYear(), now.getMonth(), now.getDate() + add, !tm ? 23 : tm[4] ? (/^n/i.test(tm[4]) ? 12 : 24) : (tm[1] % 12) + (/p/i.test(tm[3]) ? 12 : 0), tm ? +(tm[2] || 0) : 59);
     if (due < now) due.setDate(due.getDate() + roll); return { title: (s.trim() || all).slice(0, 200), due }; };
   // Kept on this device as [{id: 'own-<ms>', title, due: ms}], at most 100, re-checked on read; rendered as Canvas planner notes, never sent to Canvas.
-  const ownValid = (l) => (Array.isArray(l) ? l : []).filter((o) => isObj(o) && /^own-\d+$/.test(o.id) && typeof o.title === 'string' && o.title.trim() && Number.isFinite(o.due) && o.due > 0 && o.due < 7.3e12).slice(-100).map((o) => ({ id: o.id, title: o.title.slice(0, 200), due: o.due }));
-  const ownItems = (l) => ownValid(l).map((o) => normalize({ plannable_type: 'planner_note', plannable_id: o.id, course_id: null, plannable: { title: o.title, todo_date: new Date(o.due).toISOString() } })), isOwn = (it) => /^planner_note:own-\d+$/.test(it?.id);
+  const ownValid = (l) => (Array.isArray(l) ? l : []).filter((o) => isObj(o) && /^own-\d+$/.test(o.id) && typeof o.title === 'string' && o.title.trim() && Number.isFinite(o.due) && o.due > 0 && o.due < 7.3e12).slice(-100).map((o) => ({ id: o.id, title: o.title.slice(0, 200), due: o.due, ...(typeof o.blk === 'string' && o.blk.length < 99 && { blk: o.blk }) }));
+  const ownItems = (l) => ownValid(l).map((o) => Object.assign(normalize({ plannable_type: 'planner_note', plannable_id: o.id, course_id: null, plannable: { title: o.title, todo_date: new Date(o.due).toISOString() } }), o.blk && { blk: o.blk })), isOwn = (it) => /^planner_note:own-\d+$/.test(it?.id);
   // Saves that finished after a load started win over that load's older answer from Canvas.
   const overlay = (items, saved, startedAt) => items.map((i) => (saved[i.id]?.at >= startedAt ? { ...i, done: saved[i.id].done, overrideId: saved[i.id].overrideId } : i));
   // Where focus goes when row `id` leaves the list: the rows after it, then the ones before, nearest first.
@@ -555,7 +566,7 @@
     return out.join('');
   }
 
-  const api = { ownParse, ownValid, ownItems, isOwn, studySlots, examSoon, soonText, picks, reason, fullAt, titleHead, fill, nextExam, views, detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, board, runsUntil, dateOf, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, heaviest, dayIds, summary, headline, progress, doneText, examsOpen, dayAt, examName, standing, scoreText, gradeLine, studyFirst, target, courseMap, old, closed, stamp, clock, esc, statusText, r2, examWhere, search, neighbors, stale, overlay, json, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, remindValid, plain, reminders, nextReminder, dueText };
+  const api = { dayPlan, blockTitle, span, ownParse, ownValid, ownItems, isOwn, studySlots, picks, reason, fullAt, titleHead, fill, nextExam, views, detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, board, runsUntil, dateOf, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, heaviest, dayIds, summary, headline, progress, doneText, examsOpen, dayAt, examName, standing, scoreText, gradeLine, studyFirst, target, courseMap, old, closed, stamp, clock, esc, statusText, r2, examWhere, search, neighbors, stale, overlay, json, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, remindValid, plain, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

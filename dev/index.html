@@ -47,7 +47,7 @@
   // Plan my week: the final demo planned for today, and two items on the same day 3 days out (150 pts, the overload line). ?plan=0: no plans.
   if (!q.has('keep')) {
     const t = new Date(Date.now() + skew), items = fixture(t), id = (p) => items.find((i) => i.title.startsWith(p)).id, day = (n) => Docket.ymd(new Date(t.getFullYear(), t.getMonth(), t.getDate() + n));
-    const o = Docket.ownParse('Study CHM 141 practice exam Sun 7 PM', t); // one own to-do (?own=0: none), kept like chrome.storage.local would
+    const o = Docket.ownParse('Study CHM 141 practice exam Sun 7 PM', t); // one own to-do (?own=0: none), kept as Docket keeps them
     localStorage.setItem('docket:own:dev', JSON.stringify(q.get('own') === '0' ? [] : [{ id: 'own-1', title: o.title, due: +o.due }]));
     localStorage.setItem('docket:plan:dev', JSON.stringify(q.get('plan') === '0' ? {} : { [id('Final demo video')]: day(0), [id('Lab 11 report')]: day(3), [id('Final project report')]: day(3) }));
   }
@@ -70,7 +70,7 @@
   if (q.get('remind') === 'on') localStorage.setItem('docket:remind', '1');
   const remind = { get: async () => localStorage.getItem('docket:remind') === '1', set: async (on) => localStorage.setItem('docket:remind', on ? '1' : ''), push: (items) => pushes.push(items) };
   try { Docket.mount(host, {
-    remind, own: { get: async (k) => JSON.parse(localStorage.getItem(k) || 'null'), set: async (k, v) => localStorage.setItem(k, JSON.stringify(v)) },
+    remind,
     canvasSide: Docket.canvasSide(), // ?side=1 starts with it shown (as if remembered)
     user: async () => (q.get('seen') === 'off' ? null : 'dev'),
     css: '../src/docket.css',
@@ -97,6 +97,8 @@
     detail: async (it) => { await wait(q.get('loadMs')); if (q.get('detail') === 'fail') throw new Error('HTTP 500'); return DocketFixture.details[it.title] || {}; },
     setDone: async (it, done) => { saves.push({ id: it.id, done, overrideId: it.overrideId ?? null }); await wait(q.get('saveMs')); return it.overrideId || Date.now(); },
   }); } catch (e) { console.error(e); Docket.fail(host, '../src/docket.css'); }
+  // ?lock=1 presses Lock in once the strip is in (the blocks become own to-dos). ?course=... with it shows the filter clearing.
+  if (q.get('lock')) (function lk() { const b = host.shadowRoot?.querySelector('[data-act="lock"]'); if (b) b.click(); else setTimeout(lk, 50); })();
   // ?peek=3 opens Peek on the 3rd row title once the list is in (for screenshots).
   if (q.get('peek')) (function peek() { const a = host.shadowRoot?.querySelectorAll('a.title')[+q.get('peek') - 1]; if (a) a.click(); else setTimeout(peek, 50); })();
   // ?view=clubs opens the campus column's Clubs view (with it, ?cq= types into the Clubs search box).

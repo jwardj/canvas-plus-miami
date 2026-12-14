@@ -812,8 +812,6 @@ test('iter 51: one ranking (picks): hard closes in 24 h and a running exam by ti
   // Iter 64: an in-person exam event (2 h, Benton 102, no quiz) is never the pick, before or while it runs: something to work on leads, and the exam keeps its own line.
   assert.equal(D.picks(linked, t(11, 7))[0].title, 'Proposal memo, final draft');
   for (const h of [8.5, 10.5]) assert.ok(!D.picks(linked, new Date(+t(11, 0) + h * 36e5)).some((i) => i.title === 'ECE 287 Final Exam'));
-  assert.equal(D.examSoon(items, t(11, 8)).title, 'ECE 287 Final Exam');
-  assert.equal(D.soonText(D.examSoon(items, t(11, 8)), t(11, 8)), `starts in 2 h: ${new Date(2026, 11, 11, 10).toLocaleTimeString(undefined, { hour: 'numeric' })}, Benton 102`);
   assert.equal(D.dayAt(new Date(2026, 11, 13), t(11, 13)), `${new Date(2026, 11, 12).toLocaleDateString(undefined, { weekday: 'short' })} midnight`);
 });
 
@@ -1099,29 +1097,6 @@ test('clean: http links are dropped to plain text (https only)', () => {
   assert.equal(D.clean('<a href="http://ex.test/a">t</a>', 'https://canvas.test'), 't');
   assert.equal(D.clean('<a href="/x">rel</a>', 'http://canvas.test'), 'rel');
 });
-
-test('examSoon: a timed exam within 12 h gets a countdown line; later, all-day or take-home exams do not', () => {
-  const at = (h) => new Date(+now + h * 36e5), ev = (due, x = {}) => ({ id: 'e', type: 'calendar_event', title: 'ECE 287 Final Exam', due, done: false, ...x });
-  const soon = ev(at(4.6), { location: 'Benton 102' });
-  assert.strictEqual(D.examSoon([soon], now), soon);
-  assert.match(D.soonText(soon, now), /^starts in 4 h: \d+(:\d\d)? [AP]M, Benton 102$/);
-  assert.strictEqual(D.soonText(ev(at(0.5)), now).startsWith('starts in 30 min: '), true);
-  assert.strictEqual(D.examSoon([ev(at(13))], now), null);
-  assert.strictEqual(D.examSoon([ev(at(2), { allDay: true })], now), null);
-  assert.strictEqual(D.examSoon([{ ...ev(at(2)), type: 'assignment', id: 'a' }], now), null);
-  // Iter 64 fix: an in-person exam running now keeps its line (it is never the pick); a running take-home, or one over, does not.
-  const run = ev(at(-0.5), { end: at(1.5), location: 'Benton 102' });
-  assert.strictEqual(D.examSoon([run], now), run);
-  assert.equal(D.soonText(run, now), `is on now: until ${at(1.5).toLocaleTimeString(undefined, { hour: 'numeric' })}, Benton 102`);
-  assert.match(D.soonText(ev(at(-1)), now), /^is on now: started \d+(:\d\d)? [AP]M$/); // no end from Canvas: never a guessed close
-  assert.strictEqual(D.examSoon([ev(at(-1), { title: 'Take-home final exam', end: at(30) })], now), null);
-  assert.strictEqual(D.examSoon([ev(at(-4))], now), null);
-  assert.strictEqual(D.examSoon([ev(at(1), { id: 'd', allDay: true }), soon], now), soon); // an earlier all-day exam doesn't hide it (qa62 A)
-  assert.match(D.soonText(ev(at(119 / 60)), now), /^starts in 1 h 59 min: /); // qa62 B
-  assert.match(D.soonText(ev(at(1)), now), /^starts in 1 h: /);
-  assert.match(D.soonText(ev(at(2), { location: '  ' }), now), /M$/);
-});
-
 test('iter 64: Peek dates an event by its own day (midnight starts it), all day says so; titles split only at a colon and space; numeric names render', () => {
   const r = inTZ('America/New_York', (D) => { const d = new Date('2026-12-15T05:00:00Z');
     return [D.fullAt(d, true), D.fullAt(d), D.fullAt(new Date(2026, 11, 15, 23, 59, 59, 999), true, true), D.fullAt(new Date(2026, 11, 15, 17)), new Date(2026, 11, 15).getTimezoneOffset()]; });
@@ -1212,4 +1187,57 @@ test('studySlots: each final gets the nearest free day before it, once; none aft
   const note = (title) => D.ownItems([{ id: 'own-2', title, due: +day(1, 19) }]);
   assert.deepEqual(slots([...items, ...note('study chm 141')]), ['PHY 191@2026-12-17']); // any case
   assert.deepEqual(slots([...items, ...note('Study CHM 1410')]), ['CHM 141@2026-12-17', 'PHY 191@2026-12-14']); // the whole code only (the note fills day 1: PHY moves to today)
+});
+
+test('iter 67: own to-dos are never Canvas work: not overdue, Missing, Can still turn in, old, or Do this now', () => {
+  const t = new Date(2026, 11, 14, 16), own = (id, due) => D.ownItems([{ id, title: 'Call advisor', due: +due }])[0];
+  const past = own('own-1', new Date(2026, 11, 14, 15)), old = own('own-2', new Date(2026, 10, 1, 9));
+  assert.equal(D.summary([past, old], t).overdue, 0);
+  assert.deepEqual(D.overdueLine([past, old], t), []);
+  assert.deepEqual(D.views([past, old], t).missing, []);
+  assert.deepEqual(D.groups([past, old], t).map((g) => [g.key, g.items.length, !!g.old]), [['today', 2, false]]);
+  assert.equal(D.picks([past, old], t).length, 0);
+  const lab = { id: 'assignment:9', type: 'assignment', title: 'Lab 9', course: 'ECE 304', courseId: 2, due: new Date(2026, 11, 14, 23, 59), points: 100, done: false };
+  assert.deepEqual(D.picks([own('own-3', new Date(2026, 11, 14, 17)), lab], t).map((i) => i.title), ['Lab 9']); // a 0-pt 5 PM to-do never beats a 100-pt Lab tonight
+});
+
+test('iter 67: ownParse puts to-dos on the right day', () => {
+  const at = (h) => new Date(2026, 11, 14, h); // Mon Dec 14
+  const p = (s, n = at(10)) => { const o = D.ownParse(s, n); return `${o.title}|${D.ymd(o.due)} ${o.due.getHours()}:${o.due.getMinutes()}`; };
+  assert.equal(p('Call advisor Fri at 3 PM'), 'Call advisor|2026-12-18 15:0');
+  assert.equal(p('Read ch 5 tomorrow at 9am', at(8)), 'Read ch 5|2026-12-15 9:0');
+  assert.equal(p('Lab report weds 5 pm'), 'Lab report|2026-12-16 17:0');
+  assert.equal(p('Meet TA tonight 1 am'), 'Meet TA|2026-12-15 1:0');
+  assert.ok(D.ownParse('Meet TA tonight 1 am', at(10)).due > at(10)); // not overdue on add
+  assert.equal(p('Return books on Fri'), 'Return books|2026-12-18 23:59');
+});
+
+test('iter 67: dayPlan places blocks by points, before each deadline, never over an exam or each other', () => {
+  const t = new Date(2026, 11, 14, 10), h = (x) => new Date(2026, 11, 14, 0, x * 60);
+  const a = (id, title, due, points) => ({ id, type: 'assignment', title, course: 'ENG 313', courseId: 5, due, points, done: false });
+  const exam = { id: 'calendar_event:1', type: 'calendar_event', title: 'ECE 287 Final Exam', courseId: 1, due: h(10), end: h(12), location: 'Benton 102', done: false };
+  const memo = a('m', 'Proposal memo, final draft', h(17), 50), post = a('p', 'Reflection post', h(13), 5), big = a('b', 'Lab 12', h(23.99), 100);
+  const p = D.dayPlan([exam, memo, post, big], t), hm = (ms) => new Date(ms).getHours() + new Date(ms).getMinutes() / 60;
+  assert.deepEqual(p.exams.map((e) => e.location), ['Benton 102']);
+  assert.deepEqual(p.blocks.map((b) => [b.it.id, hm(b.start), hm(b.end)]), [['p', 12, 12.5], ['m', 12.5, 13.5], ['b', 13.5, 15.5]]);
+  for (const b of p.blocks) assert.ok(b.end <= +b.it.due);
+  const all = [[+exam.due, +exam.end], ...p.blocks.map((b) => [b.start, b.end])];
+  all.forEach(([s, e], i) => all.forEach(([s2, e2], j) => assert.ok(i === j || e <= s2 || e2 <= s)));
+  assert.deepEqual(p.ticks.map((i) => i.id), ['p', 'm', 'b']);
+  assert.deepEqual(D.dayPlan([exam, a('x', 'Quiz', h(11), 50)], t).blocks, []); // no room before its deadline: no block
+  assert.match(D.span(h(14), h(15)), /^2–3\s?PM$/);
+  // Lock in: the own to-do at the block's start holds it there; the others place around it.
+  const own = D.ownItems([{ id: 'own-1', title: D.blockTitle(memo), due: +h(14), blk: 'm' }]);
+  const q = D.dayPlan([exam, memo, ...own], t);
+  assert.deepEqual(q.blocks.map((b) => [hm(b.start), !!b.own]), [[14, true]]);
+  assert.equal(D.blockTitle(memo), 'Work on Proposal memo, final draft');
+  assert.deepEqual(D.dayPlan([a('w', 'Planned', new Date(2026, 11, 16, 23), 25)], t, { w: '2026-12-14' }).blocks.map((b) => hm(b.start)), [10]);
+  // qa67: two items with one blockTitle ("Quiz: Chapter 5" 6 PM, "Quiz: Chapter 6" 8 PM): a to-do holds only the item its blk names, so no overlap.
+  const q5 = a('q5', 'Quiz: Chapter 5', h(18), 25), q6 = a('q6', 'Quiz: Chapter 6', h(20), 25), lk = D.dayPlan([q5, q6], t).blocks.map((b) => ({ title: D.blockTitle(b.it), due: b.start, blk: b.it.id }));
+  assert.equal(lk[0].title, lk[1].title);
+  const held = D.dayPlan([q5, q6, ...D.ownItems(lk.map((o, i) => ({ ...o, id: `own-${i + 1}` })))], t).blocks;
+  assert.deepEqual(held.map((b) => [b.it.id, hm(b.start), hm(b.end), b.own.blk]), [['q5', 10, 10.5, 'q5'], ['q6', 10.5, 11, 'q6']]);
+  // A held block is a time, not work: no tick, no map chip, no Plan the rest, no count.
+  assert.deepEqual([D.dayPlan([q5, q6, ...D.ownItems(lk.map((o, i) => ({ ...o, id: `own-${i + 1}` })))], t).ticks.map((i) => i.id), D.days(D.ownItems([{ ...lk[0], id: 'own-1' }]), t)[0].items, D.summary(D.ownItems([{ ...lk[0], id: 'own-1' }]), t).week], [['q5', 'q6'], [], 0]);
+  assert.deepEqual(D.ownValid([{ id: 'own-1', title: 'A', due: 1, blk: 'x'.repeat(200) }, { id: 'own-2', title: 'B', due: 1, blk: 'assignment:3' }]).map((o) => o.blk), [undefined, 'assignment:3']);
 });

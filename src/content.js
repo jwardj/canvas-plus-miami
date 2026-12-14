@@ -17,8 +17,7 @@ if (location.pathname === '/' && document.getElementById('dashboard') && !docume
       set: (on) => (on ? store.set({ remind: true }) : store.set({ remind: false }).then(() => store.remove(['rlist', 'ruid', 'rsent']))), // bg clears the alarm
       push: (items, uid) => { chrome.runtime.sendMessage({ type: 'docket:remind', items, uid }).catch(() => {}); },
     };
-    const own = { get: async (k) => (await store.get(k))[k], set: (k, v) => store.set({ [k]: v }) }; // own to-dos: this device only, keyed by Canvas user id
     const css = chrome.runtime.getURL('src/docket.css');
-    try { Docket.mount(host, { load: Docket.loadCanvas, setDone: Docket.setDoneCanvas, user: Docket.userId, people: Docket.loadInstructors, detail: Docket.loadDetail, css, campus, clubs, chapters, imrec, imice, remind, own, canvasSide: Docket.canvasSide() }); } catch (e) { console.error(e); Docket.fail(host, css); } // never vanish (fail also shows Canvas's sidebar again)
+    try { Docket.mount(host, { load: Docket.loadCanvas, setDone: Docket.setDoneCanvas, user: Docket.userId, people: Docket.loadInstructors, detail: Docket.loadDetail, css, campus, clubs, chapters, imrec, imice, remind, canvasSide: Docket.canvasSide() }); } catch (e) { console.error(e); Docket.fail(host, css); } // never vanish (fail also shows Canvas's sidebar again)
   }
 }
