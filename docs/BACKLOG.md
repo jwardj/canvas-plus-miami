@@ -3,7 +3,7 @@
 Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size. `## Now` is Josh's bar (Dec 11): 2 to 4 times better than Canvas (`docs/RESEARCH.md`). One whole item per run (Josh, Dec 12: "I need more sweeping improvements iteration over iteration"). A trust bug in shipped work (wrong date, missing item, wrong done state, data leaving origin, another user's data) jumps the queue. Canvas's 2026 dashboard already shows one list, grades and a People widget (ux30 #1): every feature must add context (which assignment) or a decision (what next). New Canvas writes or off-origin sends wait for Josh. src/ is 2007 lines (iter 59 simplification); Josh's queue item 6, the Sports finder, runs ahead of `## Now` (iter 60): past ~2000 lines the next goal is a simplification pass, so goals delete as they add, and no packing lines to dodge the cap (review49 #3; log `wc -c` too).
 
 ## Now (in order)
-- [ ] Campus column, one calm shape (M, iter 60; ui60 #1-#4, a11y60 #1 #3 #4, ux60 #6, ui52 #2 #6, ux50 #5, ui49 #2 #3, ui48 #4): one card shape for events, Clubs, Greek life and Sports (72px square photo or tile, red `.cname`, links on one line); a chosen Greek life or Sports chip collapses the category chips to one "Greek life ×" chip, council chips one row, Sort beside the count; every filter, sort and load says its count via `say()`; dark selected chips and the Events|Clubs underline in `--ink`; in finals the column folds to "On campus: 3 today, 2 with food"; kinds in one select; multi-day .ics. After the Finals map: that answers "how bad are the next two weeks" during finals week, this is the campus side
+- [ ] Campus column leftovers (S/M, iter 63 shipped the card shape, chip collapse, Show select, counts read aloud, ink picks): in finals the column folds to "On campus: 3 today, 2 with food" (conflicts with Josh's queue item 1's always-on feed: Josh decides); multi-day .ics; the 3 standout banners stay 16:9 per Josh's item 1 (ui63 failed check 1 on them: Josh decides); `.gsort` renamed now only the semester row uses it (qa63)
 
 ## Next
 - [ ] Finals map leftovers (S, review52/qa52 riders; iter 62 shipped the narrow agenda and the exam-in-12-h line): reason says "no late turn-in" only when lockAt == due; picks exports its exam stand-in so a take-home starting in 2 h reads "Exam starts 3 PM"; `shut` never folds no-lock overdue work into "soon"
@@ -31,6 +31,7 @@ Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size
 - [ ] What you need on each final (M/L, ux40 #5): Josh decides, grade calculators are a non-goal. Gradescope sync (L, new host, Josh decides). Store listing (S); custom domains; snooze
 
 ## Shipped
+- [x] Iter 63: campus column, one calm shape: every club, chapter and intramural card is the 72px square card with a red name; Greek life / Sports chip collapses the rest; event kinds in one Show select; filter, sort and load counts read aloud; picked chips Warm White in dark
 - [x] Iter 62: Finals map finished: day-by-day agenda under 600px; "ECE 287 Final Exam starts in 4 h: 10 AM, Benton 102" above Do this now
 - [x] Iter 61: simplification pass, src 2091→1984 lines
 - [x] Iter 59: simplification pass, shared card helpers across Clubs and Greek life; src 2043→2007 lines

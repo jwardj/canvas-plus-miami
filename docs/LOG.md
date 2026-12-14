@@ -898,3 +898,18 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - Take-homes and all-day exams get no countdown line: they have no start time to count down to. Empty days are hidden in the narrow agenda rather than "free" lines, to keep it short.
   - Iteration 61 was a dead simplification run, recovered and committed first. Manifest 0.2.54 → 0.2.55.
 - Next candidates: Campus column, one calm shape; Count and view trust. src is at 2001 (about 2000): the next goal should delete as it adds.
+
+## Iteration 63: Campus column, one calm shape (2026-12-14 05:53)
+- Why: the top `## Now` item (ui60 #1-#4, a11y60 #1 #3 #4, ux60 #6, ui52, ux50, ui49, ui48). N=63, so no panel; I wrote the checks from the item text.
+- Shipped:
+  - Clubs, Greek chapters, club sports and intramurals all use the event card now: a 72px square photo or name tile, the name in red (Warm White in dark), then the lines and the links. The big 16:9 chapter photos are gone.
+  - Picking Greek life or Sports collapses the category chips to one "Greek life ×" or "Sports ×" chip, with that view's own chips beside it in the same row. The indented second row and its "All" chip are gone. Sort sits on the count line ("6 chapters, 4 professional ... Sort A to Z").
+  - On Events, the 7 kind chips are one "Show: All events" select. Every filter, sort and list load says its count to screen readers ("4 events this week", "2 chapters", "7 intramurals, Spring"). In dark, picked chips and tabs are Warm White with dark text, and the Events|Clubs underline is ink, not red.
+- Checks: tests 197/197. ui-designer passed checks 2-4 and failed check 1 on the 3 standout banners (slop 4→3). qa-expert passed 1, 2 and 4 and failed 3: counts were announced while lists were still loading, and once with a wrong partial count ("5 professional"). The fix round defers the count until the handler's loads have started and says it only after the last one finishes. I re-checked it headlessly with loadMs=1200; the reviewers weren't re-run. a11y: the collapsed chip reads "Greek life, press for all clubs, pressed", and focus stays on the chip you pressed. src 2001→2007 lines.
+- Screens: docs/screens/iter-63-light.png (Greek life view), iter-63-dark.png, iter-63-narrow.png
+- Decided without Josh:
+  - I kept the 3 standout banners at 16:9 because Josh's queue item 1 asks for them, even though ui-designer marked check 1 failed on them.
+  - I skipped the item's finals fold ("On campus: 3 today, 2 with food"), because it would hide the always-on campus feed Josh asked for. Multi-day .ics didn't fit this run. Both are in Next as "Campus column leftovers".
+  - I built it myself instead of launching frontend-developer, because it was about 40 lines in two files I already had open.
+  - The light screenshot is the Greek life view, because the main view's only change is the Show select. Manifest 0.2.56 → 0.2.57.
+- Next candidates: `## Now` is empty, so the next run (iter 64) gets the full panel and a new sweeping goal; Count and view trust.
