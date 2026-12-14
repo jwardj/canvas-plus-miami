@@ -723,3 +723,22 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - Card wording keeps "tonight" ("Due tonight 5 PM, late until 11:59 PM") to match existing date wording.
   - Manifest 0.2.44 → 0.2.45.
 - Next candidates: Josh's queue item 1 (laptop layout, campus feed on the right), if Josh commits that ITERATE.md change; otherwise One Now block (ui52 #1, ux52 #3 #5) and Count and view trust.
+
+## Iteration 53: Laptop layout, campus feed on the right (2026-12-13 19:28)
+- Why: Josh's queue item 1 in docs/ITERATE.md comes before `## Now`. N=53 isn't a multiple of 5, so no panel; the acceptance checks came from the queue text, with the "Right rail" backlog rider (campus tabs solid Miami Red, never `--bad`).
+- Shipped:
+  - On a laptop, everything about your work (headline, Do this now, the 14-day map, the course bar, the list) and Your courses sit in the left two thirds. The right third is only campus events, and it stays put with its own scroll while you scroll your work.
+  - At the top of the events column: a search box (event name, club or place), the filter chips, then the next 3 standout events as big photo cards with Add to calendar and Save. Every other event is a compact card with a square photo; club events with no photo keep their name tile.
+  - Canvas's own To Do / Coming Up sidebar is hidden while Docket shows, so Docket gets the width; "Show Canvas sidebar" brings it back and is remembered. It comes back by itself if Docket can't load your work.
+- Checks: tests 165→166/166 (also TZ=America/Los_Angeles). src 1901→1933 lines, 174,522→179,678 chars. ui-designer verify: checks 1-5 pass, slop 3→2 (chips/day tabs off the `--bad` underline). qa-expert verify: checks 1-5 pass; found 6 bugs (empty right third with no campus feed; Canvas's sidebar hidden after a failed load; false "Nothing saved" next to a banner; storage error desyncs the toggle; image errors re-rendering mid-IME; `thumb` rewriting the wrong path segment). ui-designer found day-tab counts leaving out banner events plus 3 styling notes. One fix round handled all of them; I re-ran the tests and read the light screenshot and a `campus=off` shot after it; reviewers not re-run. a11y: events search has an `.sr` label, Esc clears, focus and caret survive re-render.
+- Screens: docs/screens/iter-53-light.png
+- Decided without Josh:
+  - Role subagent types weren't available; each role ran as a general-purpose agent told to read its full role file first.
+  - The uncommitted "Josh's queue" edits (docs/ITERATE.md, `store/`, `scripts/pack.ps1`, `.gitignore` dist/ line) are still in the tree. Step 1 would treat a dirty tree as a dead run, but iteration 52 already found these were written by someone else, not a run. I followed the queue as written, and left those four paths uncommitted for Josh, as iteration 52 did.
+  - "Standout" = in the filtered/searched list, has a working photo, Food provided first, then soonest. Banners are left out of the day lists below them but counted in the day tabs. Starting a search picks the first day with a hit.
+  - Your courses sits at the end of the left column, 2 across. Miami dates moved to the bottom of the campus column. With no campus feed (non-Miami Canvas) the work takes the full width.
+  - The map goes 7×2 when its column is 900px or narrower (always at 1280), since 14 columns in two thirds were slivers.
+  - The Canvas sidebar toggle is a button on the Updated/Refresh line, hidden by default, shown only when the page has `#right-side-wrapper`. The `with-right-side` / `#not_right_side` hooks are untested on live Canvas (no login here); the dev page has a stand-in.
+  - Kept 3 banners at 16:9 as the queue says, although ui-designer suggested 2 to bring the day tabs up.
+  - Manifest 0.2.45 → 0.2.46.
+- Next candidates: Josh's queue item 2 (store-ready: screenshots, pack.ps1 zip, narrower content-script match); then item 3 (security pass and CSP).

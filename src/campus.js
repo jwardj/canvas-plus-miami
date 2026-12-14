@@ -11,6 +11,12 @@
   // Event photos: only Localist's image server, over https (Canvas pages load it, so nothing else). "/huge/" is ~10x "/big/".
   const PHOTOS = 'https://localist-images.azureedge.net';
   const photo = (u) => { try { const x = new URL(u); return x.origin === PHOTOS ? PHOTOS + x.pathname.replace('/huge/', '/big/') + x.search : null; } catch { return null; } };
+  // Compact cards: Localist's square_300 crop of the same photo (banners keep photo()'s "big"). null off Localist.
+  const thumb = (u) => { const p = photo(u); return p && p.replace(/\/(big|huge)\/(?=[^/]+$)/, '/square_300/'); };
+  // Events search: the query (case-insensitive) inside the title, club or place. Blank matches everything.
+  const match = (e, q) => { const s = String(q ?? '').trim().toLowerCase(); return !s || [e.title, e.org, e.place].some((x) => String(x ?? '').toLowerCase().includes(s)); };
+  // Standouts (the banners): up to n events from list() that have a photo not known broken, food provided first, then soonest.
+  const standouts = (evs, n = 3, bad = new Set()) => evs.filter((e) => e.photo && !bad.has(e.photo)).sort((a, b) => b.kinds.includes('food') - a.kinds.includes('food') || a.start - b.start).slice(0, n);
   const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
   const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const iso = (d) => (d && !isNaN(d) ? d.toISOString() : null);
@@ -242,7 +248,7 @@
   // A safe download name: no path or control characters, no half emoji, "event.ics" when nothing is left.
   const icsName = (title) => `${Array.from(String(title ?? '').replace(/[\\/:*?"<>|\s\p{C}]+/gu, '-')).slice(0, 60).join('').replace(/^[-.]+|[-.]+$/g, '') || 'event'}.ics`;
 
-  const api = { LOCALIST, CENTRAL, DATES, dates, examWeek, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, notDates, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
+  const api = { LOCALIST, CENTRAL, DATES, dates, examWeek, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, thumb, match, standouts, notDates, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Campus = api;
 })(typeof self !== 'undefined' ? self : globalThis);

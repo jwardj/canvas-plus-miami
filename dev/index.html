@@ -4,8 +4,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Docket dev harness</title>
 <!-- Renders Docket with fixture data, no Canvas needed. ?theme=light|dark forces a theme; default follows the OS. -->
-<style>body { margin: 0; padding: 32px; background: #fff; } body.dark { background: #12110f; } @media (max-width: 640px) { body { padding: 12px; } }</style>
-<div id="host"></div>
+<style>body { margin: 0; padding: 32px; background: #fff; } body.dark { background: #12110f; } @media (max-width: 640px) { body { padding: 12px; } }
+  /* A stand-in for Canvas's right sidebar (#right-side-wrapper), so hiding and "Show Canvas sidebar" can be checked. Synthetic. */
+  body.with-right-side #not_right_side { margin-right: 300px; } #right-side-wrapper { position: absolute; top: 32px; right: 32px; width: 268px; padding: 12px; border: 1px dashed #999; font: 13px sans-serif; color: #666; }</style>
+<body class="with-right-side">
+<div id="not_right_side"><div id="host"></div></div>
+<aside id="right-side-wrapper">Stand-in for Canvas's right sidebar (To Do, Coming Up).</aside>
 <script src="../src/docket.js"></script>
 <script src="../src/campus.js"></script>
 <script src="../src/ui.js"></script>
@@ -59,11 +63,13 @@
   // ?q=lab types "lab" into the search box (for screenshots).
   // ?mount=fail makes mount throw after it attached its shadow root (the "Docket couldn't load" fallback, as content.js shows it).
   // Reminders: a fake store in localStorage ('docket:remind'); window.pushes logs every list sent to the service worker. ?remind=on presets it on.
+  if (q.has('side')) localStorage.setItem('docket:canvas-side', q.get('side') === '1' ? '1' : '');
   const pushes = window.pushes = [];
   if (q.get('remind') === 'on') localStorage.setItem('docket:remind', '1');
   const remind = { get: async () => localStorage.getItem('docket:remind') === '1', set: async (on) => localStorage.setItem('docket:remind', on ? '1' : ''), push: (items) => pushes.push(items) };
   try { Docket.mount(host, {
     remind,
+    canvasSide: Docket.canvasSide(), // ?side=1 starts with it shown (as if remembered)
     user: async () => (q.get('seen') === 'off' ? null : 'dev'),
     css: '../src/docket.css',
     now: () => { if (q.get('mount') === 'fail') throw new Error('dev: mount=fail'); return new Date(Date.now() + skew); },
@@ -82,6 +88,8 @@
   }); } catch (e) { console.error(e); Docket.fail(host, '../src/docket.css'); }
   // ?peek=3 opens Peek on the 3rd row title once the list is in (for screenshots).
   if (q.get('peek')) (function peek() { const a = host.shadowRoot?.querySelectorAll('a.title')[+q.get('peek') - 1]; if (a) a.click(); else setTimeout(peek, 50); })();
+  // ?cq=pizza types into the campus events search once the events are in (for screenshots).
+  if (q.get('cq')) (function cq() { const b = host.shadowRoot?.querySelector('[data-act="cq"]'); if (!b) return setTimeout(cq, 50); b.value = q.get('cq'); b.dispatchEvent(new Event('input', { bubbles: true })); })();
   if (q.get('q')) { const box = host.shadowRoot.querySelector('[data-act="q"]'); box.value = q.get('q'); box.dispatchEvent(new Event('input', { bubbles: true })); }
 </script>
 </html>

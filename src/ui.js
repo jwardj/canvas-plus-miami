@@ -30,14 +30,14 @@
   const ago = (ms, m = Math.round(ms / 6e4)) => (m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`);
 
   function mount(host, opts) {
-    const { load, setDone = async () => null, css, cacheKey = 'docket:v1', now = () => new Date(), campus = null, user = null, remind = null, people = null, detail = null } = opts;
+    const { load, setDone = async () => null, css, cacheKey = 'docket:v1', now = () => new Date(), campus = null, user = null, remind = null, people = null, detail = null, canvasSide = null } = opts;
     const C = root.Campus;
     const shadow = host.attachShadow({ mode: 'open' });
     // link added once: no restyle flash per render. The status span lives outside .app so re-renders never replace it (and re-announce).
     shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><div class="app"></div><span class="sr" role="status" aria-live="polite"></span>`;
     const app = shadow.querySelector('.app'), say = (m) => { shadow.querySelector('[role="status"]').textContent = m; };
     const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', at: 0, error: '', loading: true, saving: {}, saved: {},
-      cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', remind: false, keep: new Set(), badPh: new Set(), people: [], pat: 0, popen: {}, copied: '', target: D.target(localStorage.getItem('docket:target')), plans: {}, planKey: null, walk: null, weekAll: false, peek: null, view: 'all', skip: [], mday: '' }; // skip: "Not now" ids this session, in the order skipped
+      cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', cq: '', cshow: localStorage.getItem('docket:canvas-side') === '1', remind: false, keep: new Set(), badPh: new Set(), people: [], pat: 0, popen: {}, copied: '', target: D.target(localStorage.getItem('docket:target')), plans: {}, planKey: null, walk: null, weekAll: false, peek: null, view: 'all', skip: [], mday: '' }; // skip: "Not now" ids this session, in the order skipped
     let det = new Map(); // Peek: item id -> null (loading), {d} or {err}; a new map on every load and sign-out
     // Reads one item's details into the map current when it starts, so an answer that lands after a refresh never fills the new map.
     const fetchDet = (it) => { const m = det; if (!detail || !D.detailUrl(it) || m.has(it.id)) return;
@@ -244,23 +244,25 @@
       const md = (d) => new Date(d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
       const ds = C.dates(state.cdates, t); // shown as Miami dates, so not again as the day's events
       const all = C.list(C.notDates(C.withSaved(state.cev, state.sev), ds), t, 7), keys = new Set(state.sev.map((e) => e.key)), saved = (e) => keys.has(C.savedKey(e));
-      const evs = state.kind === 'saved' ? all.filter(saved) : state.kind ? all.filter((e) => e.kinds.includes(state.kind)) : all;
+      const evs = (state.kind === 'saved' ? all.filter(saved) : state.kind ? all.filter((e) => e.kinds.includes(state.kind)) : all).filter((e) => C.match(e, state.cq));
+      const bans = C.standouts(evs, 3, state.badPh), rest = evs.filter((e) => !bans.includes(e)); // banners, then every other event by day
       const days = Array.from({ length: 7 }, (_, i) => { const d = D.startOfDay(t); d.setDate(d.getDate() + i); return d; });
-      const on = (d) => evs.filter((e) => +D.startOfDay(e.start) === +d);
-      const pick = state.cday ?? Math.max(0, days.findIndex((d) => on(d).length)); // first day that has something
+      const at0 = (d) => (e) => +D.startOfDay(e.start) === +d, on = (d) => rest.filter(at0(d)); // tabs count every match, banners too
+      const pick = state.cday ?? Math.max(0, days.findIndex((d) => evs.some(at0(d)))); // first day that has something
       const today = on(days[pick]), shown = state.call ? today : today.slice(0, 10);
       const dayName = (d, i) => (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString(undefined, { weekday: 'short' }));
       const long = days[pick].toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
-      // Photo (Localist only, checked in campus.js) in a fixed 16:9 box, or the club's name on a plain tile. Decorative: the title is the name.
-      const ph = (e) => (e.photo && !state.badPh.has(e.photo) ? `<span class="ph"><img src="${esc(e.photo)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>`
-        : e.org ? `<span class="ph tile" aria-hidden="true">${esc(e.org)}</span>` : '');
-      const ev = (e) => `<li class="ev">${ph(e)}
-          <span class="et">${e.allDay ? 'All day' : esc(clock(e.start))}</span>
-          <span class="main">
-            ${e.url ? `<a class="etitle" data-ev="${esc(e.id)}" href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.title)}</a>` : `<span class="etitle">${esc(e.title)}</span>`}
-            <span class="meta">${[e.org, e.place].filter(Boolean).map(esc).join(', ')}${e.more ? ` <span>(${e.more + 1} days)</span>` : ''}<a class="ics" download="${esc(C.icsName(e.title))}" href="${esc(`data:text/calendar;charset=utf-8,${encodeURIComponent(C.toIcs(e, t))}`)}" aria-label="${esc(`Add to calendar: ${e.title}`)}">Add to calendar</a><button type="button" class="ics" data-save="${esc(e.id)}" aria-pressed="${saved(e)}"><span aria-hidden="true">${saved(e) ? 'Saved' : 'Save'}</span><span class="sr">${esc(`Save ${e.title}`)}</span></button></span>
-          </span>
-        </li>`;
+      // Photos (Localist only, checked in campus.js; a failed one is dropped for good) are decorative: the title is the name.
+      const img = (src) => (src && !state.badPh.has(src) ? `<span class="ph"><img src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>` : '');
+      const sq = (e) => img(e.photo && (C.thumb(e.photo) || e.photo)) || (e.org ? `<span class="ph tile" aria-hidden="true">${esc(e.org)}</span>` : ''); // a club's name on a plain tile
+      const title = (e) => (e.url ? `<a class="etitle" data-ev="${esc(e.id)}" href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.title)}</a>` : `<span class="etitle">${esc(e.title)}</span>`);
+      const acts = (e) => `<span class="meta"><a class="ics" download="${esc(C.icsName(e.title))}" href="${esc(`data:text/calendar;charset=utf-8,${encodeURIComponent(C.toIcs(e, t))}`)}" aria-label="${esc(`Add to calendar: ${e.title}`)}">Add to calendar</a><button type="button" class="ics" data-save="${esc(e.id)}" aria-pressed="${saved(e)}"><span aria-hidden="true">${saved(e) ? 'Saved' : 'Save'}</span><span class="sr">${esc(`Save ${e.title}`)}</span></button></span>`;
+      const at = (e) => (e.allDay ? 'All day' : clock(e.start)), where = (e) => [e.org, e.place].filter(Boolean).map(esc).join(', ');
+      const kl = new Map(C.KINDS.map((k) => [k.k, k.label])), tags = (e) => e.kinds.map((k) => `<span>${esc(kl.get(k))}</span>`).join('');
+      // Banners: big 16:9 photo, title, day and time, place. Compact: square thumbnail (or name tile), title, time and place, tags.
+      const ban = (e) => `<li class="ban">${img(e.photo)}${title(e)}<span class="meta">${esc(`${md(e.start)}, ${at(e)}`)}${e.more ? ` (${e.more + 1} days)` : ''}</span>${e.place ? `<span class="meta">${esc(e.place)}</span>` : ''}${acts(e)}</li>`;
+      const ev = (e) => `<li class="ev">${sq(e)}<span class="main">${title(e)}
+          <span class="meta"><span class="et">${esc(at(e))}</span>${where(e)}${e.more ? ` <span>(${e.more + 1} days)</span>` : ''}</span>${e.kinds.length ? `<span class="meta tags">${tags(e)}</span>` : ''}${acts(e)}</span></li>`;
       // Miami's academic dates (exam week, breaks): "Mon, Dec 14", "Mon, Dec 14 – Mon, Jan 4", "Fri, Dec 11, 3:00 PM".
       const mdates = ds.map((e) => `<li><span class="md">${esc(e.allDay ? md(e.start) + (e.end ? ` – ${md(e.end)}` : '') : `${md(e.start)}, ${clock(new Date(e.start))}`)}</span>
           ${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.title)}</a>` : esc(e.title)}</li>`).join('');
@@ -269,15 +271,18 @@
           <h3 id="dk-campus">On campus this week</h3>
           <p class="src">Public events from Miami's events calendar and Miami Central. Titles open the event page, where you can RSVP.</p>
         </div>
-        ${mdates ? `<div class="mdates"><h4 id="dk-mdates">Miami dates</h4><ul aria-labelledby="dk-mdates">${mdates}</ul></div>` : ''}
         ${state.cerr ? `<p class="error" role="alert">${esc(state.cerr)}</p>` : ''}
         ${state.cpartial ? `<p class="note">${esc(state.cpartial)} didn't answer, so some events are missing.</p>` : ''}
         ${!state.cat && state.cloading ? '<p class="note">Loading campus events…</p>' : !state.cat ? '' : `
+        <label class="cfind"><span class="sr">Search events by name, club or place</span><input type="search" data-act="cq" value="${esc(state.cq)}" placeholder="Search events, clubs, places" autocomplete="off" spellcheck="false"></label>
         <div class="kinds" role="group" aria-label="Show only">${[...C.KINDS, { k: 'saved', label: 'Saved' }].map((k) => `<button type="button" data-act="kind-${k.k}" aria-pressed="${state.kind === k.k}">${esc(k.label)}</button>`).join('')}</div>
-        <div class="cdays" role="group" aria-label="Day">${days.map((d, i) => `<button type="button" data-act="cday-${i}" aria-pressed="${i === pick}"><span>${esc(dayName(d, i))}</span><span class="n">${on(d).length}</span></button>`).join('')}</div>
+        ${state.cq.trim() && !evs.length ? `<p class="note">No events match "${esc(state.cq.trim())}".</p>` : `
+        ${bans.length ? `<ul class="bans" aria-label="Standout events">${bans.map(ban).join('')}</ul>` : ''}
+        <div class="cdays" role="group" aria-label="Day">${days.map((d, i) => `<button type="button" data-act="cday-${i}" aria-pressed="${i === pick}"><span>${esc(dayName(d, i))}</span><span class="n">${evs.filter(at0(d)).length}</span></button>`).join('')}</div>
         <h4 class="cday">${esc(long)}</h4>
-        ${today.length ? `<ul class="events">${shown.map(ev).join('')}</ul>` : `<p class="note">${state.kind === 'saved' ? 'Nothing saved for this day.' : `Nothing${state.kind ? ' like that' : ''} listed for this day.`}</p>`}
-        ${today.length > shown.length ? `<button type="button" class="more" data-act="call">Show all ${today.length} events</button>` : ''}`}
+        ${today.length ? `<ul class="events">${shown.map(ev).join('')}</ul>` : `<p class="note">${`Nothing${bans.some(at0(days[pick])) ? ' else' : ''}${state.kind === 'saved' ? ' saved' : `${state.kind ? ' like that' : ''} listed`} for this day.`}</p>`}
+        ${today.length > shown.length ? `<button type="button" class="more" data-act="call">Show all ${today.length} events</button>` : ''}`}`}
+        ${mdates ? `<div class="mdates"><h4 id="dk-mdates">Miami dates</h4><ul aria-labelledby="dk-mdates">${mdates}</ul></div>` : ''}
       </section>`;
     }
 
@@ -324,7 +329,7 @@
     // The utility line under the list: "Updated just now. Refresh", then the reminder opt-in and what's true
     // (next notice, nothing coming, or why it failed).
     function utilHtml(t, status) {
-      return `<div class="remind"><p><span><span class="status" aria-live="polite">${esc(status && !status.endsWith('…') ? `${status}.` : status)}</span> <button type="button" data-act="refresh" ${state.loading ? 'aria-disabled="true"' : ''}>Refresh</button></span></p>${remindHtml(t)}</div>`;
+      return `<div class="remind"><p><span><span class="status" aria-live="polite">${esc(status && !status.endsWith('…') ? `${status}.` : status)}</span> <button type="button" data-act="refresh" ${state.loading ? 'aria-disabled="true"' : ''}>Refresh</button>${canvasSide && !(state.error && !state.items.length) ? ` <button type="button" data-act="cside">${state.cshow ? 'Hide' : 'Show'} Canvas sidebar</button>` : ''}</span></p>${remindHtml(t)}</div>`;
     }
     function remindHtml(t) {
       if (!remind) return '';
@@ -407,7 +412,7 @@
       const vl = vt[2].filter((i) => !state.mday || onDay(i)), list = state.view === 'all' ? dg.map((g, i) => groupHtml(g, i, t)) : vl.length ? [`<ul class="vlist">${vl.map((it) => row(it, vt[3], top && it.id === top.id, t)).join('')}</ul>`] : [];
 
       const key = shadow.activeElement && keyOf(shadow.activeElement); // only move focus that was already in the panel
-      const tops = ['.side', '.campus'].map((q) => shadow.querySelector(q)?.scrollTop || 0); // the right column keeps its scroll
+      const top0 = shadow.querySelector('.side')?.scrollTop || 0; // the campus column keeps its scroll
       // The bar counts every course through finals' last exam day (else 7 days); a tick fills its segment at once.
       const pc = listed ? D.perCourse(ticking(state.items), t, state.target, fall ? Math.max(7, fall.row.length) : 7, new Set([...state.keep, ...Object.keys(state.saving)])).map((c) => ({ ...c, code: labels.get(String(c.id)) ?? c.code })) : [], inList = new Set(pc.map((c) => String(c.id)));
       const cs = pc.concat(listed ? state.people.filter((c) => !inList.has(String(c.id))).map((c) => ({ id: c.id, code: labels.get(String(c.id)) ?? c.code, score: null })) : [])
@@ -422,7 +427,8 @@
         <p class="na">${top.url ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(top.url)}">Open<span class="sr"> ${esc(top.title)}</span></a></span>` : ''}
         ${top.type === 'calendar_event' ? '' : `<label class="chk"><input type="checkbox" data-pd="${esc(top.id)}" data-k="${esc(`now-done:${top.id}`)}" ${top.id in state.saving ? 'checked aria-disabled="true"' : ''}> Mark done</label>`}
         ${then ? `<button type="button" data-act="skip" data-skip="${esc(top.id)}">Not now</button>` : ''}</p>${then ? `<p class="nw">${esc(`then: ${nm(then)}`)}</p>` : ''}</div>` : '';
-      const side = coursesHtml(cs, t, fin) + campusHtml(t);
+      const side = campusHtml(t);
+      canvasSide?.(!state.cshow && !(state.error && !state.items.length)); // Canvas's own sidebar: back when the student asks, or when Docket has nothing to show (then no toggle)
       app.innerHTML = `<section class="docket" aria-label="Docket: everything due">
         <header>
           <div><h2 class="mark">Docket</h2><div class="who">Unofficial student tool. Your Canvas data stays in this browser.</div></div>
@@ -432,10 +438,9 @@
             </label>
           </div>
         </header>
-        ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ''}
-        ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>${card}${listed ? mapHtml(ds, t) : ''}`}
         <div class="cols">${peekHtml(t)}<div class="work">
-        ${state.error && !state.items.length ? '' : `${finHtml(cs, t, fall && D.dateOf(D.ymdDate(fall.row.at(-1).day)), plan)}
+        ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ''}
+        ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>${card}${listed ? mapHtml(ds, t) : ''}${finHtml(cs, t, fall && D.dateOf(D.ymdDate(fall.row.at(-1).day)), plan)}
         ${day.length ? `<p class="day24" role="group" aria-labelledby="dk-24"><span id="dk-24">Next 24 hours:</span> ${day.map((i) => stop(i)).join(', ')}</p>` : ''}
         ${walkHtml(t)}
         ${state.at ? tabHtml : ''}
@@ -443,10 +448,10 @@
 `}
         <div role="tabpanel" id="dk-view" aria-labelledby="dk-t-${state.view}">${list.length ? '<h3 class="sr">Your work</h3>' : ''}${list.join('')}
         ${list.length ? '' : state.mday ? '<p class="empty">Nothing due that day.</p>' : state.q.trim() ? `<p class="empty">Nothing matches "${esc(state.q.trim())}".</p>` : state.loading || state.error || state.mpartial ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
-        </div>${state.error && !state.items.length ? '' : sinceHtml(t)}${utilHtml(t, status)}
+        </div>${state.error && !state.items.length ? '' : sinceHtml(t)}${utilHtml(t, status)}${coursesHtml(cs, t, fin)}
         </div>${side ? `<div class="side">${side}</div>` : ''}</div>
       </section>`;
-      ['.side', '.campus'].forEach((q, i) => { const el = shadow.querySelector(q); if (el) el.scrollTop = tops[i]; });
+      if (shadow.querySelector('.side')) shadow.querySelector('.side').scrollTop = top0;
       restore(key);
       const f = shadow.activeElement;
       if (f?.closest('.side')) f.scrollIntoView({ block: 'nearest' });
@@ -456,7 +461,7 @@
     const box = (id) => [...shadow.querySelectorAll('input[data-id]')].find((b) => b.dataset.id === id);
     const link = (id) => [...shadow.querySelectorAll('.row')].find((r) => r.dataset.row === id)?.querySelector('a.title');
     function keyOf(el) {
-      if (el.dataset.act) return { act: el.dataset.act, sel: el.dataset.act === 'q' ? [el.selectionStart, el.selectionEnd] : null };
+      if (el.dataset.act) return { act: el.dataset.act, sel: /^c?q$/.test(el.dataset.act) ? [el.selectionStart, el.selectionEnd] : null };
       if (el.dataset.k) return { k: el.dataset.k };
       if (el.dataset.ev) return { ev: el.dataset.ev };
       if (el.dataset.save) return { save: el.dataset.save };
@@ -505,9 +510,12 @@
       }
     });
     // A photo Canvas's CSP (or the network) blocks: drop its box for good, so the card reads as text only.
-    shadow.addEventListener('error', (e) => { const ph = e.target.closest?.('.ph'); if (!ph) return; state.badPh.add(e.target.getAttribute('src')); ph.remove(); }, true);
-    for (const ev of ['input', 'compositionend']) shadow.addEventListener(ev, (e) => { if (e.target.dataset.act === 'q' && !e.isComposing) { state.q = e.target.value; render(); } }); // no re-render mid-IME
-    shadow.addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.dataset.act === 'q' && state.q) { e.preventDefault(); state.q = ''; render(); }
+    // A failed thumbnail falls back to the club's name tile; a failed banner gives its place to the next standout.
+    shadow.addEventListener('error', (e) => { const src = e.target.closest?.('.ph') && e.target.getAttribute('src'); if (!src || state.badPh.has(src)) return; state.badPh.add(src); requestAnimationFrame(render); }, true);
+    // Two search boxes: q (work) and cq (campus events; a new search starts on its first day with a hit).
+    const typed = (el, v) => { if (el.dataset.act === 'q') state.q = v; else { state.cq = v; state.cday = null; state.call = false; } render(); };
+    for (const ev of ['input', 'compositionend']) shadow.addEventListener(ev, (e) => { if (/^c?q$/.test(e.target.dataset.act) && !e.isComposing) typed(e.target, e.target.value); }); // no re-render mid-IME
+    shadow.addEventListener('keydown', (e) => { if (e.key === 'Escape' && /^c?q$/.test(e.target.dataset.act) && e.target.value) { e.preventDefault(); typed(e.target, ''); }
       if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.target.getAttribute?.('role') === 'tab') { // roving tabindex: arrows move and select
         const ts = [...shadow.querySelectorAll('[role="tab"]')], n = ts[(ts.indexOf(e.target) + (e.key === 'ArrowRight' ? 1 : ts.length - 1)) % ts.length]; e.preventDefault(); view(n.dataset.act.slice(5)); }
       if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.target.closest?.('.fb')) { // the bar: arrows move the one tab stop, Enter or Space presses
@@ -561,6 +569,7 @@
       if (tt && !e.button && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); return openPeek(tt.closest('.row').dataset.row); }
       if (act === 'peek-close') closePeek();
       if (act.startsWith('view-')) view(act.slice(5));
+      if (act === 'cside') { state.cshow = !state.cshow; try { localStorage.setItem('docket:canvas-side', state.cshow ? '1' : ''); } catch { /* storage blocked: this page only */ } render(); }
       if (act === 'refresh') { state.weekAll = false; refresh(); refreshCampus(true); }
       if (act.startsWith('cday-')) { state.cday = +act.slice(5); state.call = false; render(); }
       if (act.startsWith('kind-')) { const k = act.slice(5); state.kind = state.kind === k ? '' : k; state.cday = null; state.call = false; localStorage.setItem('docket:kind', state.kind); render(); }
@@ -606,8 +615,19 @@
     return { refresh };
   }
 
-  // mount() threw: say so in the same panel instead of vanishing. Reuses the shadow root if mount got that far.
+  // Canvas's own right sidebar (#right-side-wrapper: To Do, Coming Up) repeats Docket and takes width. Returns hide(bool), or null when
+  // the page has none. One class on <html> plus a small style outside the shadow root; Canvas's with-right-side margins go with it.
+  let sideHide = null;
+  function canvasSide(doc = document) {
+    if (!doc.getElementById('right-side-wrapper')) return null;
+    doc.head.append(Object.assign(doc.createElement('style'), { textContent: 'html.docket-noside #right-side-wrapper { display: none !important; } html.docket-noside #not_right_side { margin-right: 0 !important; }' }));
+    const had = doc.body.classList.contains('with-right-side');
+    return (sideHide = (hide) => { doc.documentElement.classList.toggle('docket-noside', hide); if (had) doc.body.classList.toggle('with-right-side', !hide); });
+  }
+
+  // mount() threw: say so in the same panel instead of vanishing, with Canvas's sidebar back. Reuses the shadow root if mount got that far.
   function fail(host, css) {
+    sideHide?.(false);
     const shadow = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
     shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><section class="docket" aria-label="Docket">
       <header><h2 class="mark">Docket</h2><div class="controls"><button type="button">Refresh</button></div></header>
@@ -616,5 +636,5 @@
     shadow.querySelector('button').addEventListener('click', () => location.reload());
   }
 
-  root.Docket = Object.assign(root.Docket || {}, { mount, fail });
+  root.Docket = Object.assign(root.Docket || {}, { mount, fail, canvasSide });
 })(window);

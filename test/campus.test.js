@@ -267,6 +267,22 @@ test('photo: only https on Localist\'s image server, /huge/ swapped for /big/', 
   assert.equal(C.fromCache([{ title: 'T', start: now.toISOString(), photo: 'https://evil.example/x.jpg"><script>' }])[0].photo, null);
 });
 
+test('thumb: square_300 only from Localist\'s image server; match: title, club or place; standouts: photo, food first, then soonest', () => {
+  assert.equal(C.thumb('https://localist-images.azureedge.net/photos/123/huge/abc.jpg'), 'https://localist-images.azureedge.net/photos/123/square_300/abc.jpg');
+  assert.equal(C.thumb('https://localist-images.azureedge.net/photos/1/big/x.png?v=2'), 'https://localist-images.azureedge.net/photos/1/square_300/x.png?v=2');
+  assert.equal(C.thumb('https://localist-images.azureedge.net/photos/big/123/huge/x.jpg'), 'https://localist-images.azureedge.net/photos/big/123/square_300/x.jpg'); // only the size segment
+  for (const bad of ['https://evil.example/photos/1/huge/x.jpg', 'http://localist-images.azureedge.net/photos/1/big/x.jpg', 'photo-1.svg', 'javascript:alert(1)', '', null]) assert.equal(C.thumb(bad), null, String(bad));
+  const e = { title: 'Winter Jazz Concert', org: 'Jazz Club', place: 'Hall Auditorium' };
+  for (const q of ['', '  ', 'jazz', 'JAZZ CLUB', 'auditorium', ' winter ']) assert.ok(C.match(e, q), q);
+  for (const q of ['chess', 'jazz hall']) assert.ok(!C.match(e, q), q);
+  assert.ok(C.match({ title: 'T' }, 't'), 'missing org and place');
+  const at = (h) => new Date(2026, 11, 12, h);
+  const evs = [{ id: 'a', start: at(9), photo: 'p', kinds: [] }, { id: 'b', start: at(10), photo: null, kinds: ['food'] }, { id: 'c', start: at(11), photo: 'q', kinds: ['food'] },
+    { id: 'd', start: at(12), photo: 'r', kinds: [] }, { id: 'e', start: at(13), photo: 's', kinds: [] }];
+  assert.deepEqual(C.standouts(evs).map((x) => x.id), ['c', 'a', 'd']);
+  assert.deepEqual(C.standouts(evs, 3, new Set(['q'])).map((x) => x.id), ['a', 'd', 'e']);
+});
+
 test('notDates: drops events a shown Miami date covers (same id, or same title on its days), keeps the rest', () => {
   const day = (k, h = 0) => { const x = new Date(now); x.setHours(h, 0, 0, 0); x.setDate(x.getDate() + k); return x.toISOString(); };
   const ds = [{ id: 'mu:1', title: 'Final Exam Week', start: day(0), end: day(3), allDay: true }, { id: 'mu:9', title: 'Commencement', start: day(2, 15), end: null, allDay: false }];
