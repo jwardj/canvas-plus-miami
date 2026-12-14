@@ -811,3 +811,37 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - ui-designer flagged a few CSS merges that group unrelated components because their declarations match (`.xb b, .mis.open`, `.cview button:hover, .org:hover`). There's no rendering effect, so I kept them; split one if it ever changes.
   - Role subagent types weren't available; the roles ran as general-purpose agents told to read their role file. Manifest 0.2.49 → 0.2.50.
 - Next candidates: Josh's queue item 5 (Greek life finder), then item 6 (Sports finder).
+
+## Iteration 58: Greek life finder, every chapter and business frat in the Clubs view (2026-12-14 00:51)
+- Why: Josh's queue item 5 in docs/ITERATE.md (ahead of `## Now`; iteration 57 named it next). N=58 isn't a multiple of 5, so there was no panel. I wrote the acceptance checks from the item text.
+- Shipped:
+  - Clubs has a "Greek life" chip. It opens a sub-view with these chips: All, Fraternities (IFC), Sororities (Panhellenic), NPHC, Multicultural (MGC), Business frats and Other professional. It also has a sort (A to Z, Most members, Highest GPA) and a count line like "6 chapters, 4 professional".
+  - Search covers name, nickname, philanthropy and About.
+  - Each social chapter card has the chapter photo, or a short name strip when there's none. Then the nickname and council, the house address, "96 members, average GPA 3.21, 2.5 to join", the philanthropy and the founding year. Then About, clamped with More, and links to Instagram and to the council's section on Miami's chapters page.
+  - Business and professional frats use the club cards, with a "Business frat" or "Professional frat, <field>" tag and the next meeting.
+  - Miami's chapters page is fetched once by bg.js with no cookies, parsed without officer rows or emails, and cached 24 h on the device.
+- Checks:
+  - Tests 181→188/188, also with TZ=America/Los_Angeles.
+  - The parser ran on a real copy of the chapters page, kept in a scratch folder outside the repo. It found 54 chapters (IFC 25, MGC 3, NPHC 7, Panhellenic 19), 53 photos and no emails. The directory gives 8 business and 11 other professional frats, matching the item's list.
+  - ui-designer: A, B, C and E pass; slop 2→2.
+  - qa-expert: A, B, C and D pass; 5 findings.
+  - One fix round handled:
+    - the Greek view is reachable when the club list fails;
+    - the unused club `contact` field (officer names) is removed from parsing and storage;
+    - About is empty when a panel has no table, and emails are stripped from it;
+    - a trailing ":" on row keys is trimmed;
+    - the no-photo tile is a short strip;
+    - chapters sort before professional frats;
+    - the Greek chip row is tied to its parent chip.
+  - Reviewers weren't re-run; I re-ran the tests and read the screens myself.
+  - a11y: the chips are `aria-pressed` buttons, the sort is a labelled select, and More is named "More about <name>". Narrow width wasn't checked in the campus column.
+  - src: 1948→2043 lines, 197,519 chars.
+- Screens: docs/screens/iter-58-greek-light.png, iter-58-greek-dark.png, iter-58-light.png
+- Decided without Josh:
+  - Business and professional frats come from the club directory Docket already caches (`view=all`), not 6 new Miami Central requests. The filter: the type is a Registered Student Organization, the name starts with Greek letters and has no "Honor", and the category is Professional Greek Letter Organizations, Business or Career/Professional. "Business" means a Business or Accounting category and no Engineering category; this keeps Theta Tau out of Business. Social chapters are excluded by type and by name.
+  - qa-expert noted that 6 of the 19 professional groups call themselves honor societies in their mission text. They're kept, because the item's own checked list includes them.
+  - The "Greek life" chip replaces the plain "Greek" club chip. Colors, motto and national founding are parsed out but not shown. Photos are the first image file in the panel, under the allowed path.
+  - The build agent wrote CRLF line endings; I converted them back to LF before review.
+  - src is past ~2000 lines (2043). By the hard rule, the next goal is a simplification pass, ahead of item 6.
+  - Role subagent types weren't available, so the roles ran as general-purpose agents told to read their role file. Manifest 0.2.50 → 0.2.51.
+- Next candidates: simplification pass (src over 2000 lines); then Josh's queue item 6 (Sports finder).

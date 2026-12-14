@@ -8,7 +8,8 @@ if (location.pathname === '/' && document.getElementById('dashboard') && !docume
     const campus = location.hostname === 'miamioh.instructure.com'
       ? async () => { const r = await chrome.runtime.sendMessage('docket:campus'); if (!r || r.error) throw new Error(r?.error || 'no answer'); return r; }
       : null;
-    const clubs = campus && (async () => { const r = await chrome.runtime.sendMessage('docket:clubs'); if (!Array.isArray(r?.clubs)) throw new Error(r?.error || 'no answer'); return r.clubs; });
+    const ask = (k) => campus && (async () => { const r = await chrome.runtime.sendMessage(`docket:${k}`); if (!Array.isArray(r?.[k])) throw new Error(r?.error || 'no answer'); return r[k]; });
+    const clubs = ask('clubs'), chapters = ask('chapters');
     // Opt-in reminders: the service worker keeps the short list (chrome.storage.local, this device) and shows the notices.
     const store = chrome.storage.local;
     const remind = {
@@ -17,6 +18,6 @@ if (location.pathname === '/' && document.getElementById('dashboard') && !docume
       push: (items, uid) => { chrome.runtime.sendMessage({ type: 'docket:remind', items, uid }).catch(() => {}); },
     };
     const css = chrome.runtime.getURL('src/docket.css');
-    try { Docket.mount(host, { load: Docket.loadCanvas, setDone: Docket.setDoneCanvas, user: Docket.userId, people: Docket.loadInstructors, detail: Docket.loadDetail, css, campus, clubs, remind, canvasSide: Docket.canvasSide() }); } catch (e) { console.error(e); Docket.fail(host, css); } // never vanish (fail also shows Canvas's sidebar again)
+    try { Docket.mount(host, { load: Docket.loadCanvas, setDone: Docket.setDoneCanvas, user: Docket.userId, people: Docket.loadInstructors, detail: Docket.loadDetail, css, campus, clubs, chapters, remind, canvasSide: Docket.canvasSide() }); } catch (e) { console.error(e); Docket.fail(host, css); } // never vanish (fail also shows Canvas's sidebar again)
   }
 }

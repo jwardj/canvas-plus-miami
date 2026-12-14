@@ -262,7 +262,7 @@
     if (!/^\d{1,12}$/.test(id) || !name) return null;
     const type = cap(c.type, 120), cats = (Array.isArray(c.cats) ? c.cats : []).map((x) => cap(x, 80)).filter(Boolean).slice(0, 8);
     return { id, name, type, cats, kinds: CLUB_KINDS.filter(([, re]) => [type, ...cats].some((t) => re.test(t))).map(([k]) => k),
-      logo: logo(c.logo), mission: cap(c.mission, 1500), contact: cap(c.contact, 80) };
+      logo: logo(c.logo), mission: cap(c.mission, 1500) };
   }
   // The directory page -> clubs. Each group is an <li class="list-group-item">; fields are read inside it only (the page header has a logo too).
   function clubs(html) {
@@ -274,7 +274,7 @@
       const parts = plainText(get(/<p[^>]*grey-element[^>]*>([\s\S]*?)<\/p>/), 400).split(/\s+-\s+/), n = CAMPUS.test(parts[1] || '') ? 2 : 1;
       const c = club({ id: get(/id="cb_club_(\d+)"/), name: plainText(get(/<h2[^>]*media-heading[^>]*>([\s\S]*?)<\/h2>/), 400), type: parts.slice(0, n).join(' - '),
         cats: parts.slice(n).join(' - ').split(','), logo: get(/<img[^>]*class="media-object[^"]*"[^>]*?\ssrc="([^"]*)"/),
-        mission: plainText(get(/<p[^>]*id="club_\d+"[^>]*>([\s\S]*?)<\/p>/), 2000).replace(/^Mission\s*/i, ''), contact: plainText(get(/title="Send a Message to ([^"]*)"/), 200) });
+        mission: plainText(get(/<p[^>]*id="club_\d+"[^>]*>([\s\S]*?)<\/p>/), 2000).replace(/^Mission\s*/i, '') });
       if (c && !seen.has(c.id)) { seen.add(c.id); out.push(c); }
     }
     return out;
@@ -291,7 +291,62 @@
   const nextMeeting = (c, events, now) => (events || []).filter((e) => e.org && norm(e.org) === norm(c.name) && (e.allDay ? +startOfDay(e.start) + DAY : +new Date(e.start)) > +now)
     .sort((a, b) => new Date(a.start) - new Date(b.start))[0] || null;
 
-  const api = { LOCALIST, DATES, MC, CLUBS, CLUB_KINDS: CLUB_KINDS.map(([k]) => k), clubs, clubsOk, findClubs, nextMeeting, dates, examWeek, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, thumb, match, standouts, notDates, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
+  // Greek life. Social chapters: Miami's official chapters page (public, ~340 KB; bg.js fetches it daily, no cookies). Sections id="IFC" etc.
+  // (the last of each id; earlier ones are jump links); one accordion per chapter: name label, a photo, "About Us", a table of <strong>Key</strong> rows.
+  // Only the rows named in ROWS are read: officer rows (President, Advisor, Recruitment Chair, Intake Contact) and their emails never are.
+  const FSL = 'https://miamioh.edu/life-at-miami/student-involvement/fraternity-sorority-life/', CHAPTERS = `${FSL}join-our-community/chapters/`;
+  const COUNCILS = ['IFC', 'Panhellenic', 'NPHC', 'MGC'];
+  const ROWS = { addr: ['Address', 'Suite'], gpa: ['Average GPA', 'GPA'], founded: ['Chapter Founding', 'Local Founding'], join: ['GPA Required to Join'],
+    members: ['Membership'], phil: ['National Philanthropy'], nick: ['Nickname'], social: ['Social Media'] }, WANT = new Set(Object.values(ROWS).flat());
+  const fslPhoto = (src) => { try { const u = new URL(decode(String(src ?? '')), CHAPTERS); return u.href.startsWith(FSL) && /\.(jpe?g|png|webp)$/i.test(u.pathname) ? u.href : null; } catch { return null; } }; // an image file only (src="" is the page)
+  const insta = (h) => { try { const u = new URL(decode(String(h ?? ''))); return u.protocol === 'https:' && /^(www\.)?instagram\.com$/.test(u.hostname) ? u.href : null; } catch { return null; } };
+  // One chapter from parsed or stored fields: a name and a known council or it's dropped; links re-checked; every field a capped string.
+  function chapter(c) {
+    const name = cap(c?.name, 120);
+    if (!name || !COUNCILS.includes(c.council)) return null;
+    const o = { name, council: c.council, photo: fslPhoto(c.photo), insta: insta(c.insta), about: cap(c.about, 2000) };
+    for (const k of ['nick', 'addr', 'members', 'gpa', 'join', 'founded', 'phil']) o[k] = cap(c[k], 120);
+    return o;
+  }
+  function chapters(html) {
+    html = String(html ?? '');
+    const at = COUNCILS.map((k) => [k, html.lastIndexOf(`id="${k}"`)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]), out = [];
+    at.forEach(([council, i], n) => {
+      for (const part of html.slice(i, at[n + 1]?.[1]).split('<span class="accordion-primary__button-label">').slice(1)) {
+        const e = part.indexOf('</span>'), panel = part.slice(e).split('</accordion-container-panel>')[0], rows = {};
+        for (const [, k, v] of panel.matchAll(/<td[^>]*>\s*<strong>([\s\S]*?)<\/strong>\s*<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>/g)) {
+          const key = plainText(k, 60).replace(/\s*:$/, '');
+          if (WANT.has(key)) rows[key] ??= v;
+        }
+        const row = (k) => ROWS[k].map((x) => plainText(rows[x], 300)).find((v) => v && !/^n\/?a$/i.test(v)) || '';
+        const c = chapter({ name: plainText(part.slice(0, e), 200), council, photo: (/<img[^>]*\ssrc="([^"]*)"/.exec(panel) || [])[1],
+          about: /<table/i.test(panel) ? plainText(panel.split(/<table/i)[0], 3000).replace(/^About Us\s*/i, '').replace(/\S+@\S+/g, '').replace(/\s+/g, ' ').trim() : '', // no table: not a real panel
+          insta: [...String(rows['Social Media'] ?? '').matchAll(/href="([^"]*)"/g)].map((m) => insta(m[1])).find(Boolean),
+          ...Object.fromEntries(['nick', 'addr', 'members', 'gpa', 'join', 'founded', 'phil'].map((k) => [k, row(k)])) });
+        if (c) out.push(c);
+      }
+    });
+    return out;
+  }
+  const chaptersOk = (a) => (Array.isArray(a) ? a.map(chapter).filter(Boolean) : null);
+  // Business and professional frats: the club directory's Registered Student Organizations named with two or three Greek letters, in a
+  // professional category, without "Honor", that aren't a social chapter. tag: "Business" (Business or Accounting, not Engineering), else the field.
+  const GW = 'alpha|beta|gamma|delta|epsilon|zeta|eta|theta|iota|kappa|lambda|mu|nu|xi|omicron|pi|rho|sigma|tau|upsilon|phi|chi|psi|omega', GREEK_NAME = new RegExp(`^(?:${GW})\\s+(?:${GW})\\b`, 'i');
+  const proGreek = (cl, chs) => {
+    const social = new Set((chs || []).map((c) => norm(c.name)));
+    return (cl || []).filter((c) => /^Registered Student Organization/.test(c.type) && GREEK_NAME.test(c.name) && !/honor/i.test(c.name) && !social.has(norm(c.name))
+      && c.cats.some((x) => /^(Professional Greek Letter Organizations|Business|Career\/Professional)$/.test(x)))
+      .map((c) => { const has = (re) => c.cats.some((x) => re.test(x)), f = c.cats.find((x) => / Career Cluster$/.test(x));
+        return { ...c, tag: has(/^business$|accounting/i) && !has(/engineering/i) ? 'Business' : f ? f.replace(/ Career Cluster$/, '') : 'Professional' }; });
+  };
+  // Greek chips; search on name, nickname, philanthropy, about or mission; sort A to Z, most members or highest GPA (missing numbers last).
+  const GREEK = [['IFC', 'Fraternities (IFC)'], ['Panhellenic', 'Sororities (Panhellenic)'], ['NPHC', 'NPHC'], ['MGC', 'Multicultural (MGC)'], ['biz', 'Business frats'], ['pro', 'Other professional']];
+  const gkind = (c) => c.council || (c.tag === 'Business' ? 'biz' : 'pro'), num = (v) => { const n = parseFloat(String(v ?? '').replace(/,/g, '')); return isNaN(n) ? -1 : n; };
+  const findGreek = (list, q, kind = '', by = 'az') => { const s = norm(q), k = { members: 'members', gpa: 'gpa' }[by];
+    return list.filter((c) => (!kind || gkind(c) === kind) && (!s || [c.name, c.nick, c.phil, c.about, c.mission].some((x) => norm(x).includes(s))))
+      .sort((a, b) => !a.council - !b.council || (k ? num(b[k]) - num(a[k]) : 0) || a.name.localeCompare(b.name)); }; // chapters first
+
+  const api = { LOCALIST, DATES, MC, CLUBS, CLUB_KINDS: CLUB_KINDS.map(([k]) => k), clubs, clubsOk, findClubs, nextMeeting, CHAPTERS, GREEK, chapters, chaptersOk, proGreek, findGreek, dates, examWeek, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, thumb, match, standouts, notDates, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Campus = api;
 })(typeof self !== 'undefined' ? self : globalThis);

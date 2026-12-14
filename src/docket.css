@@ -226,6 +226,9 @@ button.ics[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
 .mis { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 4px 0 2px; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .club .main > :is(.mtog, a.ics) { align-self: flex-start; font-size: 13px; }
 .club .main > a.ics { margin-top: 6px; }
+/* Greek life: social chapters as 16:9 photo cards (a name tile without one) in the same list as professional frats' club cards. */
+.gsort { margin: 0 0 10px; } .greek > .ban { padding: 12px 0; border-top: 1px solid var(--rule); } .greek > .ban:first-child { border-top: 0; }
+.greek .ban .ph.tile { aspect-ratio: auto; padding: 8px 10px; font-size: 15px; } .gkinds { border-left: 2px solid var(--rule); padding-left: 10px; } /* no photo: a name strip; the Greek row hangs off its chip */ .greek .ban .main > .meta:last-child { margin-top: 6px; }
 .org { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-decoration: underline; text-decoration-color: var(--ink-2); text-underline-offset: 2px; }
 /* Banners: the next standout events, a 16:9 photo over the title, day and time, place. */
 .bans { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px 20px; margin: 4px 0 18px; }

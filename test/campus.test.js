@@ -343,7 +343,8 @@ test('clubs: parses each li; logos only from /upload/ on Miami Central; header l
   assert.deepEqual(cs.map((c) => c.id), ['101', '102', '103', '104', '105', '106']);
   const [a, b] = cs;
   assert.deepEqual(a, { id: '101', name: 'Demo Robotics Team', type: 'Affiliated Student Organization - Oxford', cats: ['Career/Professional', 'Engineering and Technology Career Cluster'],
-    kinds: ['Career'], logo: 'https://miamicentral.miamioh.edu/upload/miamioh/2026/demo.png', mission: 'We build robots and compete.', contact: 'Pat Example' });
+    kinds: ['Career'], logo: 'https://miamicentral.miamioh.edu/upload/miamioh/2026/demo.png', mission: 'We build robots and compete.' });
+  assert.ok(!JSON.stringify(cs).includes('Pat Example')); // the contact (a student officer) is never kept
   assert.equal(b.logo, null); // the default "No image provided" picture
   assert.equal(b.mission, ''); assert.deepEqual(b.cats, []); assert.equal(b.type, 'Club Sport - Oxford');
   assert.deepEqual(cs.slice(2).map((c) => c.logo), [null, null, null, null]); // protocol-relative, javascript:, another host, ../ out of /upload/
@@ -367,7 +368,7 @@ test('clubs: chips from real types and categories; stored lists re-checked', () 
   assert.deepEqual(mk('x', ['Service and Philanthropy', 'Environmental and Sustainability', 'Recreation', 'Business']), ['Career', 'Service', 'Sports']);
   assert.equal(C.clubsOk('junk'), null);
   assert.deepEqual(C.clubsOk([null, 5, { id: '1; x', name: 'a' }, { id: 2, name: '<b>B</b>', logo: 'javascript:x', cats: 'no' }]),
-    [{ id: '2', name: '<b>B</b>', type: '', cats: [], kinds: [], logo: null, mission: '', contact: '' }]);
+    [{ id: '2', name: '<b>B</b>', type: '', cats: [], kinds: [], logo: null, mission: '' }]);
 });
 
 test('clubs: search on name, category and mission (name hits first), with a chip', () => {
@@ -389,10 +390,10 @@ test('nextMeeting: soonest upcoming Miami Central event whose organizer is the c
   assert.equal(C.nextMeeting(club, null, now), null);
 });
 
-test('clubs: the dev fixture page parses (36 groups, 5 with an organizer in the fixture feed)', () => {
+test('clubs: the dev fixture page parses (42 groups, 6 with an organizer in the fixture feed)', () => {
   const cs = C.clubs(F.clubPage()), orgs = new Set(C.fromIcs(F.campus(now).ics, from, to).map((e) => e.org));
-  assert.equal(cs.length, 36);
-  assert.equal(cs.filter((c) => orgs.has(c.name)).length, 5);
+  assert.equal(cs.length, 42);
+  assert.equal(cs.filter((c) => orgs.has(c.name)).length, 6);
 });
 
 test('clubs: an event organizer with other punctuation or spacing still finds its club; all-day events count until their day ends', () => {
@@ -401,4 +402,80 @@ test('clubs: an event organizer with other punctuation or spacing still finds it
   const club = { name: 'Demo Robotics Team' }, day = (d) => ({ id: d, org: 'Demo Robotics Team', allDay: true, start: new Date(2026, 11, d).toISOString() });
   assert.equal(C.nextMeeting(club, [day(10), day(11), day(12)], now).id, 11); // today (10:30) still counts; yesterday doesn't
   assert.equal(C.nextMeeting(club, [day(11)], new Date(2026, 11, 12, 0, 0)), null);
+});
+
+// Greek life: a synthetic chapters page (made-up chapters, addresses and people) in the official page's markup, with hostile strings.
+const BASE = 'https://miamioh.edu/life-at-miami/student-involvement/fraternity-sorority-life/';
+const chap = (name, rows, { img, about = '' } = {}) => `<h3><span class="accordion-primary__button-label">${name}</span></h3><accordion-container-panel>
+  ${img === undefined ? '' : `<p><img alt="x" class="leftImage" src="${img}"/></p>`}${about}<table class="footable"><caption>About</caption><tbody>
+  ${Object.entries(rows).map(([k, v]) => `<tr>\n<td><strong>${k}</strong></td>\n<td>${v}</td>\n</tr>`).join('')}</tbody></table></accordion-container-panel>`;
+const officers = '<tr><td><strong>President</strong></td><td>Jamie Fakename, <a href="mailto:fake.officer@example.edu">fake.officer@example.edu</a></td></tr><tr><td><strong>Advisor</strong></td><td>Dr. Nobody <a href="mailto:advisor@example.edu">advisor@example.edu</a></td></tr>';
+const greekPage = `<a href="#IFC">IFC</a><span id="IFC">jump</span><span id="Panhellenic">jump</span><span class="accordion-primary__button-label">Jump Link Not A Chapter</span>
+<h2><a id="IFC"></a>IFC</h2>${chap('Alpha Demo &amp; Co<script>alert(1)</script>', { Address: '1 Fake &amp; Lane', 'Chapter Founding': '1901', Nickname: '<b>AD</b>', 'Average GPA': '3.40', 'GPA Required to Join': '2.5', Membership: '80',
+  'National Philanthropy': 'Made-Up Fund', 'Social Media': '<a href="https://www.instagram.com/demo_ad/">Instagram</a>', 'Recruitment Chair': 'Robin Fake, rc@example.edu' }, { img: '../../_images/chapters/ad.jpg', about: '<h3>About Us</h3><p>We &amp; our <em>friends</em> too.</p>' }).replace('</tbody>', `${officers}</tbody>`)}
+${chap('Beta Demo', { Suite: '9 Pretend Hall', 'Local Founding': 'May 1, 1999', GPA: '3.10', Membership: 'N/A', 'Social Media': '<a href="http://instagram.com/x">Instagram</a> <a href="https://evil.example/instagram.com">x</a>', 'Intake Contact': 'Sam Fake, sam@example.edu' }, { img: 'javascript:alert(1)' })}
+<h2><a id="Panhellenic"></a>Panhellenic</h2>${chap('Gamma Demo', { Address: '', Suite: '2 Pretend Hall', 'Average GPA': '', GPA: '3.55', Membership: '150', 'Social Media': '<a href="https://twitter.com/x">X</a>' }, { img: '//otherhost.example/_images/a.jpg' })}
+${chap('Delta Demo', { 'Membership:': '120' }, { img: '../../../../../etc/x.jpg' })}${chap('Epsilon Demo', {}, { img: '' })}${chap('Zeta Demo', {}, { img: '../../_images/chapters/z.png?x=1' })}
+<span class="accordion-primary__button-label">Theta Demo</span><accordion-container-panel><p>About Us: Reach our president Casey Fakeperson at casey.fake@example.edu.</p></accordion-container-panel>
+<h2><a id="NPHC"></a>NPHC</h2><h2><a id="MGC"></a>MGC</h2>${chap('Eta Demo', { Membership: '7' })}<footer>About Us footer, not a chapter</footer>`;
+
+test('chapters: council from the last id, key fallbacks, plain text; officer rows and emails never read', () => {
+  const cs = C.chapters(greekPage);
+  assert.deepEqual(cs.map((c) => [c.name, c.council]), [['Alpha Demo & Co', 'IFC'], ['Beta Demo', 'IFC'], ['Gamma Demo', 'Panhellenic'], ['Delta Demo', 'Panhellenic'], ['Epsilon Demo', 'Panhellenic'], ['Zeta Demo', 'Panhellenic'], ['Theta Demo', 'Panhellenic'], ['Eta Demo', 'MGC']]);
+  assert.equal(cs[6].about, ''); // no table: no About, so the officer line never shows
+  assert.equal(cs[3].members, '120'); // "Membership:" key
+  assert.deepEqual(cs[0], { name: 'Alpha Demo & Co', council: 'IFC', photo: `${BASE}_images/chapters/ad.jpg`, insta: 'https://www.instagram.com/demo_ad/', about: 'We & our friends too.',
+    nick: 'AD', addr: '1 Fake & Lane', members: '80', gpa: '3.40', join: '2.5', founded: '1901', phil: 'Made-Up Fund' });
+  assert.deepEqual([cs[1].addr, cs[1].founded, cs[1].gpa, cs[1].members], ['9 Pretend Hall', 'May 1, 1999', '3.10', '']); // Suite, Local Founding, GPA; N/A is nothing
+  assert.deepEqual([cs[2].addr, cs[2].gpa], ['2 Pretend Hall', '3.55']); // empty Address and Average GPA fall back
+  const out = JSON.stringify(cs);
+  assert.ok(!/@example|Fakename|Nobody|Robin|Sam Fake|Casey|alert|mailto|footer/i.test(out), out);
+});
+
+test('chapters: photos only image files under the FSL path on miamioh.edu; Instagram https only', () => {
+  const cs = C.chapters(greekPage);
+  assert.deepEqual(cs.map((c) => c.photo), [`${BASE}_images/chapters/ad.jpg`, null, null, null, null, `${BASE}_images/chapters/z.png?x=1`, null, null]);
+  assert.deepEqual(cs.map((c) => c.insta), ['https://www.instagram.com/demo_ad/', null, null, null, null, null, null, null]);
+  const dev = C.chapters(F.chapterPage()); // the dev page: 6 chapters, one without a photo
+  assert.deepEqual(dev.map((c) => c.council), ['IFC', 'IFC', 'Panhellenic', 'Panhellenic', 'NPHC', 'MGC']);
+  assert.equal(dev.filter((c) => c.photo).length, 5);
+  assert.ok(!/officer|@example/.test(JSON.stringify(dev)));
+});
+
+test('chaptersOk: stored chapters rebuilt, links re-checked, bad entries dropped', () => {
+  assert.equal(C.chaptersOk('junk'), null);
+  assert.deepEqual(C.chaptersOk([null, { name: 'A', council: 'Nope' }, { name: ' ', council: 'IFC' },
+    { name: 'B', council: 'MGC', photo: 'https://evil.example/x.jpg', insta: 'javascript:alert(1)', members: 5, gpa: '3.2', email: 'x@example.edu' }]),
+  [{ name: 'B', council: 'MGC', photo: null, insta: null, about: '', nick: '', addr: '', members: '', gpa: '3.2', join: '', founded: '', phil: '' }]);
+});
+
+test('proGreek: Greek-letter professional groups from the directory, tagged Business or by field; honor societies and social chapters left out', () => {
+  const g = (name, cats, type = 'Registered Student Organization - Oxford') => ({ id: '1', name, type, cats, mission: '' });
+  const got = C.proGreek([g('Alpha Omicron Psi', ['Career/Professional', 'Business']), g('Beta Nu Pi', ['Academic', 'Business', 'Accounting and Financial Services Career Cluster']),
+    g('Theta Chi Tau', ['Career/Professional', 'Engineering and Technology Career Cluster', 'Business']), g('Pi Mu Nu', ['Professional Greek Letter Organizations']),
+    g('Delta Eta Mu', ['Career/Professional', 'Health and Science Career Cluster']), g('Sigma Pi Honor Society', ['Career/Professional']), g('Chess Club', ['Career/Professional']),
+    g('Phi Phi', ['Career/Professional'], 'Fraternity & Sorority Organization - Oxford'), g('Gamma Demo', ['Career/Professional']), g('Kappa Lambda', ['Social', 'Academic']),
+    g('Chinese Student Association', ['Business']), g('Alpha Sigma Zeta', ['Career/Professional'])], [{ name: 'Alpha Sigma Zeta' }]);
+  assert.deepEqual(got.map((c) => [c.name, c.tag]), [['Alpha Omicron Psi', 'Business'], ['Beta Nu Pi', 'Business'], ['Theta Chi Tau', 'Engineering and Technology'], ['Pi Mu Nu', 'Professional'], ['Delta Eta Mu', 'Health and Science']]);
+  const dev = C.proGreek(C.clubs(F.clubPage()), C.chapters(F.chapterPage()));
+  assert.deepEqual(dev.map((c) => c.tag), ['Business', 'Business', 'Engineering and Technology', 'Health and Science']); // the social chapter and honor society dropped
+});
+
+test('findGreek: chips, search on name, nickname, philanthropy, about and mission; sorts with missing numbers last', () => {
+  const cs = C.chapters(greekPage), pro = { name: 'Omega Pro', tag: 'Business', mission: 'Stock pitch nights' }, all = [...cs, pro];
+  assert.deepEqual(C.findGreek(all, 'made up fund').map((c) => c.name), ['Alpha Demo & Co']);
+  assert.deepEqual(C.findGreek(all, 'ad').map((c) => c.name), ['Alpha Demo & Co']); // nickname
+  assert.deepEqual(C.findGreek(all, 'friends').map((c) => c.name), ['Alpha Demo & Co']);
+  assert.deepEqual(C.findGreek(all, 'stock pitch').map((c) => c.name), ['Omega Pro']);
+  assert.deepEqual(C.findGreek(all, '', 'biz'), [pro]);
+  assert.deepEqual(C.findGreek(all, '', 'pro'), []);
+  assert.deepEqual(C.findGreek(all, '', 'Panhellenic').map((c) => c.name), ['Delta Demo', 'Epsilon Demo', 'Gamma Demo', 'Theta Demo', 'Zeta Demo']);
+  assert.equal(C.findGreek(all, '').at(-1), pro); // A to Z too: chapters first
+  assert.deepEqual(C.findGreek(all, '', '', 'members').map((c) => c.name), ['Gamma Demo', 'Delta Demo', 'Alpha Demo & Co', 'Eta Demo', 'Beta Demo', 'Epsilon Demo', 'Theta Demo', 'Zeta Demo', 'Omega Pro']); // chapters before professional frats
+  assert.deepEqual(C.findGreek(all, '', '', 'gpa').map((c) => c.name).slice(0, 3), ['Gamma Demo', 'Alpha Demo & Co', 'Beta Demo']);
+});
+
+test('chapters: email-shaped text is stripped from About', () => {
+  const [c] = C.chapters('<h2><a id="MGC"></a></h2><span class="accordion-primary__button-label">Iota Demo</span><p>Questions? Write fake.person@example.edu or ask us.</p><table><tr><td><strong>Membership</strong></td><td>5</td></tr></table>');
+  assert.equal(c.about, 'Questions? Write or ask us.');
 });

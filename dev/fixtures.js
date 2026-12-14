@@ -95,6 +95,7 @@
       ve(6, 'Open Mic Night', t(3, 21), 120, 'Poetry Collective', 'Brick Street Commons', 'Arts and Entertainment', 'Performing arts,Free'),
       ve(7, 'Intramural Broomball', t(4, 22), 60, 'Recreational Sports', 'Goggin Ice Center, 501 E. High Street, Oxford, OH 45056, United States', 'Athletics and Recreation', 'Open to all students'),
       ve(8, 'Info Session: Co-op and Internship Search', t(5, 17, 30), 60, 'Center for Career Exploration', 'Armstrong Pavilion', 'Workshops and Training', 'Career oriented,Food provided'),
+      ve(10, 'Chapter Meeting', t(2, 19), 60, 'Kappa Omicron Tau', 'Farmer School of Business 1000', 'Meeting', 'Open to all students'),
       ve(9, 'Late Night Study Break', t(6, 22), 120, 'Student Engagement and Activities', 'King Library', 'Social event', 'Free,Food provided'),
       'END:VCALENDAR'].join('\r\n');
     // The Provost's academic calendar (same Localist shape): all-day dates are one instance per day, wall date with Oxford's offset.
@@ -164,6 +165,13 @@
       ['Campus Radio Collective', 'Student Media', '', 'Student-run radio: shows, live sets and campus news. Training starts every semester.', 3],
       ['Entrepreneurship Club', 'Registered Student Organization', 'Business, Career/Professional', 'Pitch nights, founder talks and a spring startup weekend.', 1],
       ['Undergraduate Math Circle', 'Registered Student Organization', 'Academic', '', 0],
+      // Greek life's business and professional frats come from here (made-up letters); the last two never show there (honor society, a social chapter).
+      ['Kappa Omicron Tau', 'Registered Student Organization', 'Career/Professional, Business, Professional Greek Letter Organizations', 'A co-ed business fraternity: case competitions, resume reviews and alumni mentors in finance, marketing and supply chain. Rush is open to every major each fall and spring.', 2],
+      ['Rho Xi Beta', 'Registered Student Organization', 'Academic, Business, Accounting and Financial Services Career Cluster', 'The accounting and finance honorary fraternity in all but name: firm visits every Friday and a CPA exam study group.', 1],
+      ['Theta Zeta Nu', 'Registered Student Organization', 'Career/Professional, Engineering and Technology Career Cluster, Business', 'A professional engineering fraternity. Members build a service project each year and tour plants across Ohio.', 3],
+      ['Upsilon Psi Mu', 'Registered Student Organization', 'Professional Greek Letter Organizations, Health and Science Career Cluster', 'Pre-health students preparing for medical, dental and physician assistant programs together.', 0],
+      ['Omicron Lambda Honor Society', 'Registered Student Organization', 'Career/Professional, Academic', 'Invitation only.', 0],
+      ['Gamma Epsilon Xi', 'Registered Student Organization', 'Career/Professional', 'Also listed on the chapters page as a social fraternity.', 0],
     ];
     const topics = ['Astronomy', 'Birding', 'Chess', 'Climbing', 'Cycling', 'Debate', 'Film', 'Fencing', 'Gardening', 'Hiking', 'Improv', 'Jazz', 'Knitting', 'Linguistics', 'Mock Trial', 'Origami', 'Photography', 'Rowing', 'Sailing', 'Sketching', 'Swing Dance', 'Trivia', 'Ukulele', 'Woodworking'];
     const all = [...mine, ...topics.map((t, i) => [`${t} Club`, 'Registered Student Organization', i % 3 ? 'Recreation' : 'Arts and Performance', `Students who enjoy ${t.toLowerCase()} meet weekly. Beginners welcome.`, i % 4])];
@@ -182,6 +190,32 @@
       Contact: <a title="Send a Message to Demo Officer ${i}" href="#">Demo Officer ${i}</a></div></div></li>`;
     return `<html><body><img src="/upload/miamioh/MiamiCentralLogo_demo.png"><ul class="list-group">${all.map(li).join('\n')}</ul></body></html>`;
   }
-  const api = Object.assign(fixture, { courses, rawCourses, colors, campus, missing, users, syllabi, details, clubPage });
+  // Miami's Greek chapters page in its real markup: council sections (each id twice: a jump link, then the section), one accordion per chapter,
+  // a photo, About Us and a table. Made-up chapters, addresses and people; officer rows are there so they can be shown never to leak.
+  function chapterPage() {
+    const ch = ([name, rows, about, img]) => `<div class="accordion-primary__accordion"><h3><accordion-container-header-button class="accordion-primary__button">
+      <span class="accordion-primary__button-label">${name}</span></accordion-container-header-button></h3><accordion-container-panel><div class="accordion-primary--body">
+      ${img ? `<p><img alt="${name} members." class="leftImage" src="../../_images/chapters/${img}.jpg"/></p>` : '<p>&#160;</p>'}${about ? `<h3>About Us</h3><p>${about}</p>` : ''}
+      <table class="footable"><caption>About ${name}</caption><tbody>${Object.entries(rows).map(([k, v]) => `<tr>\n<td><strong>${k}</strong></td>\n<td>${v}</td>\n</tr>`).join('')}
+      <tr><td><strong>President</strong></td><td>Demo Officer, <a href="mailto:officer@example.edu">officer@example.edu</a></td></tr></tbody></table></div></accordion-container-panel></div>`;
+    const sec = (id, title, list) => `<h2><a id="${id}"></a>${title}</h2><section class="accordion-primary">${list.map(ch).join('')}</section>`;
+    const ig = (h) => `<a href="https://www.instagram.com/${h}/" target="_blank">Instagram</a>`;
+    return `<html><body><nav>${['IFC', 'Panhellenic', 'NPHC', 'MGC'].map((k) => `<a id="${k}" href="#${k}">${k}</a>`).join('')}</nav>
+      ${sec('IFC', 'Interfraternity Council (IFC) Fraternity Chapters', [
+        ['Gamma Epsilon Xi', { Address: '12 Demo Lane', 'Chapter Founding': '1902', Nickname: 'Gex', 'Average GPA': '3.21', 'GPA Required to Join': '2.5', Membership: '96', 'National Philanthropy': 'Lakeside Reading Project', 'Social Media': ig('demo_gex') }, 'Brothers since 1902 in the white house by the lake. We run a reading program for local schools every spring and an intramural team in every season.', 'gex'],
+        ['Iota Nu Rho', { Address: '40 Sample Street', 'Local Founding': '1968', 'Average GPA': '3.05', 'GPA Required to Join': '2.5', Membership: '142', 'National Philanthropy': 'Food Bank Partners', 'Social Media': ig('demo_inr') }, 'A brotherhood built on service and fun. Ask us about our fall cookout.', 'inr'],
+      ])}
+      ${sec('Panhellenic', 'Panhellenic Association Sorority Chapters', [
+        ['Sigma Omicron Pi', { Suite: '120 Example Hall', 'Chapter Founding': '1931', Nickname: 'Sigma O', GPA: '3.48', 'GPA Required to Join': '2.8', Membership: '204', 'National Philanthropy': "Children's Literacy Fund", 'Social Media': ig('demo_sop') }, 'Sisters who lead across campus: student government, research labs and the dance marathon. Our literacy drive has filled three school libraries.', 'sop'],
+        ['Zeta Kappa Lambda', { Suite: '122 Example Hall', 'Chapter Founding': '1949', GPA: '3.37', 'GPA Required to Join': '2.7', Membership: '188', 'National Philanthropy': 'Heart Health Alliance' }, 'Friendship, scholarship and a yearly 5K for heart health.', null],
+      ])}
+      ${sec('NPHC', 'National Pan-Hellenic (NPHC) Chapters', [
+        ['Psi Tau Omega Fraternity, Inc.', { Suite: '15 Example Hall', 'Local Founding': 'April 2, 1975', 'Average GPA': '3.10', 'GPA Required to Join': '2.75', Membership: '9', 'Social Media': ig('demo_pto') }, 'Achievement in every field of human endeavor, and the stroll team on the hub.', 'pto'],
+      ])}
+      ${sec('MGC', 'Multicultural Greek Council (MGC) Chapters', [
+        ['Lambda Upsilon Delta', { Suite: '18 Example Hall', 'Chapter Founding': '2008', GPA: 'N/A', 'GPA Required to Join': '2.5', Membership: '14', 'National Philanthropy': 'First Generation Scholars' }, 'A Latina-based sorority open to all, mentoring first generation students.', 'lud'],
+      ])}<footer>Footer text</footer></body></html>`;
+  }
+  const api = Object.assign(fixture, { courses, rawCourses, colors, campus, missing, users, syllabi, details, clubPage, chapterPage });
   if (typeof module !== 'undefined') module.exports = api; else root.DocketFixture = api;
 })(typeof window !== 'undefined' ? window : globalThis);

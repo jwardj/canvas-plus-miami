@@ -1,13 +1,13 @@
 {
   "manifest_version": 3,
   "name": "Docket for Canvas",
-  "version": "0.2.50",
+  "version": "0.2.51",
   "description": "Everything due across your Canvas courses in one list, plus what's happening on Miami's campus this week.",
   "icons": { "128": "src/icon.png" },
   "permissions": ["alarms", "notifications", "storage"],
   "background": { "service_worker": "src/bg.js" },
   "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'self'" },
-  "host_permissions": ["https://events.miamioh.edu/*", "https://miamicentral.miamioh.edu/*", "https://*.campusgroups.com/*"],
+  "host_permissions": ["https://events.miamioh.edu/*", "https://miamicentral.miamioh.edu/*", "https://miamioh.edu/life-at-miami/student-involvement/fraternity-sorority-life/*", "https://*.campusgroups.com/*"],
   "content_scripts": [
     {
       "matches": ["https://*.instructure.com/", "https://*.instructure.com/?*"],

@@ -31,6 +31,7 @@ Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size
 - [ ] What you need on each final (M/L, ux40 #5): Josh decides, grade calculators are a non-goal. Gradescope sync (L, new host, Josh decides). Store listing (S); custom domains; snooze
 
 ## Shipped
+- [x] Iter 58: Greek life finder (Josh's queue 5): a Greek life chip in Clubs with council and business/professional chips, search, sort, chapter cards from Miami's FSL page
 - [x] Iter 53: Laptop layout (Josh's queue 1): work + Your courses left 2/3, sticky campus feed right 1/3 with event search, 3 photo banners, square thumbnails; Canvas's right sidebar hidden with a remembered toggle
 - [x] Iter 51: Do this now: one ranked pick drives the headline card, red Open, Mark done, Not now and the yellow mark; late work counts when ticked; no guessed exam closes
 - [x] Iter 50: Next 24 hours line (replaces Tonight tab, Then line, close line); urgent work leads the button; late work counts in the bar; Done sorts by hand-in

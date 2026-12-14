@@ -1,4 +1,4 @@
-// Service worker. Two jobs: fetch Miami's two public event calendars and Miami Central's club directory, no cookies (here, not in the page:
+// Service worker. Two jobs: fetch Miami's two public event calendars, Miami Central's club directory and Miami's Greek chapters page, no cookies (here, not in the page:
 // Miami Central doesn't allow cross-origin reads), and show opt-in reminders from the dashboard's short list (chrome.storage.local only).
 importScripts('docket.js', 'campus.js');
 
@@ -6,7 +6,8 @@ const store = chrome.storage.local;
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return;
-  const job = msg === 'docket:campus' ? Campus.load(fetch.bind(self)) : msg === 'docket:clubs' ? clubs() : null;
+  const job = msg === 'docket:campus' ? Campus.load(fetch.bind(self)) : msg === 'docket:clubs' ? cached('clubs', Campus.CLUBS, Campus.clubs, Campus.clubsOk)
+    : msg === 'docket:chapters' ? cached('chapters', Campus.CHAPTERS, Campus.chapters, Campus.chaptersOk) : null;
   if (job) { job.then(reply, (e) => reply({ error: e.message })); return true; } // reply arrives after the fetches
   if (msg?.type === 'docket:remind' && Array.isArray(msg.items) && msg.items.length <= 200) {
     store.get(['remind', 'ruid', 'rsent']).then(async (stored) => {
@@ -18,19 +19,19 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   }
 });
 
-// Miami Central's club directory: one public page (~4 MB), fetched at most daily, kept parsed in chrome.storage.local and searched in the page
-// (no keyword is ever sent). The stored copy is re-checked on read; a failed fetch falls back to an older copy.
-async function clubs() {
-  const now = Date.now(), { clubs: c } = await store.get('clubs'), list = c && Docket.okAt(c.at, now) ? Campus.clubsOk(c.list) : null;
-  if (list?.length && now - c.at < Docket.DAY) return { clubs: list };
+// Miami Central's club directory (~4 MB) and Miami's Greek chapters page: public pages fetched at most daily, kept parsed in chrome.storage.local
+// and searched in the page (no keyword is ever sent). The stored copy is re-checked on read; a failed fetch falls back to an older copy.
+async function cached(key, url, parse, ok) {
+  const now = Date.now(), { [key]: c } = await store.get(key), list = c && Docket.okAt(c.at, now) ? ok(c.list) : null;
+  if (list?.length && now - c.at < Docket.DAY) return { [key]: list };
   try {
-    const r = await fetch(Campus.CLUBS, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+    const r = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const got = Campus.clubs(await r.text());
-    if (!got.length) throw new Error('no clubs on the page');
-    await store.set({ clubs: { at: now, list: got } });
-    return { clubs: got };
-  } catch (e) { if (list?.length) return { clubs: list }; throw e; }
+    const got = parse(await r.text());
+    if (!got.length) throw new Error('nothing listed on the page');
+    await store.set({ [key]: { at: now, list: got } });
+    return { [key]: got };
+  } catch (e) { if (list?.length) return { [key]: list }; throw e; }
 }
 
 // Turning reminders off forgets the list, the sent notices and the alarm.

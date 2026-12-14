@@ -164,3 +164,20 @@ test('bg: club directory is fetched with no cookies, cached a day, refetched whe
   await w.store.remove('clubs');
   assert.deepEqual(await w.ask('docket:clubs'), { error: 'HTTP 503' });
 });
+
+test('bg: Greek chapters page fetched with no cookies, cached a day, stored copy re-checked; a stranger gets nothing', async () => {
+  const calls = [], html = '<h2><a id="IFC"></a></h2><span class="accordion-primary__button-label">Demo Chapter</span><table><tr><td><strong>President</strong></td><td>x@example.edu</td></tr></table>';
+  const w = worker(async (u, o) => { calls.push([u, o.credentials]); return { ok: true, text: async () => html }; });
+  assert.equal(w.ask.raw('docket:chapters', { id: 'evil' }), undefined);
+  assert.equal(calls.length, 0);
+  const r = await w.ask('docket:chapters');
+  assert.deepEqual(r.chapters.map((c) => [c.name, c.council]), [['Demo Chapter', 'IFC']]);
+  assert.ok(!JSON.stringify(w.data.chapters).includes('@'));
+  assert.deepEqual(calls, [['https://miamioh.edu/life-at-miami/student-involvement/fraternity-sorority-life/join-our-community/chapters/', 'omit']]);
+  await w.store.set({ chapters: { at: Date.now() - H, list: [{ name: 'Cached', council: 'MGC', photo: 'https://evil.example/x.jpg' }] } });
+  assert.deepEqual((await w.ask('docket:chapters')).chapters.map((c) => [c.name, c.photo]), [['Cached', null]]);
+  assert.equal(calls.length, 1);
+  await w.store.set({ chapters: { at: Date.now(), list: [{ name: 'Bad', council: 'Nope' }] } }); // nothing valid: refetch
+  assert.deepEqual((await w.ask('docket:chapters')).chapters.map((c) => c.name), ['Demo Chapter']);
+  assert.equal(calls.length, 2);
+});
