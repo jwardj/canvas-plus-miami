@@ -19,8 +19,7 @@
     const ev = it.type === 'calendar_event', at = it.allDay ? 'All day' : time(it.due, ev);
     return group === 'week' ? `${wday(it.due, ev)}, ${at}` : ['later', 'overdue', 'done'].includes(group) ? `${date(it.due, ev)}, ${at}` : at;
   }
-  // Overdue work Canvas still takes says when it closes ("closes Sun 11:59 PM", "no close date"), old work how late; work due within 6 h counts down.
-  // The absolute date goes in title and screen-reader text.
+  // Overdue work still taken says when it closes, old work how late; due within 6 h counts down. The full date: title and screen readers.
   function whenSpan(it, group, t) {
     const open = it.due && group === 'overdue' && !it.done && it.type !== 'calendar_event' && !D.old(it, t), cw = open && D.closeWord(it.lockAt, t);
     const cls = `when${group === 'overdue' && (!open || cw) ? ' bad' : ''}`; // still accepted: red only when it closes today
@@ -61,8 +60,7 @@
       if (state.loadErr) state.error = D.loadError(state.loadErr, true); // the load failed first: now a saved list is on screen
       render();
     });
-    // Course labels as the list shows them: "ECE 306 L" when two courses share a code, instructor-only courses included.
-    // Reminders are off until the stored choice says otherwise; the worker gets only remindList records, with the Canvas user id (signed out: empty).
+    // Course labels as listed ("ECE 306 L" on a shared code). Reminders: only remindList records, with the Canvas user id, once turned on.
     const courseLabels = () => new Map(D.courseOpts(state.items.concat(state.people.map((c) => ({ courseId: c.id, course: c.code, section: c.section ?? null })))).map((c) => [c.key, c.label]));
     const pushRemind = () => { if (!remind || !state.remind || !state.uid) return; const l = courseLabels();
       remind.push(D.remindList(state.items, now(), location.origin, (i) => l.get(D.courseKey(i)) ?? i.course), state.uid); };
@@ -85,8 +83,7 @@
       state.cloading = false; render();
     }
 
-    // Club directory (cl, when Clubs first opens), Greek chapters (ch, when Greek life does) and Miami Rec's intramurals (when that tab does); bg.js keeps each a day.
-    // A failure says so and the next open tries again.
+    // Club directory, Greek chapters and intramurals pages, each loaded when its view first opens; a failure says so and the next open retries.
     const LISTS = { cl: [clubs, "Miami Central's club list", 'Events still work.'], ch: [chapters, "Miami's chapter list", 'Business and professional frats still show.'],
       imrec: [imrec, "Miami Rec's intramurals page", 'Ice leagues still show.'], imice: [imice, "Goggin Ice Center's intramurals page", 'Rec Center sports still show.'] };
     async function loadList(k) {
@@ -132,10 +129,8 @@
 
     // Baseline: written on the first ever load (or when unreadable), then advanced only by Dismiss; per Canvas user id, read every load.
     async function seenBaseline() {
-      state.seen = null;
-      if (state.uid == null || state.uid === '') return; // no Canvas user id: no snapshot, no line
-      state.seenKey = `docket:seen:${state.uid}`;
-      let s = null;
+      state.seen = null; if (state.uid == null || state.uid === '') return; // no Canvas user id: no snapshot, no line
+      state.seenKey = `docket:seen:${state.uid}`; let s = null;
       try { s = JSON.parse(localStorage.getItem(state.seenKey) || 'null'); } catch { /* unreadable: reset below */ }
       if (!s || !Number.isFinite(s.at) || s.at > +now() || !s.items || typeof s.items !== 'object') seenReset(); else state.seen = s;
     }
@@ -154,8 +149,7 @@
     const dayLabel = (s, t, low) => { const d = D.ymdDate(s), i = Math.round((d - D.startOfDay(t)) / D.DAY), w = dayName(d, i); return low && i < 2 ? w.toLowerCase() : w; };
     function seenReset() { state.seen = D.snapshot(state.items, now()); localStorage.setItem(state.seenKey, JSON.stringify(state.seen)); }
 
-    // "Since Tue: 2 new (A, B), 1 moved (Lab 11 report is now Tue, Dec 15 11:59 PM), 1 graded (C with feedback), 1 new feedback (D)", each title a link.
-    // Every item, not the course filter, so Dismiss never clears changes the student couldn't see. One fold, remembered (docket:open-since).
+    // "Since Tue: 2 new (A, B), 1 moved (...)", every item (not the course filter), so Dismiss never clears what the student couldn't see.
     const opened = (k) => (localStorage.getItem(`docket:open-${k}`) === '1' ? 'open' : '');
     const short = (it) => (it.url ? `<a href="${esc(it.url)}">${esc(head(it))}</a>` : esc(head(it)));
     // "today", "tomorrow", a weekday this week, else the date.
@@ -219,8 +213,7 @@
 
     const code = (e) => (e.courseId != null ? labels.get(D.courseKey(e)) ?? e.course : /^[A-Z]{2,4} ?\d{3}[A-Z]?\b/.exec(e.title)?.[0] ?? D.examName(e)); // personal: "CHM 141" from the title
     const xname = (e, c = code(e)) => `${D.examName(e).startsWith(c) ? '' : `${c} `}${D.examName(e)}`;
-    // Finals mode lists day by day, headed by the day ("Today", "Sun Dec 20"); the map above shows the exams. A day with nothing listed is one
-    // quiet line, never a group: "Thu 17 to Sat 19: free" (runs merge); none when its work is listed above (planned or overdue) or it has an exam.
+    // Finals mode: a group per day; a day with nothing listed is one quiet line ("Thu 17 to Sat 19: free"), none if it has an exam or hidden work.
     const dayHead = (g, t) => { const d = D.ymdDate(g.key), w = dayLabel(g.key, t); return w === wdFmt.format(d) ? D.dateOf(d) : w; };
     const quiet = (g) => g?.day && !g.items.length && !g.evs.length, hid = (g) => g.day.due.filter((i) => !i.done);
     const dn = (g) => wdd(D.ymdDate(g.key));
@@ -232,8 +225,7 @@
     }
     const ticking = (l) => l.map((i) => (i.id in state.saving ? { ...i, done: state.saving[i.id] } : i)); // a tick counts before Canvas answers
     const nm = (i) => (D.isExam(i) ? D.examName(i) : D.dropCode(i.title)); // qa51 #5: "Read Ch. 4, 5, and 6: answer questions" stays whole
-    // Finals map: 14 days, each an aria-pressed button filtering the list to its day. Exam blocks (course, time; what's left before it in the name)
-    // over the day's open work as chips, taller with more points. The heaviest day (D.heaviest) says so in words as well as shading.
+    // Finals map: 14 day buttons (aria-pressed filters the list): exam blocks over open work chips, taller with more points; the heaviest says so.
     function mapHtml(ds, t) {
       const bf = new Map(D.board({ row: ds }, ticking(state.items), t).map((b) => [b.e, b]));
       const pts = ds.map((d) => D.r2(d.items.reduce((s, i) => s + (+i.points || 0), 0))), h = D.heaviest(ds);
@@ -276,12 +268,17 @@
       const mdates = ds.map((e) => `<li><span class="md">${esc(e.allDay ? md(e.start) + (e.end ? ` – ${md(e.end)}` : '') : `${md(e.start)}, ${clock(new Date(e.start))}`)}</span>
           ${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.title)}</a>` : esc(e.title)}</li>`).join('');
       const cv = !!clubs && state.cv === 'clubs';
+      const btns = (p, l, on) => l.map(([k, v = k]) => `<button type="button" data-act="${p}${k}" aria-pressed="${k === on}">${v}</button>`).join(''); // [key, label] chips
       const find = (label, ph, k = 'cq') => `<label class="cfind"><span class="sr">${label}</span><input type="search" data-act="${k}" value="${esc(state[k])}" placeholder="${ph}" autocomplete="off" spellcheck="false"></label>`;
       // Clubs and Greek life: loading or error line; a count, 30 cards at a time, or what matched nothing (none: [what, chip], or no line); More on long text.
       const status = (k) => (state[`${k}load`] ? `<p class="note">Loading ${LISTS[k][1]}…</p>` : state[`${k}err`] ? `<p class="error" role="alert">${esc(state[`${k}err`])}</p>` : '');
       const cards = (hits, count, cls, cardOf, none, shown = hits.slice(0, state.cn), q = state.clq.trim()) => `${hits.length ? `<p class="note">${count}</p><ul class="events${cls}">${shown.map(cardOf).join('')}</ul>`
         : none ? `<p class="note">No ${none[0]} match${q ? ` "${esc(q)}"` : ''}${none[1] ? ` in ${none[1]}` : ''}.</p>` : ''}${hits.length > shown.length
           ? `<button type="button" class="more" data-act="cmore">Show ${Math.min(30, hits.length - shown.length)} more</button>` : ''}`;
+      // Club, chapter and intramural cards: picture or name tile, name, then lines; meta(s): one escaped line, none when empty; ext: a link off Canvas.
+      const shell = (pic, name, body, cls = 'ev club') => `<li class="${cls}">${pic}<div class="main"><h4 class="cname">${esc(name)}</h4>${body}</div></li>`;
+      const meta = (s) => (s ? `<span class="meta">${esc(s)}</span>` : '');
+      const ext = (url, text, name, k) => `<a class="ics"${k ? ` data-k="${esc(k)}"` : ''} href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text}${name ? `<span class="sr">: ${esc(name)}</span>` : ''}</a>`;
       const more = (text, k, name, open = state.copen.has(k), mid = `dk-mis-${esc(k)}`) => (!text ? '' : `<p class="mis${open ? ' open' : ''}" id="${mid}">${esc(text)}</p>${text.length > 150
         ? `<button type="button" class="ics mtog" data-k="mis:${esc(k)}" aria-expanded="${open}" aria-controls="${mid}">${open ? 'Less' : 'More'}<span class="sr"> about ${esc(name)}</span></button>` : ''}`);
       return `<section class="campus" aria-labelledby="dk-campus">
@@ -289,12 +286,12 @@
           <h3 id="dk-campus">${cv ? (state.gk ? 'Greek life' : state.sp ? 'Sports' : 'Clubs and groups') : 'On campus this week'}</h3>
           <p class="src">${cv && state.sp ? "Club sports from Miami Central, intramurals from Miami Rec's pages, searched on this device. Intramural sign-up and schedules are on IMLeagues." : cv && state.gk ? "Chapters from Miami's Fraternity and Sorority Life page, business and professional frats from Miami Central, searched on this device." : cv ? 'Every group listed on Miami Central, searched on this device. Club pages need your Miami login.' : "Public events from Miami's events calendar and Miami Central. Titles open the event page, where you can RSVP."}</p>
         </div>
-        ${clubs ? `<div class="cview" role="group" aria-label="Show">${[['events', 'Events'], ['clubs', 'Clubs']].map(([k, l]) => `<button type="button" data-act="cv-${k}" aria-pressed="${state.cv === k}">${l}</button>`).join('')}</div>` : ''}
+        ${clubs ? `<div class="cview" role="group" aria-label="Show">${btns('cv-', [['events', 'Events'], ['clubs', 'Clubs']], state.cv)}</div>` : ''}
         ${cv ? clubsHtml() : `${state.cerr ? `<p class="error" role="alert">${esc(state.cerr)}</p>` : ''}
         ${state.cpartial ? `<p class="note">${esc(state.cpartial)} didn't answer, so some events are missing.</p>` : ''}
         ${!state.cat && state.cloading ? '<p class="note">Loading campus events…</p>' : !state.cat ? '' : `
         ${find('Search events by name, club or place', 'Search events, clubs, places')}
-        <div class="kinds" role="group" aria-label="Show only">${[...C.KINDS, { k: 'saved', label: 'Saved' }].map((k) => `<button type="button" data-act="kind-${k.k}" aria-pressed="${state.kind === k.k}">${esc(k.label)}</button>`).join('')}</div>
+        <div class="kinds" role="group" aria-label="Show only">${btns('kind-', [...C.KINDS.map((k) => [k.k, k.label]), ['saved', 'Saved']], state.kind)}</div>
         ${state.cq.trim() && !evs.length ? `<p class="note">No events match "${esc(state.cq.trim())}".</p>` : `
         ${bans.length ? `<ul class="bans" aria-label="Standout events">${bans.map(ban).join('')}</ul>` : ''}
         <div class="cdays" role="group" aria-label="Day">${days.map((d, i) => `<button type="button" data-act="cday-${i}" aria-pressed="${i === pick}"><span>${esc(dayName(d, i))}</span><span class="n">${evs.filter(at0(d)).length}</span></button>`).join('')}</div>
@@ -307,16 +304,12 @@
       // Clubs: category chips, then cards (logo or name tile, name, category, next event, mission with More, its page).
       function clubsHtml() {
         const cl = state.cl || [], chips = C.CLUB_KINDS.filter((k) => k !== 'Greek' && k !== 'Sports' && cl.some((c) => c.kinds.includes(k))), hits = C.findClubs(cl, state.clq, state.ckind);
-        const card = (c) => {
-          const m = C.nextMeeting(c, state.cev, t), id = esc(c.id), sp = c.sp && [c.sp.gender, c.sp.div].filter(Boolean).join(', '); // sp: a club sport (Sports view)
-          return `<li class="ev club">${img(c.logo) || tile(c.name)}<div class="main">
-            <h4 class="cname">${esc(c.name)}</h4>${c.sp ? (sp ? `<span class="meta">${esc(sp)}</span>` : '') : `
-            <span class="meta">${esc(c.tag ? (c.tag === 'Business' ? 'Business frat' : c.tag === 'Professional' ? 'Professional frat' : `Professional frat, ${c.tag}`) : c.cats.join(', ') || c.type)}</span>`}
-            ${m ? `<span class="meta">${esc(`${c.sp ? 'Next practice or game' : 'Next meeting'}: ${md(m.start)}, ${at(m)}${m.place ? `, ${m.place}` : ''}`)}</span>` : c.quiet ? '' : '<span class="meta">No upcoming events listed</span>'}
-            ${more(c.mission, c.id, c.name)}
-            <a class="ics" data-k="cl:${id}" href="${C.MC}/student_community?club_id=${id}" target="_blank" rel="noopener noreferrer">Open on Miami Central<span class="sr">: ${esc(c.name)}</span></a></div></li>`;
-        };
-        const chipRow = `<div class="kinds" role="group" aria-label="Show only">${chips.map((k) => `<button type="button" data-act="ck-${k}" aria-pressed="${!state.gk && !state.sp && state.ckind === k}">${k}</button>`).join('')}<button type="button" data-act="sports" aria-pressed="${state.sp}">Sports</button><button type="button" data-act="greek" aria-pressed="${state.gk}">Greek life</button></div>`;
+        const card = (c) => { const m = C.nextMeeting(c, state.cev, t); // c.sp: a club sport (Sports view)
+          return shell(img(c.logo) || tile(c.name), c.name, `${meta(c.sp ? [c.sp.gender, c.sp.div].filter(Boolean).join(', ')
+            : c.tag ? (c.tag === 'Business' ? 'Business frat' : c.tag === 'Professional' ? 'Professional frat' : `Professional frat, ${c.tag}`) : c.cats.join(', ') || c.type)}
+            ${meta(m ? `${c.sp ? 'Next practice or game' : 'Next meeting'}: ${md(m.start)}, ${at(m)}${m.place ? `, ${m.place}` : ''}` : !c.quiet && 'No upcoming events listed')}
+            ${more(c.mission, c.id, c.name)}${ext(`${C.MC}/student_community?club_id=${c.id}`, 'Open on Miami Central', c.name, `cl:${c.id}`)}`); };
+        const chipRow = `<div class="kinds" role="group" aria-label="Show only">${btns('ck-', chips.map((k) => [k]), !state.gk && !state.sp && state.ckind)}${btns('', [['sports', 'Sports'], ['greek', 'Greek life']], state.sp ? 'sports' : state.gk && 'greek')}</div>`;
         if (state.sp) return sportsHtml(card, chipRow);
         if (state.gk) return status('cl') + greekHtml(card, chipRow); // chapters still show when the club list failed
         if (!state.cl) return status('cl') + chipRow;
@@ -325,43 +318,35 @@
           ${cards(hits, hits.length === cl.length ? `${hits.length} groups` : `${hits.length} of ${cl.length} groups`, '', card, ['clubs', state.ckind])}`;
       }
 
-      // Greek life: social chapters from Miami's chapters page (16:9 photo or name tile, council, house, numbers, about with More) and
-      // business and professional frats from the club directory as club cards. Council and type chips (one at a time), the shared search, a sort.
+      // Greek life: chapter cards (16:9 photo or name tile) and professional frats as club cards; council chips, the shared search, a sort.
       function greekHtml(card, chipRow) {
         const all = [...(state.ch || []), ...C.proGreek(state.cl, state.ch)], hits = C.findGreek(all, state.clq, state.gkind, state.gsort);
         const nc = hits.filter((c) => c.council).length, parts = [nc && `${nc} chapter${nc === 1 ? '' : 's'}`, hits.length - nc && `${hits.length - nc} professional`].filter(Boolean);
         const gcard = (c) => {
           const i = state.ch.indexOf(c);
           const nums = [c.members && `${c.members} members`, c.gpa && `average GPA ${c.gpa}`, c.join && `${c.join} to join`].filter(Boolean).join(', ').replace(/^./, (x) => x.toUpperCase());
-          return `<li class="ban club">${img(c.photo) || tile(c.name)}<div class="main">
-            <h4 class="cname">${esc(c.name)}</h4><span class="meta">${esc([c.nick && `Known as ${c.nick}`, COUNCIL[c.council]].filter(Boolean).join(', '))}</span>
-            ${c.addr ? `<span class="meta">${esc(c.addr)}</span>` : ''}${nums ? `<span class="meta">${esc(nums)}</span>` : ''}${c.phil ? `<span class="meta">${esc(`Philanthropy: ${c.phil}`)}</span>` : ''}${c.founded ? `<span class="meta">${esc(`Chapter founded ${c.founded}`)}</span>` : ''}
-            ${more(c.about, `g${i}`, c.name)}
-            <span class="meta">${c.insta ? `<a class="ics" href="${esc(c.insta)}" target="_blank" rel="noopener noreferrer">Instagram<span class="sr">: ${esc(c.name)}</span></a>` : ''}<a class="ics" data-k="gch:${i}" href="${C.CHAPTERS}#${c.council}" target="_blank" rel="noopener noreferrer">Open on Miami's page<span class="sr">: ${esc(c.name)}</span></a></span></div></li>`;
+          return shell(img(c.photo) || tile(c.name), c.name, `${meta([c.nick && `Known as ${c.nick}`, COUNCIL[c.council]].filter(Boolean).join(', '))}${meta(c.addr)}${meta(nums)}
+            ${meta(c.phil && `Philanthropy: ${c.phil}`)}${meta(c.founded && `Chapter founded ${c.founded}`)}${more(c.about, `g${i}`, c.name)}
+            <span class="meta">${c.insta ? ext(c.insta, 'Instagram', c.name) : ''}${ext(`${C.CHAPTERS}#${c.council}`, "Open on Miami's page", c.name, `gch:${i}`)}</span>`, 'ban club');
         };
         return `${find('Search Greek life by name, nickname, philanthropy or about', 'Search by name, nickname, philanthropy', 'clq')}
           ${chipRow}
-          <div class="kinds gkinds" role="group" aria-label="Greek life">${[['', 'All'], ...C.GREEK].map(([k, l]) => `<button type="button" data-act="gk-${k}" aria-pressed="${state.gkind === k}">${l}</button>`).join('')}</div>
+          <div class="kinds gkinds" role="group" aria-label="Greek life">${btns('gk-', [['', 'All'], ...C.GREEK], state.gkind)}</div>
           <label class="aim gsort">Sort <select data-act="gsort">${[['az', 'A to Z'], ['members', 'Most members'], ['gpa', 'Highest GPA']].map(([k, l]) => `<option value="${k}" ${k === state.gsort ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           ${status('ch')}
           ${cards(hits, parts.join(', '), ' greek', (c) => (c.council ? gcard(c) : card(c)), !state.chload && ['Greek groups', state.gkind && C.GREEK.find(([k]) => k === state.gkind)[1]])}`;
       }
-      // Sports: Club sports (the directory's Club Sport groups as club cards, grouped by sport under plain subheadings) | Intramurals (Miami Rec's
-      // sports for one semester, the current one first, plus the ice leagues with that semester's registration line). The shared search filters both.
+      // Sports: Club sports grouped by sport | Intramurals for one semester (Rec Center sports plus ice leagues). The shared search filters both.
       function sportsHtml(card, chipRow, q = state.clq.trim().toLowerCase()) {
-        const head = `${find('Search sports by name', 'Search sports', 'clq')}${chipRow}<div class="kinds gkinds" role="group" aria-label="Sports">${[['club', 'Club sports'], ['im', 'Intramurals']]
-          .map(([k, l]) => `<button type="button" data-act="st-${k}" aria-pressed="${state.st === k}">${l}</button>`).join('')}</div>`;
-        const ext = (url, text, name) => `<a class="ics" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text}${name ? `<span class="sr">: ${esc(name)}</span>` : ''}</a>`;
+        const head = `${find('Search sports by name', 'Search sports', 'clq')}${chipRow}<div class="kinds gkinds" role="group" aria-label="Sports">${btns('st-', [['club', 'Club sports'], ['im', 'Intramurals']], state.st)}</div>`;
         if (state.st === 'im') {
           const sem = state.sem || C.semOf(t), lists = ['imrec', 'imice'], busy = lists.some((k) => state[`${k}load`] || state[`${k}err`]);
           const hits = [...(state.imrec || []).filter((x) => x.sem === sem).map((x) => ({ ...x, place: 'Rec Center, 750 S. Oak St.', url: C.IML.rec })),
             ...(state.imice || []).map((x) => ({ ...x, place: 'Goggin Ice Center', url: C.IML.ice, reg: x[sem.toLowerCase()] }))].filter((x) => x.name.toLowerCase().includes(q));
-          const imCard = (x) => `<li class="ev club">${tile(x.name)}<div class="main"><h4 class="cname">${esc(x.name)}</h4><span class="meta">${esc(x.place)}</span>
-            ${x.levels.length ? `<span class="meta">${esc(`Levels: ${x.levels.join(', ')}`)}</span>` : ''}
-            ${!x.reg ? '' : C.regOpen(x.reg, t) ? '<span class="meta reg">Registration open</span>' : `<span class="meta">${esc(`Registration: ${x.reg}`)}</span>`}
-            <span class="meta">${ext(x.url, 'Sign up on IMLeagues', x.name)}</span></div></li>`;
+          const imCard = (x) => shell(tile(x.name), x.name, `${meta(x.place)}${meta(x.levels.length && `Levels: ${x.levels.join(', ')}`)}
+            ${x.reg && C.regOpen(x.reg, t) ? '<span class="meta reg">Registration open</span>' : meta(x.reg && `Registration: ${x.reg}`)}<span class="meta">${ext(x.url, 'Sign up on IMLeagues', x.name)}</span>`);
           return `${head}<div class="aim gsort sem" role="group" aria-labelledby="dk-sem"><span id="dk-sem">Semester</span>
-            ${['Fall', 'Spring'].map((k) => `<button type="button" data-act="sem-${k}" aria-pressed="${sem === k}">${k}</button>`).join('')}</div>
+            ${btns('sem-', [['Fall'], ['Spring']], sem)}</div>
             ${lists.map(status).join('')}${cards(hits, `${hits.length} intramurals, ${sem}`, ' im', imCard, !busy && ['intramurals'])}`;
         }
         const cs = C.findClubs(state.cl || [], q).filter((c) => /^Club Sport/.test(c.type)).map((c) => ({ ...c, sp: C.sportTags(c.name) }))
@@ -379,11 +364,9 @@
     // Coming up shows 5 rows until "Show all N"; a search or the picked row past 5 shows every row.
     const cap = (g, pick) => (g.key !== 'week' || state.weekAll || state.q.trim() || g.items.slice(5).some((i) => i.id === pick?.id) ? g.items : g.items.slice(0, 5));
     let byCourse = new Map(), plans = {}, walkIds = [], labels = new Map(); // set by render; labels: course key -> "ECE 306 L" on a code collision
-    // Your courses: one block per course in its Canvas colour: grade against "Aim for", the next exam, what's left, and the instructors in a fold
-    // (professor then TAs, each with Email, Copy and Message in Canvas; Message only when Canvas and the syllabus give no address).
+    // Your courses: per course, grade against "Aim for", next exam, what's left, and instructors in a fold (Email, Copy, Message in Canvas).
     const left = (c) => `${c.left} left${c.late ? ` incl. ${c.late} late` : ''}${c.points ? `, ${c.points} pts` : ''}${c.missing ? `, ${c.missing} missing` : ''}`;
-    // The finish line: one square segment per course (its Canvas colour, filled by the share done, solid once done) under one Georgia line.
-    // Each segment is the course filter (one roving tab stop, arrows move); pressed again shows every course. last: finals' last exam day.
+    // The finish line: a segment per course (Canvas colour, filled by share done) that is the course filter (roving tab stop). last: finals' last day.
     function finHtml(cs, t, last, plan) {
       const sg = cs.filter((c) => c.first), sum = (k) => sg.reduce((n, c) => n + c.week[k], 0), on = sg.find((c) => state.course === String(c.id)) || sg[0];
       const name = (c) => `${c.code}: ${c.week.done} of ${c.week.total} done${c.late + c.old ? `, ${c.late + c.old} late` : ''}${c.points ? `, ${c.points} pts left` : ''}${c.exam ? `, ${D.examName(c.exam)} ${dayWord(c.exam, t)} ${D.examWhen(c.exam, t)}` : ''}`;
@@ -415,9 +398,7 @@
     }
 
     // The utility line under the list: "Updated just now. Refresh", then the reminder opt-in and what's true (next notice, none, or why it failed).
-    function utilHtml(t, status) {
-      return `<div class="remind"><p><span><span class="status" aria-live="polite">${esc(status && !status.endsWith('…') ? `${status}.` : status)}</span> <button type="button" data-act="refresh" ${state.loading ? 'aria-disabled="true"' : ''}>Refresh</button>${canvasSide && !(state.error && !state.items.length) ? ` <button type="button" data-act="cside">${state.cshow ? 'Hide' : 'Show'} Canvas sidebar</button>` : ''}</span></p>${remindHtml(t)}</div>`;
-    }
+    const utilHtml = (t, status) => `<div class="remind"><p><span><span class="status" aria-live="polite">${esc(status && !status.endsWith('…') ? `${status}.` : status)}</span> <button type="button" data-act="refresh" ${state.loading ? 'aria-disabled="true"' : ''}>Refresh</button>${canvasSide && !(state.error && !state.items.length) ? ` <button type="button" data-act="cside">${state.cshow ? 'Hide' : 'Show'} Canvas sidebar</button>` : ''}</span></p>${remindHtml(t)}</div>`;
     function remindHtml(t) {
       if (!remind) return '';
       const rl = D.remindList(state.items, +t, location.origin), n = state.remind && !state.rerr && D.nextReminder(rl, +t), at = n && new Date(n.at);
@@ -493,7 +474,6 @@
         .filter(([k, l, x]) => k === 'all' || (l && x.length)), vt = tabs.find(([k]) => k === state.view) || tabs[0]; state.view = vt[0];
       const tabHtml = `<div class="tabs" role="tablist" aria-label="Show">${tabs.map(([k, l, x]) => `<button type="button" role="tab" id="dk-t-${k}" data-act="view-${k}" aria-controls="dk-view" aria-selected="${k === state.view}" tabindex="${k === state.view ? 0 : -1}">${esc(l)} <span class="n">${x.length}</span></button>`).join('')}</div>`;
       const vl = vt[2].filter((i) => !state.mday || onDay(i)), list = state.view === 'all' ? dg.map((g, i) => groupHtml(g, i, t)) : vl.length ? [`<ul class="vlist">${vl.map((it) => row(it, vt[3], top && it.id === top.id, t)).join('')}</ul>`] : [];
-
       const key = shadow.activeElement && keyOf(shadow.activeElement); // only move focus that was already in the panel
       const top0 = shadow.querySelector('.side')?.scrollTop || 0; // the campus column keeps its scroll
       // The bar counts every course through finals' last exam day (else 7 days); a tick fills its segment at once.
@@ -552,8 +532,8 @@
     function restore(key) {
       if (!key) return;
       // A row that left the list hands focus to the nearest focusable row title link (not in a closed group), never a checkbox.
-      const el = key.act ? shadow.querySelector(`[data-act="${key.act}"]`)
-        : key.save ? by('save', key.save) || shadow.querySelector('[data-act="kind-saved"]') // unsaved under the Saved filter: back to the filter
+      const el = key.act ? by('act', key.act)
+        : key.save ? by('save', key.save) || by('act', 'kind-saved') // unsaved under the Saved filter: back to the filter
         : key.k ? by('k', key.k) || (key.k.startsWith('now-done:') ? shadow.querySelector('.now [data-act="go"], .now [data-act="skip"]') : null) // ticked pick gone: never the next pick's box
         : key.ev ? by('ev', key.ev) : key.link ? link(key.id) : box(key.id);
       if (el && key.sel) { el.focus({ preventScroll: true }); el.setSelectionRange(...key.sel); return; } // search box keeps its caret
@@ -564,12 +544,9 @@
       const el = e.target;
       if (el.dataset.act === 'gsort') { state.gsort = el.value; state.cn = 30; return render(); }
       if (el.dataset.act === 'target') { state.target = D.target(el.value); localStorage.setItem('docket:target', state.target); render(); return say(`Your courses reordered for ${state.target === 'A' ? 'an' : 'a'} ${state.target}`); }
-      if (el.dataset.plan != null) { // Do on: saved at once, no Canvas write
-        savePlans(el.dataset.plan, el.value); render(); return say(el.value ? `Do on ${dayLabel(el.value, now())}` : 'Not planned');
-      }
+      if (el.dataset.plan != null) { savePlans(el.dataset.plan, el.value); render(); return say(el.value ? `Do on ${dayLabel(el.value, now())}` : 'Not planned'); } // no Canvas write
       if (el.dataset.act === 'remind') {
-        const on = el.checked; // read once: a second click during the await must not change this one's outcome
-        state.remind = on; state.rerr = '';
+        const on = el.checked; state.remind = on; state.rerr = ''; // read once: a second click during the await can't change this outcome
         try { await remind.set(on); pushRemind(); } catch (err) { state.remind = !on; state.rerr = `Couldn't turn reminders ${on ? 'on' : 'off'} (${err?.message ?? err}).`; }
         return render();
       }
@@ -579,23 +556,17 @@
       state.saving[id] = want; el.setAttribute('aria-disabled', 'true'); // one save per item at a time; the click guard blocks re-toggles
       render(); // the row strikes through and its week segments fill now; render() restores focus to this checkbox
       try {
-        const overrideId = await setDone(it, want);
-        const cur = state.items.find((i) => i.id === id) || it; // refresh() may have swapped state.items mid-save
-        cur.overrideId = overrideId; cur.done = want; state.keep.add(id); // ticked or unticked: the row stays where it is until the next load
+        const overrideId = await setDone(it, want), cur = state.items.find((i) => i.id === id) || it; // refresh() may have swapped state.items mid-save
+        cur.overrideId = overrideId; cur.done = want; state.keep.add(id); // ticked or unticked: the row stays, struck through, until the next load
         delete state.saving[id]; state.saved[id] = { done: want, overrideId, at: Date.now() }; // so a load already in flight can't undo it
-        saveCache();
-        pushRemind(); // ticked done: no reminder for it
-        render(); // the row stays in place, struck through, until the next load
-      } catch (err) {
-        delete state.saving[id];
-        state.error = `Couldn't save that to Canvas (${err.message}). Try again.`; render();
-      }
+        saveCache(); pushRemind(); render(); // ticked done: no reminder for it
+      } catch (err) { delete state.saving[id]; state.error = `Couldn't save that to Canvas (${err.message}). Try again.`; render(); }
     });
     // A photo Canvas's CSP (or the network) blocks is dropped for good: a thumbnail falls back to the name tile, a banner to the next standout.
     shadow.addEventListener('error', (e) => { const src = e.target.closest?.('.ph') && e.target.getAttribute('src'); if (!src || state.badPh.has(src)) return; state.badPh.add(src); requestAnimationFrame(render); }, true);
     // Two search boxes: q (work) and cq (campus events; a new search starts on its first day with a hit).
     const typed = (el, v) => { if (el.dataset.act === 'q') state.q = v; else if (el.dataset.act === 'clq') { state.clq = v; state.cn = 30; } else { state.cq = v; state.cday = null; state.call = false; state.cn = 30; } render(); };
-    function cview(k) { state.cv = k; state.cn = 30; state.cday = null; state.call = false; render(); if (k === 'clubs') loadList('cl'); shadow.querySelector(`[data-act="cv-${k}"]`)?.focus(); }
+    function cview(k) { state.cv = k; state.cn = 30; state.cday = null; state.call = false; render(); if (k === 'clubs') loadList('cl'); by('act', `cv-${k}`)?.focus(); }
     for (const ev of ['input', 'compositionend']) shadow.addEventListener(ev, (e) => { if (/^c?l?q$/.test(e.target.dataset.act) && !e.isComposing) typed(e.target, e.target.value); }); // no re-render mid-IME
     shadow.addEventListener('keydown', (e) => { if (e.key === 'Escape' && /^c?l?q$/.test(e.target.dataset.act) && e.target.value) { e.preventDefault(); typed(e.target, ''); }
       // Roving tabindex: arrows move along the view tabs (and select) or the bar (Enter or Space presses).
@@ -614,33 +585,30 @@
       const it = state.items.find((i) => i.id === id);
       if (!it) return;
       state.peek = id; if (det.get(id)?.err) det.delete(id); // a failed read retries
-      fetchDet(it);
-      render(); const h = shadow.querySelector('.peek h3'); h.focus({ preventScroll: true }); h.closest('.peek').scrollIntoView({ block: 'nearest' });
+      fetchDet(it); render(); const h = shadow.querySelector('.peek h3'); h.focus({ preventScroll: true }); h.closest('.peek').scrollIntoView({ block: 'nearest' });
     }
-    function view(k) { state.view = k; render(); shadow.querySelector(`[data-act="view-${state.view}"]`)?.focus(); }
+    function view(k) { state.view = k; render(); by('act', `view-${state.view}`)?.focus(); }
     // Closing hands focus back to the row's title (its group opened if it was folded).
-    function closePeek() { const id = state.peek; state.peek = null; render(); if (box(id)) jump(id); else shadow.querySelector('[data-act="refresh"]')?.focus(); }
+    function closePeek() { const id = state.peek; state.peek = null; render(); if (box(id)) jump(id); else by('act', 'refresh')?.focus(); }
     // Closing hands focus back to "Plan the rest" (gone once nothing is left: the big button, else Refresh).
-    function closeWalk() { state.walk = null; render(); (shadow.querySelector('[data-act="plan"]') || shadow.querySelector('[data-act="go"]') || shadow.querySelector('[data-act="refresh"]')).focus(); }
+    function closeWalk() { state.walk = null; render(); (by('act', 'plan') || by('act', 'go') || by('act', 'refresh')).focus(); }
     const walkFocus = () => shadow.querySelector('.walk button')?.focus();
     // "/" jumps to search unless the student is already typing somewhere (events from our shadow arrive retargeted to the host).
     document.addEventListener('keydown', (e) => {
       const el = e.composedPath()[0];
       if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || el.isContentEditable || /^(TEXTAREA|SELECT)$/.test(el.tagName) || (el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit)$/.test(el.type))) return; // a focused checkbox isn't typing
-      e.preventDefault(); shadow.querySelector('[data-act="q"]').focus();
+      e.preventDefault(); by('act', 'q').focus();
     });
     // While searching every group is forced open; don't let that overwrite the student's own open/closed choice.
     shadow.addEventListener('toggle', (e) => { if (e.target.dataset?.key && !state.q.trim()) state.open[e.target.dataset.key] = e.target.open; if (e.target.dataset?.pc) state.popen[e.target.dataset.pc] = e.target.open;
       if (e.target.dataset?.fold) localStorage.setItem(`docket:open-${e.target.dataset.fold}`, e.target.open ? '1' : ''); }, true);
-    // Runway day -> its first item: clear a search that hides it, open its group, focus its title (or checkbox).
+    // Focus a row's title (or checkbox): show all rows, then clear a search that hides it, and open its group.
     function jump(id) {
       if (!box(id)) { state.weekAll = true; state.view = 'all'; render(); } // another tab or the Coming up cap hid it
       if (!box(id)) { state.q = ''; render(); } // still hidden: a search did
-      const b = box(id), g = b?.closest('details');
-      if (!b) return;
+      const b = box(id), g = b?.closest('details'); if (!b) return;
       if (g && !g.open) { g.open = true; state.open[g.dataset.key] = true; }
-      const el = link(id) || b;
-      el.focus({ preventScroll: true }); el.closest('.row').scrollIntoView({ block: 'center' });
+      const el = link(id) || b; el.focus({ preventScroll: true }); el.closest('.row').scrollIntoView({ block: 'center' });
     }
     shadow.addEventListener('click', (e) => {
       if (e.target.getAttribute?.('aria-disabled') === 'true') return e.preventDefault(); // saving checkbox, or Refresh while loading
@@ -657,7 +625,7 @@
       if (act === 'greek') { state.gk = !state.gk; state.sp = false; state.ckind = ''; state.cn = 30; render(); if (state.gk) { loadList('ch'); loadList('cl'); } }
       if (act === 'sports' || act.startsWith('st-')) { if (act === 'sports') state.sp = !state.sp; else state.st = act.slice(3); state.gk = false; state.ckind = ''; state.cn = 30; render();
         if (state.sp) loadList('cl'); if (state.sp && state.st === 'im') { loadList('imrec'); loadList('imice'); } }
-      if (act.startsWith('sem-')) { state.sem = act.slice(4); state.cn = 30; render(); shadow.querySelector(`[data-act="${act}"]`)?.focus(); say(`${state.sem}: ${shadow.querySelectorAll('.im > li').length} intramurals`); }
+      if (act.startsWith('sem-')) { state.sem = act.slice(4); state.cn = 30; render(); by('act', act)?.focus(); say(`${state.sem}: ${shadow.querySelectorAll('.im > li').length} intramurals`); }
       if (act.startsWith('gk-')) { const k = act.slice(3); state.gkind = state.gkind === k ? '' : k; state.cn = 30; render(); }
       if (act === 'cmore') { state.cn += 30; render(); shadow.querySelectorAll('.club')[state.cn - 30]?.querySelector('a, button')?.focus(); } // first newly shown card
       const mis = e.target.closest?.('[data-k^="mis:"]')?.dataset.k.slice(4);
@@ -677,34 +645,21 @@
         (navigator.clipboard ? navigator.clipboard.writeText(cp.dataset.copy) : Promise.reject()).then(() => { show('Copied'); say(`Copied ${cp.dataset.copy}`); }, () => { show('Copy failed'); say(`Couldn't copy ${cp.dataset.copy}`); });
       }
       const sv = e.target.closest?.('[data-save]')?.dataset.save;
-      if (sv) {
-        const ev = C.list(C.withSaved(state.cev, state.sev), now(), 7).find((x) => x.id === sv), k = ev ? C.savedKey(ev) : sv;
-        state.sev = !ev || state.sev.some((x) => x.key === k) ? state.sev.filter((x) => x.key !== k) : [...state.sev, C.savedCopy(ev)];
-        keepSaved(); render();
-      }
+      if (sv) { const ev = C.list(C.withSaved(state.cev, state.sev), now(), 7).find((x) => x.id === sv), k = ev ? C.savedKey(ev) : sv;
+        state.sev = !ev || state.sev.some((x) => x.key === k) ? state.sev.filter((x) => x.key !== k) : [...state.sev, C.savedCopy(ev)]; keepSaved(); render(); }
       if (act === 'plan') { if (state.walk) closeWalk(); else { state.walk = { ids: walkIds, i: 0, done: 0 }; render(); walkFocus(); } }
-      if (act === 'walk') {
-        const d = e.target.closest('[data-act]').dataset.day, id = state.walk.ids[state.walk.i];
-        if (d) { savePlans(id, d); state.walk.done++; }
-        state.walk.i++; render(); walkFocus(); say(d ? `Do on ${dayLabel(d, now())}` : 'Skipped');
-      }
+      if (act === 'walk') { const d = e.target.closest('[data-act]').dataset.day, id = state.walk.ids[state.walk.i];
+        if (d) { savePlans(id, d); state.walk.done++; } state.walk.i++; render(); walkFocus(); say(d ? `Do on ${dayLabel(d, now())}` : 'Skipped'); }
       if (act === 'walk-done') closeWalk();
       if (act === 'skip') { const id = e.target.closest('[data-skip]').dataset.skip; state.skip = state.skip.filter((x) => x !== id).concat(id); render(); say('Skipped for now'); }
       if (act.startsWith('mday-')) { const k = act.slice(5); state.mday = state.mday === k ? '' : k; render(); }
-      if (act === 'dismiss') { seenReset(); render(); (shadow.querySelector('[data-act="go"]') || shadow.querySelector('[data-act="refresh"]')).focus(); }
+      if (act === 'dismiss') { seenReset(); render(); (by('act', 'go') || by('act', 'refresh')).focus(); }
     });
 
     // Keep up with the clock: rows cross midnight, "Updated" ages. render() restores focus by key, so a tick doesn't move it.
     setInterval(() => shadow.activeElement?.tagName === 'SELECT' || render(), 60e3); // don't close an open select (Do on, Aim for)
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) return;
-      if (D.stale(state.at, now()) && !state.loading) refresh(); else render();
-      refreshCampus();
-    });
-
-    render();
-    refresh();
-    refreshCampus();
+    document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (D.stale(state.at, now()) && !state.loading) refresh(); else render(); refreshCampus(); });
+    render(); refresh(); refreshCampus();
     return { refresh };
   }
 

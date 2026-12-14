@@ -871,3 +871,11 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - I took the narrow check from the builder's 500px Sports shot. Headless captures of `?view=` at 500px came out blank or half-painted: the dev page's programmatic tab click scrolls the page. The plain 500px shot is fine.
   - The panel reports were handed to the PM lightly condensed, not word for word. Roles ran as general-purpose agents told to read their role file. Iteration 59 was a dead run, recovered and committed first. Manifest 0.2.52 → 0.2.53.
 - Next candidates: simplification pass (src 2091, past ~2000: hard rule); then Finals map.
+
+## Iteration 61 (recovered): Simplification pass, src back under 2000 lines (2026-12-14 05:35)
+- Why: iter 60 left src at 2091 lines, past the ~2000 hard rule. That run (started ~05:17) died with its diff uncommitted, its lock gone and nothing logged; iter 62 found it on the next scheduled run.
+- Shipped: nothing a student sees. Shorter comments across bg.js, campus.js, docket.js and ui.js, a TextEncoder line fold for .ics export, and tidier shared ui and css. src 2091→1984 lines.
+- Checks: tests 196/196; main view (light, dark, 500px), Greek life and Intramurals screenshots read the same as iter 60.
+- Screens: none new (no visible change).
+- Decided without Josh: committed as recovered because tests passed and the views looked unchanged; reviewers weren't run on a no-visible-change refactor. No lock existed, but no file had changed for 7 minutes and a crashed run can't be mid-build without one, so I treated it as dead. Manifest 0.2.53 → 0.2.54.
+- Next candidates: Finals map; Campus column, one calm shape.

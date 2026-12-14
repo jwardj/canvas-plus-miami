@@ -1,5 +1,4 @@
-// Campus events from Miami's two public calendars: events.miamioh.edu (Localist JSON) and Miami Central (CampusGroups .ics, where student
-// orgs post). Read-only, no cookies, nothing about the student is sent. Parsing and filtering only (bg.js fetches); no DOM.
+// Miami's public campus data (event calendars, clubs, Greek chapters, intramurals): parsing and filtering only, no DOM; bg.js fetches, no cookies.
 (function (root) {
   const DAY = 864e5;
   const LOCALIST = 'https://events.miamioh.edu/api/2/events';
@@ -17,8 +16,7 @@
   const standouts = (evs, n = 3, bad = new Set()) => evs.filter((e) => e.photo && !bad.has(e.photo)).sort((a, b) => b.kinds.includes('food') - a.kinds.includes('food') || a.start - b.start).slice(0, n);
   const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
   const nextDay = (d) => { const x = startOfDay(d); x.setDate(x.getDate() + 1); return x; }; // the next calendar midnight (a DST day is 23 or 25 h)
-  // Miami Central has no all-day flag: a 12:00 AM start with no end (or ending at midnight) is an all-day listing.
-  // Localist says all_day itself, so its 12:00 AM events ("Late Night Skate") keep their time.
+  // Miami Central has no all-day flag: a 12:00 AM start with no end (or a midnight end) is all day. Localist says all_day itself.
   const midnight = (d) => d && d.getHours() === 0 && d.getMinutes() === 0;
   const isAllDay = (e, start = new Date(e.start), end = e.end ? new Date(e.end) : null) => !!e.allDay || (e.src !== 'mu' && midnight(start) && (!end || midnight(end)));
   const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -46,8 +44,7 @@
       const tags = [...(e.filters?.event_types || []).map((t) => t.name), ...(e.tags || []), ...(e.keywords || [])].map(String);
       for (const { event_instance: i } of e.event_instances || []) {
         if (!i) continue;
-        // All-day dates are Oxford calendar days ("2026-12-12T00:00:00-05:00"): keep the wall date, drop the offset,
-        // so a laptop in another zone still lists and exports Dec 12.
+        // All-day dates keep their Oxford wall date ("2026-12-12T00:00:00-05:00" is Dec 12 in any laptop zone).
         const day = (v) => {
           const m = i.all_day && /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2}))?/.exec(v || '');
           return m ? new Date(m[1], m[2] - 1, m[3], m[4] || 0, m[5] || 0, m[6] || 0).toISOString() : v;
@@ -65,7 +62,6 @@
   const NY = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
   const nyOff = (u) => { const p = Object.fromEntries(NY.formatToParts(u).map((x) => [x.type, +x.value])); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - u; };
   const eastern = (wall) => new Date(wall - nyOff(wall - nyOff(wall)));
-
   // iCalendar date: 20261211T230000Z (UTC), 20261211T180000 (floating = Oxford, Eastern), 20261211 (all day, local date).
   function icsDate(v) {
     const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(v || '');
@@ -75,7 +71,6 @@
     return { date: z ? new Date(Date.UTC(y, mo - 1, d, h, mi, s)) : eastern(Date.UTC(y, mo - 1, d, h, mi, s)), allDay: false };
   }
   const unescape = (v) => String(v ?? '').replace(/\\([,;\\nN])/g, (_, c) => (c === 'n' || c === 'N' ? ' ' : c)).trim();
-
   // Miami Central's feed is the whole semester (about 2 MB), so keep only what overlaps [from, to).
   function fromIcs(text, from, to) {
     const out = [];
@@ -107,9 +102,8 @@
     return out;
   }
 
-  // What a student sees for the next `days` days: events that start today or later and aren't over, staff-only events dropped, repeats
-  // folded into their first upcoming date ("+3 more dates"), and an event both calendars list shown once. Week-long drives that started
-  // earlier are left out: they'd sit at the top of every day.
+  // The next `days` days: started today or later and not over, staff-only dropped, daily all-day repeats folded ("+3 more"), both
+  // calendars' copy shown once. Drives that started earlier are left out.
   function list(events, now, days = 7) {
     const today = startOfDay(now), to = new Date(today); to.setDate(to.getDate() + days);
     const evs = (events || []).map((e) => {
@@ -134,8 +128,7 @@
     return out;
   }
 
-  // Academic dates (classes begin, final exam week, breaks) from fromLocalist(): a daily all-day repeat folds into one
-  // range by title. Kept: not over before today, first day within 30 days. Idempotent, so ui can re-run it on saved output.
+  // Academic dates: a daily all-day repeat folds into one range; not over, starting within 30 days. Idempotent (ui re-runs it on saved output).
   function dates(events, now, n = 3) {
     const today = startOfDay(now), until = +today + 30 * DAY, open = new Map(), out = [];
     const evs = (events || []).map((e) => ({ e, s: new Date(e.start) })).filter(({ e, s }) => e.title && !isNaN(s)).sort((a, b) => a.s - b.s);
@@ -181,13 +174,10 @@
     };
   }
 
-  // Campus events saved in sessionStorage (any script on the page can write there): not an array -> null (refetch);
-  // entries without a string title and start are dropped; links re-checked as plain https; tags forced to strings.
+  // Cached events (sessionStorage, page-writable): not an array -> null; no string title and start: dropped; links re-checked; tags strings.
   const fromCache = (evs) => (Array.isArray(evs) ? evs.filter((e) => e && typeof e.title === 'string' && typeof e.start === 'string')
     .map((e) => ({ ...e, url: https(e.url), photo: photo(e.photo), tags: Array.isArray(e.tags) ? e.tags.map(String) : [] })) : null);
-
-  // Saved events live in localStorage (any page script can write there): bad JSON or shapes are dropped, links
-  // re-checked, and anything over before today (its end, or start if none) pruned so storage doesn't grow.
+  // Saved events (localStorage, page-writable): bad JSON or shapes dropped, links re-checked, anything over before today pruned.
   const KEYS = new Set(KINDS.map(([k]) => k));
   const str = (v) => (typeof v === 'string' ? v : '');
   const when = (v) => (typeof v === 'string' && !isNaN(new Date(v)) ? v : null);
@@ -206,25 +196,17 @@
     url: https(e.url), org: e.org || '', place: e.place || '', kinds: e.kinds || [] });
   // Feed events plus saved copies the feed no longer lists; the feed's version wins.
   const withSaved = (feed, saved) => { const ids = new Set((feed || []).map((e) => e.id)); return [...(feed || []), ...saved.filter((e) => !ids.has(e.id))]; };
-
   // Events already shown as Miami dates (dates() output): same id, or same title on a day the date covers.
   const day0 = (v) => +startOfDay(new Date(v));
   const notDates = (events, ds) => (events || []).filter((e) => !(ds || []).some((d) => d.id === e.id
     || (norm(d.title) === norm(e.title) && day0(e.start) >= day0(d.start) && day0(e.start) <= day0(d.end || d.start))));
-
   // One event (as list() returns it) as an RFC 5545 file for the student's own calendar app; a repeat holds its first date. Nothing is sent.
   const txt = (s) => String(s).replace(/[\\;,]/g, '\\$&').replace(/\r\n|[\r\n]/g, '\\n');
   const utc = (d) => d.toISOString().replace(/[-:]|\.\d{3}/g, '');
   const ymd = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-  const fold = (line) => { // 75 octets a line, never splitting a UTF-8 character
-    let out = '', n = 0;
-    for (const ch of line) {
-      const c = ch.codePointAt(0), b = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
-      if (n + b > 75) { out += '\r\n '; n = 1; }
-      out += ch; n += b;
-    }
-    return out;
-  };
+  const utf8 = new TextEncoder(), fold = (line) => { let out = '', n = 0; // 75 octets a line, never splitting a UTF-8 character
+    for (const ch of line) { const b = utf8.encode(ch).length; if (n + b > 75) { out += '\r\n '; n = 1; } out += ch; n += b; }
+    return out; };
   function toIcs(e, stamp = new Date()) {
     const ended = e.end && e.end > e.start ? e.end : null, last = startOfDay(ended ? new Date(+ended - 1) : e.start); // an end at midnight: the day before
     const when = e.allDay ? [`DTSTART;VALUE=DATE:${ymd(e.start)}`, `DTEND;VALUE=DATE:${ymd(new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1))}`] // DTEND is exclusive
@@ -237,9 +219,7 @@
 
   // A safe download name: no path or control characters, no half emoji, "event.ics" when nothing is left.
   const icsName = (title) => `${Array.from(String(title ?? '').replace(/[\\/:*?"<>|\s\p{C}]+/gu, '-')).slice(0, 60).join('').replace(/^[-.]+|[-.]+$/g, '') || 'event'}.ics`;
-
-  // Club finder: Miami Central's public directory, one server-rendered page with every group (club_signup?view=all, ~4 MB).
-  // bg.js fetches it with no cookies at most daily; parsing is plain string work here, and searching happens on the device.
+  // Club finder: Miami Central's public directory (club_signup?view=all, ~4 MB), fetched daily by bg.js; searched on the device.
   const MC = 'https://miamicentral.miamioh.edu', CLUBS = `${MC}/club_signup?view=all`;
   const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
   const decode = (s) => s.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]+);/gi, (m, e) => {
@@ -247,10 +227,11 @@
     const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : +e.slice(1);
     return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '';
   });
+  const url = (s, base) => { try { return new URL(decode(String(s ?? '')), base); } catch { return null; } }; // an HTML attribute's link, or null
   // HTML -> plain text (scripts and tags dropped, entities decoded, whitespace collapsed), at most n characters. ui.js escapes it.
   const plainText = (s, n) => decode(String(s ?? '').replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ' ').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, n);
   // Logos: only Miami Central's own /upload/ files, over https. The default "No image provided" picture and anything else: none.
-  const logo = (src) => { try { const u = new URL(decode(String(src ?? '')), MC); return u.origin === MC && u.pathname.startsWith('/upload/') ? u.href : null; } catch { return null; } };
+  const logo = (src) => { const u = url(src, MC); return u?.origin === MC && u.pathname.startsWith('/upload/') ? u.href : null; };
   // Chips: the directory's own types and categories folded into the few a student picks by.
   const CLUB_KINDS = [['Academic', /^academic$/i], ['Arts', /arts and performance|^music$|student media/i], ['Career', /career|business/i], ['Cultural', /cultural/i],
     ['Faith', /religious/i], ['Greek', /fraternity|sorority|interfraternity|pan-?hellenic/i], ['Service', /service|philanthropy|civic|environmental/i],
@@ -282,8 +263,7 @@
   }
   // A stored list (chrome.storage.local): not an array -> null (refetch); every entry rebuilt through club(), bad ones dropped.
   const clubsOk = (a) => (Array.isArray(a) ? a.map(club).filter(Boolean) : null);
-  // Club search: the query inside the name, type, a category or the mission, compared as norm() text (punctuation, spacing and
-  // curly quotes don't matter, so an event's organizer finds its club). Name hits first; blank matches everything.
+  // Club search: the query in name, type, category or mission as norm() text (so an event's organizer finds its club). Name hits first.
   const findClubs = (list, q, kind = '') => {
     const s = norm(q), has = (x) => norm(x).includes(s);
     return list.filter((c) => (!kind || c.kinds.includes(kind)) && (!s || [c.name, c.type, c.mission, ...c.cats].some(has))).sort((a, b) => !s ? 0 : has(b.name) - has(a.name));
@@ -292,47 +272,47 @@
   const nextMeeting = (c, events, now) => (events || []).filter((e) => e.org && norm(e.org) === norm(c.name)).map((e) => ({ ...e, allDay: isAllDay(e) }))
     .filter((e) => (e.allDay ? +nextDay(e.start) : +new Date(e.start)) > +now).sort((a, b) => new Date(a.start) - new Date(b.start))[0] || null;
 
-  // Greek life. Social chapters: Miami's official chapters page (public, ~340 KB; bg.js fetches it daily, no cookies). Sections id="IFC" etc.
-  // (the last of each id; earlier ones are jump links); one accordion per chapter: name label, a photo, "About Us", a table of <strong>Key</strong> rows.
-  // Only the rows named in ROWS are read: officer rows (President, Advisor, Recruitment Chair, Intake Contact) and their emails never are.
+  // Greek life: Miami's chapters page, sections id="IFC" etc. (the last of each id), one accordion per chapter. Only the ROWS keys are
+  // read: officer rows and their emails never are.
   const FSL = 'https://miamioh.edu/life-at-miami/student-involvement/fraternity-sorority-life/', CHAPTERS = `${FSL}join-our-community/chapters/`;
   const COUNCILS = ['IFC', 'Panhellenic', 'NPHC', 'MGC'];
   const ROWS = { addr: ['Address', 'Suite'], gpa: ['Average GPA', 'GPA'], founded: ['Chapter Founding', 'Local Founding'], join: ['GPA Required to Join'],
-    members: ['Membership'], phil: ['National Philanthropy'], nick: ['Nickname'], social: ['Social Media'] }, WANT = new Set(Object.values(ROWS).flat());
-  const fslPhoto = (src) => { try { const u = new URL(decode(String(src ?? '')), CHAPTERS); return u.href.startsWith(FSL) && /\.(jpe?g|png|webp)$/i.test(u.pathname) ? u.href : null; } catch { return null; } }; // an image file only (src="" is the page)
-  const insta = (h) => { try { const u = new URL(decode(String(h ?? ''))); return u.protocol === 'https:' && /^(www\.)?instagram\.com$/.test(u.hostname) ? u.href : null; } catch { return null; } };
+    members: ['Membership'], phil: ['National Philanthropy'], nick: ['Nickname'] }, F = Object.keys(ROWS), WANT = new Set([...Object.values(ROWS).flat(), 'Social Media']);
+  const fslPhoto = (src) => { const u = url(src, CHAPTERS); return u?.href.startsWith(FSL) && /\.(jpe?g|png|webp)$/i.test(u.pathname) ? u.href : null; }; // an image file only (src="" is the page)
+  const insta = (h) => { const u = url(h); return u?.protocol === 'https:' && /^(www\.)?instagram\.com$/.test(u.hostname) ? u.href : null; };
   // One chapter from parsed or stored fields: a name and a known council or it's dropped; links re-checked; every field a capped string.
   function chapter(c) {
     const name = cap(c?.name, 120);
     if (!name || !COUNCILS.includes(c.council)) return null;
     const o = { name, council: c.council, photo: fslPhoto(c.photo), insta: insta(c.insta), about: cap(c.about, 2000) };
-    for (const k of ['nick', 'addr', 'members', 'gpa', 'join', 'founded', 'phil']) o[k] = cap(c[k], 120);
+    for (const k of F) o[k] = cap(c[k], 120);
     return o;
   }
+  // Miami's accordion pages: [label, panel] per <span class="accordion-primary__button-label">, the panel up to its </accordion-container-panel>.
+  const accordions = (html) => html.split('<span class="accordion-primary__button-label">').slice(1).map((p) => { const e = p.indexOf('</span>');
+    return e < 0 ? null : [p.slice(0, e), p.slice(e).split('</accordion-container-panel>')[0]]; }).filter(Boolean);
   function chapters(html) {
     html = String(html ?? '');
     const at = COUNCILS.map((k) => [k, html.lastIndexOf(`id="${k}"`)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]), out = [];
     at.forEach(([council, i], n) => {
-      for (const part of html.slice(i, at[n + 1]?.[1]).split('<span class="accordion-primary__button-label">').slice(1)) {
-        const e = part.indexOf('</span>'); if (e < 0) continue;
-        const panel = part.slice(e).split('</accordion-container-panel>')[0], rows = {};
+      for (const [label, panel] of accordions(html.slice(i, at[n + 1]?.[1]))) {
+        const rows = {};
         for (const [, k, v] of panel.matchAll(/<td[^>]*>\s*<strong>([\s\S]*?)<\/strong>\s*<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>/g)) {
           const key = plainText(k, 60).replace(/\s*:$/, '');
           if (WANT.has(key)) rows[key] ??= v;
         }
         const row = (k) => ROWS[k].map((x) => plainText(rows[x], 300)).find((v) => v && !/^n\/?a$/i.test(v)) || '';
-        const c = chapter({ name: plainText(part.slice(0, e), 200), council, photo: (/<img[^>]*\ssrc="([^"]*)"/.exec(panel) || [])[1],
+        const c = chapter({ name: plainText(label, 200), council, photo: (/<img[^>]*\ssrc="([^"]*)"/.exec(panel) || [])[1],
           about: /<table/i.test(panel) ? plainText(panel.split(/<table/i)[0], 3000).replace(/^About Us\s*/i, '').replace(/\S+@\S+/g, '').replace(/\s+/g, ' ').trim() : '', // no table: not a real panel
           insta: [...String(rows['Social Media'] ?? '').matchAll(/href="([^"]*)"/g)].map((m) => insta(m[1])).find(Boolean),
-          ...Object.fromEntries(['nick', 'addr', 'members', 'gpa', 'join', 'founded', 'phil'].map((k) => [k, row(k)])) });
+          ...Object.fromEntries(F.map((k) => [k, row(k)])) });
         if (c) out.push(c);
       }
     });
     return out;
   }
   const chaptersOk = (a) => (Array.isArray(a) ? a.map(chapter).filter(Boolean) : null);
-  // Business and professional frats: the club directory's Registered Student Organizations named with two or three Greek letters, in a
-  // professional category, without "Honor", that aren't a social chapter. tag: "Business" (Business or Accounting, not Engineering), else the field.
+  // Business and professional frats: the directory's RSOs with a Greek-letter name in a professional category, no "Honor", not social.
   const GW = 'alpha|beta|gamma|delta|epsilon|zeta|eta|theta|iota|kappa|lambda|mu|nu|xi|omicron|pi|rho|sigma|tau|upsilon|phi|chi|psi|omega', GREEK_NAME = new RegExp(`^(?:${GW})\\s+(?:${GW})\\b`, 'i');
   const proGreek = (cl, chs) => {
     const social = new Set((chs || []).map((c) => norm(c.name)));
@@ -368,17 +348,13 @@
   // Rec page: <toggle-campus-panel panel-title="Fall Semester"> (and Spring), each a list of sport names.
   const imRec = (html) => [...String(html ?? '').matchAll(/<toggle-campus-panel[^>]*panel-title="(Fall|Spring) Semester"[^>]*>([\s\S]*?)<\/toggle-campus-panel>/g)]
     .flatMap(([, sem, body]) => [...body.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].filter(([, li]) => !/<(ul|ol|strong)\b/i.test(li)).map(([, li]) => im({ name: plainText(li, 80), sem }))).filter(Boolean); // a note or nested list isn't a sport
-  // Ice page: one accordion per league (its levels are the <strong> labels in its list), Curling named only in the text, and registration lines
-  // ("<strong>Spring:</strong> Monday, November 16, 2026 – Friday January 29, 2027") under "Registration Dates".
+  // Ice page: one accordion per league (levels: its <strong> labels) and "<strong>Spring:</strong> <dates>" lines under Registration Dates.
   function imIce(html) {
     html = String(html ?? '');
     const r = html.search(/Registration Dates/i), reg = {};
     if (r >= 0) for (const [, k, v] of html.slice(r).matchAll(/<li>\s*<strong>\s*(Fall|Spring):?\s*<\/strong>([\s\S]*?)<\/li>/g)) reg[k.toLowerCase()] ??= plainText(v, 200).replace(/^:\s*/, '');
-    const out = html.split('<span class="accordion-primary__button-label">').slice(1).map((part) => {
-      const e = part.indexOf('</span>'); if (e < 0) return null;
-      const panel = part.slice(e).split('</accordion-container-panel>')[0];
-      return im({ name: plainText(part.slice(0, e), 80), levels: [...panel.matchAll(/<li>\s*<strong>([\s\S]*?)<\/strong>/g)].map(([, l]) => plainText(l, 60).replace(/\s*:$/, '')), ...reg });
-    }).filter(Boolean);
+    const out = accordions(html).map(([label, panel]) => im({ name: plainText(label, 80),
+      levels: [...panel.matchAll(/<li>\s*<strong>([\s\S]*?)<\/strong>/g)].map(([, l]) => plainText(l, 60).replace(/\s*:$/, '')), ...reg })).filter(Boolean);
     // ponytail: Curling has no accordion on Miami's page, only a mention; add it from the text until it gets one.
     if (out.length && /\bcurling\b/i.test(plainText(html, 1e6)) && !out.some((x) => /curling/i.test(x.name))) out.push(im({ name: 'Curling', ...reg }));
     return out;

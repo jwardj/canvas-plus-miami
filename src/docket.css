@@ -1,15 +1,17 @@
 /* Docket, dressed like miamioh.edu: a Miami Red band, Georgia headlines over a plain sans, square corners, white panels with Light Tan bands,
-   solid red buttons with Miami's offset outline. Official brand hexes only (miamioh.edu/brand/style). Corn Yellow is the one emphasis: what's next. */
+   solid red buttons with Miami's offset outline. Official brand hexes only (miamioh.edu/brand/style). Corn Yellow is the one emphasis: what's next.
+   Dark has no brand spec: light-dark()'s second colour, a warm dark off Dark Tan, the red band kept, lighter red for overdue text. */
 :host {
   --red: #c41230;     /* Miami Red: band, the big button, selected filters, today marker */
-  --bg: #fff;         /* White: panel, as on miamioh.edu */
-  --band: #edece2;    /* Light Tan: the campus band and the map's heaviest day, as Miami's section bands */
-  --ink: #000;        /* Black: text */
-  --ink-2: #666666;   /* Medium Gray: secondary text, 5.7:1 on white, 4.8:1 on Light Tan */
-  --rule: #ccc9b8;    /* Medium Tan: dividers, control borders */
-  --mark: #fde778;    /* Corn Yellow: next-up highlighter */
-  --bad: #ad102a;     /* Accent Red: overdue, missing, errors */
-  --focus: #3e5468;   /* Slate Blue: focus ring */
+  --bg: light-dark(#fff, #1c1a17);         /* White: panel, as on miamioh.edu */
+  --band: light-dark(#edece2, #262320);    /* Light Tan: the campus band and the map's heaviest day, as Miami's section bands */
+  --ink: light-dark(#000, #faf9f7);        /* Black: text */
+  --ink-2: light-dark(#666666, #ccc9b8);   /* Medium Gray: secondary text, 5.7:1 on white, 4.8:1 on Light Tan */
+  --rule: light-dark(#ccc9b8, #423d36);    /* Medium Tan: dividers, control borders */
+  --mark: light-dark(#fde778, #6b5a1e);    /* Corn Yellow: next-up highlighter */
+  --bad: light-dark(#ad102a, #f4a0aa);     /* Accent Red: overdue, missing, errors */
+  --focus: light-dark(#3e5468, #fde778);   /* Slate Blue: focus ring */
+  --et: light-dark(var(--red), var(--ink)); /* event titles */
   --serif: Georgia, "Times New Roman", serif; /* miamioh.edu's own headline face */
   all: initial;
   color-scheme: light;
@@ -20,11 +22,8 @@
   color: var(--ink);
   container-type: inline-size; /* two columns go by Docket's own width, not the window's */
 }
-/* Dark has no brand spec: a warm dark off Dark Tan, the red band kept, lighter red for overdue text. */
-@media (prefers-color-scheme: dark) {
-  :host(:not([data-theme="light"])) { --bg: #1c1a17; --band: #262320; --ink: #faf9f7; --ink-2: #ccc9b8; --rule: #423d36; --bad: #f4a0aa; --focus: #fde778; --mark: #6b5a1e; --et: var(--ink); color-scheme: dark; }
-}
-:host([data-theme="dark"]) { --bg: #1c1a17; --band: #262320; --ink: #faf9f7; --ink-2: #ccc9b8; --rule: #423d36; --bad: #f4a0aa; --focus: #fde778; --mark: #6b5a1e; --et: var(--ink); color-scheme: dark; }
+@media (prefers-color-scheme: dark) { :host(:not([data-theme="light"])) { color-scheme: dark; } }
+:host([data-theme="dark"]) { color-scheme: dark; }
 
 * { box-sizing: border-box; }
 .docket { background: var(--bg); border: 1px solid var(--rule); border-top: 0; padding: 0 24px; max-width: 920px; }
@@ -206,7 +205,7 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .ev > .main:first-child { grid-column: 1 / -1; } /* no photo and no club: text takes the row */
 .et { font-variant-numeric: tabular-nums; color: var(--ink); }
 .tags span + span::before { content: ", "; margin-left: -8px; } /* gap 8px in .meta: "Food provided, Career" */
-.etitle { align-self: flex-start; max-width: 100%; color: var(--et, var(--red)); font-weight: 600; text-decoration: none; }
+.etitle { align-self: flex-start; max-width: 100%; color: var(--et); font-weight: 600; text-decoration: none; }
 .ics, .ask { color: var(--ink-2); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 2px; }
 :is(.ics, .ask):hover { text-decoration-color: currentColor; }
 button.ics { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }

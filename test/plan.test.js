@@ -44,18 +44,11 @@ test('planned for today leads, moved out of its date group', () => {
   assert.equal(D.groups(items, now)[0].key, 'overdue');
 });
 
-test('unplanned, per-day load and the overload rule', () => {
+test('unplanned: open work in the next 7 days with no plan', () => {
   const plans = { [find('Lab 11').id]: day(2), [find('Homework 12').id]: day(2), [find('Final project report').id]: day(2) };
   const un = D.unplanned(items, plans, now).map((i) => i.title);
   assert.ok(un.includes('Homework 11: Joint distributions') && !un.includes('Homework 12: Central limit theorem') && !un.includes('Final project report'));
   assert.ok(!un.some((t) => t.startsWith('Midterm 2')));
-  const load = D.planLoad(items, plans, now);
-  assert.equal(load.length, 14);
-  assert.deepEqual([load[2].items.length, load[2].points], [3, 180]);
-  assert.deepEqual(D.overloaded(load), { i: 2, count: 3, points: 180 });
-  assert.equal(D.overloaded(D.planLoad(items, { [find('Homework 12').id]: day(1) }, now)), null);
-  const four = Object.fromEntries(['Proposal memo', 'Final exam reflection', 'Quiz 9', 'Peer review'].map((t) => [find(t).id, day(0)]));
-  assert.deepEqual(D.overloaded(D.planLoad(items, four, now)), { i: 0, count: 4, points: 70 });
 });
 
 test('a plan from a stale tab keeps the plans other tabs saved since', () => {

@@ -1,5 +1,4 @@
-// Service worker. Two jobs: fetch Miami's two public event calendars, Miami Central's club directory, Miami's Greek chapters page and Miami Rec's two intramurals pages, no cookies (here, not in the page:
-// Miami Central doesn't allow cross-origin reads), and show opt-in reminders from the dashboard's short list (chrome.storage.local only).
+// Service worker: fetches Miami's public campus pages with no cookies (Miami Central allows no cross-origin reads) and shows opt-in reminders.
 importScripts('docket.js', 'campus.js');
 
 const store = chrome.storage.local;
@@ -19,8 +18,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   }
 });
 
-// Miami Central's club directory (~4 MB), Miami's Greek chapters page and Miami Rec's intramurals pages: public pages fetched at most daily, kept parsed in
-// chrome.storage.local and searched in the page (no keyword is ever sent). The stored copy is re-checked on read; a failed fetch falls back to an older copy.
+// Club, chapter and intramurals pages: fetched at most daily, kept parsed in chrome.storage.local (re-checked on read; an older copy on failure).
 const LISTS = { clubs: [Campus.CLUBS, Campus.clubs, Campus.clubsOk], chapters: [Campus.CHAPTERS, Campus.chapters, Campus.chaptersOk],
   imrec: [Campus.IM_REC, Campus.imRec, Campus.imOk], imice: [Campus.IM_ICE, Campus.imIce, Campus.imOk] };
 async function cached(key, url, parse, ok) {
@@ -43,7 +41,6 @@ chrome.storage.onChanged.addListener((c, area) => {
 });
 
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'docket:remind') check().catch((e) => console.error(e)); });
-
 async function check() {
   const { remind, rlist, rsent: raw } = await store.get(['remind', 'rlist', 'rsent']), rsent = Docket.plain(raw), now = Date.now();
   if (!remind) return forget(); // off: whatever a racing push left behind goes too
