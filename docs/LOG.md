@@ -913,3 +913,32 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - I built it myself instead of launching frontend-developer, because it was about 40 lines in two files I already had open.
   - The light screenshot is the Greek life view, because the main view's only change is the Show select. Manifest 0.2.56 → 0.2.57.
 - Next candidates: `## Now` is empty, so the next run (iter 64) gets the full panel and a new sweeping goal; Count and view trust.
+
+## Iteration 64: Each thing once, list higher, overdue counts that agree (2026-12-14 10:06)
+- Why: `## Now` was empty, apart from leftovers that Josh has to decide, so this run used the full panel. ux64 #1-#3 and ui64 #1-#2 found the same task 3-4 times above the list and the list starting about 940-980px down. ux64 #2 found the headline saying 3 overdue while Missing said 5. QA found wrong data in shipped work, which jumped the queue: qa64 #1 Peek put an exam a day early, qa64 #2 midnight Miami Central events moved to the evening before outside Eastern time, and qa64 #3 titles were cut at "2:1". Riders: qa64 #5, review64 #1 #2 #4.
+- Shipped:
+  - The "Next 24 hours" line and the "then:" line are gone, so the work list starts about 100px higher. The "Overdue" group is now "Can still turn in".
+  - "Do this now" never picks an in-person exam. The exam gets its own line instead: "ECE 287 Final Exam starts in 2 h: 10 AM, Benton 102", or "is on now: until 12 PM, Benton 102" once it has started.
+  - The headline reads "5 overdue, 3 can still be turned in" and matches the Missing tab, ticked rows and search included.
+  - Peek dates exams right ("Starts: Tue, Dec 15, 12:00 AM", "All day"). Midnight campus events stay all day on any laptop time zone. Titles split only at ": ".
+- Checks:
+  - Tests 196→197, all pass. src 2007→2000 lines.
+  - ui-designer passed checks 1-3; slop 2→2.
+  - qa-expert passed checks 1 and 4-6 and failed 2 and 3:
+    - a running in-person exam had no line;
+    - the headline didn't match the tab with ticked rows or a search;
+    - a flagged item not yet due read "none can still be turned in";
+    - the time-zone tests on Windows might not have run in LA.
+  - ui-designer also flagged "Overdue 3" sitting under "5 overdue".
+  - The fix round fixed all five (tests pin TZ inside the child and assert the offset). I re-ran the tests and read all three shots; the reviewers weren't re-run.
+  - a11y: nothing new to focus; the exam line is plain text in reading order.
+- Screens: docs/screens/iter-64-light.png, iter-64-dark.png, iter-64-narrow.png
+- Decided without Josh:
+  - The 3.75 h old lock (06:02) was stale; nothing had changed in 45 min.
+  - Role prompts told each agent to read its role file rather than pasting the text in.
+  - An exam counts as a take-home (still pickable) if its title says take-home or its window is over 4 h.
+  - Peek says "12:00 AM", not "12 AM", to match the row clock format.
+  - Ticked rows count in the headline until the next load, as they do in the Missing tab.
+  - The builder's edits had turned 7 files to CRLF; I put them back to LF before committing.
+  - PM added a `## Josh decides` section to BACKLOG. Manifest 0.2.57 → 0.2.58.
+- Next candidates: Finals map leftovers (roving tabindex, label-in-name, 2-line chips); Contrast (forced colors, dark picked state, `.sq` edge).

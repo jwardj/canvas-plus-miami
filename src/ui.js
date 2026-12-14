@@ -13,7 +13,7 @@
   const wdd = (d) => `${wdFmt.format(d)} ${d.getDate()}`; // "Tue 15"
   const dayName = (d, i) => (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : wdFmt.format(d)); // i: days from today
   const tile = (s) => `<span class="ph tile" aria-hidden="true">${esc(s)}</span>`; // a name on a plain tile, in place of a photo
-  const head = (it) => { const x = D.dropCode(it.title); return x.split(':')[0] || x; }; // "Lab 11 report: ..." -> "Lab 11 report"
+  const head = (it) => D.titleHead(D.dropCode(it.title)); // "Lab 11 report: ..." -> "Lab 11 report"
   function when(it, group) {
     if (!it.due) return '';
     const ev = it.type === 'calendar_event', at = it.allDay ? 'All day' : time(it.due, ev);
@@ -25,7 +25,7 @@
     const cls = `when${group === 'overdue' && (!open || cw) ? ' bad' : ''}`; // still accepted: red only when it closes today
     const rel = open ? (it.lockAt ? `closes ${cw ? `${cw} ` : ''}${D.dayAt(it.lockAt, t)}` : 'no close date')
       : it.due && !it.allDay && !it.done && it.type !== 'calendar_event' && (group === 'overdue' || it.due >= t) ? D.relative(it.due, t) : '';
-    const full = it.due && `${open ? `${D.relative(it.due, t)}, due ` : ''}${date(it.due)}, ${time(it.due)}`;
+    const full = it.due && `${open ? `${D.relative(it.due, t)}, due ` : ''}${D.fullAt(it.due)}`;
     return rel ? `<span class="${cls}" title="${esc(full)}">${esc(rel)}<span class="sr">, ${esc(full)}</span></span>` : `<span class="${cls}">${esc(when(it, group))}</span>`;
   }
   const ago = (ms, m = Math.round(ms / 6e4)) => (m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`);
@@ -68,7 +68,7 @@
     state.sev = C ? C.fromSaved(localStorage.getItem('docket:saved-ev'), now()) : []; // saved campus events, pruned on load
     const keepSaved = () => localStorage.setItem('docket:saved-ev', JSON.stringify(state.sev));
     if (C) keepSaved();
-    if (state.kind === 'saved' && !state.sev.length) state.kind = ''; // nothing left to show under "Saved"
+    if (state.kind === 'saved' ? !state.sev.length : !C?.KINDS.some((k) => k.k === state.kind)) state.kind = ''; // nothing saved, or a filter since removed: all events
     try { const c = JSON.parse(sessionStorage.getItem('docket:campus') || 'null'), evs = C?.fromCache(c?.events); if (evs && D.okAt(c.at, +now())) Object.assign(state, { cev: evs, cdates: C.fromCache(c.dates) || [], cat: c.at, cpartial: c.partial }); } catch { /* refetch */ }
 
     // Campus events: public Miami calendars, refreshed at most hourly (they change slowly).
@@ -224,7 +224,6 @@
       return `<p class="free">${esc(`${dn(g)}${j > i ? ` to ${dn(gs[j])}` : ''}: free`)}</p>`;
     }
     const ticking = (l) => l.map((i) => (i.id in state.saving ? { ...i, done: state.saving[i.id] } : i)); // a tick counts before Canvas answers
-    const nm = (i) => (D.isExam(i) ? D.examName(i) : D.dropCode(i.title)); // qa51 #5: "Read Ch. 4, 5, and 6: answer questions" stays whole
     // Finals map: 14 day buttons (aria-pressed filters the list): exam blocks over open work chips, taller with more points; the heaviest says so.
     function mapHtml(ds, t) {
       const bf = new Map(D.board({ row: ds }, ticking(state.items), t).map((b) => [b.e, b]));
@@ -413,8 +412,8 @@
       const it = state.peek && state.items.find((i) => i.id === state.peek);
       if (!it) return (state.peek = null, '');
       const got = det.get(it.id), d = got?.d && D.detail(got.d, it), saving = it.id in state.saving, done = saving ? state.saving[it.id] : it.done, ev = it.type === 'calendar_event';
-      const at = (x) => `${date(x)}, ${time(x)}`, pts = it.points ?? d?.points, status = D.statusText(it, d, t);
-      const facts = [['Due', it.due ? at(it.due) : 'No due date'], ['Closes', it.lockAt ? at(it.lockAt) : ev ? '' : 'No close date'], ['Points', pts ? `${D.r2(pts)}` : ''],
+      const pts = it.points ?? d?.points, status = D.statusText(it, d, t);
+      const facts = [[ev ? 'Starts' : 'Due', it.due ? D.fullAt(it.due, ev, it.allDay) : 'No due date'], ['Closes', it.lockAt ? D.fullAt(it.lockAt) : ev ? '' : 'No close date'], ['Points', pts ? `${D.r2(pts)}` : ''],
         ['Submit', d?.types.join(', ')], ['Status', ev || it.type === 'planner_note' ? '' : status], ['Files', d?.files.join(', ')]].filter(([, v]) => v);
       const ins = d ? D.clean(d.html, location.origin) : '';
       const body = !detail || !D.detailUrl(it) ? '' : !got ? '<p class="note">Loading the details from Canvas…</p>'
@@ -457,8 +456,9 @@
         .filter((g) => g.items.length || g.evs.length || g.day); // old or closed work lives in Missing
       const gs = mk(sq, fin && !state.q.trim() ? fin.row : null), dg = state.mday ? mk(sq.filter(onDay), null) : gs;
       const where = state.course ? ` in ${esc(labels.get(state.course))}` : '', all = D.summary(state.items, t).week;
+      const ex = D.nextExam(items, t), v = D.views(sq, t, ex, state.keep), ol = D.overdueLine(items, t, v.missing); // one list: the headline counts the Missing tab
       // One clause: the overdue count, else the week. The pick follows it as the card.
-      const sentence = (s.overdue ? ((o) => `<span class="bad">${esc(o[0])}</span>${esc(o[1])}`)(D.overdueLine(items, t))
+      const sentence = (ol.length ? `<span class="bad">${esc(ol[0])}</span>${esc(ol[1])}`
         : state.loading && !state.at ? 'Loading your Canvas work…' : D.headline(s, where)) + (state.course ? ` <span class="all">${all !== s.week ? `(${all} in all courses) ` : ''}<button type="button" data-act="all">Show all</button></span>` : '');
       byCourse = new Map(state.people.map((c) => [String(c.id), c]));
       const plan = state.planKey && (walkIds.length || state.walk) ? `<button type="button" data-act="plan" aria-controls="dk-walkbox" aria-expanded="${!!state.walk}">Plan the rest (${walkIds.length})</button>` : '';
@@ -470,7 +470,6 @@
           <ul>${cap(g, top).map((it) => row(it, g.key, top && it.id === top.id, t)).join('')}${cap(g, top).length < g.items.length ? `<li><button type="button" class="morerows" data-act="week-all">Show all ${g.items.length}</button></li>` : ''}</ul>
         </details>`);
       // Views: one tab row under the big button, each with its count (search and course filter apply). All is the groups; a tab with nothing hides.
-      const ex = D.nextExam(items, t), v = D.views(sq, t, ex, state.keep);
       const tabs = [['all', 'All', gs.flatMap((g) => g.items), ''], ['before', ex && `Before ${xname(ex)}`, v.before, 'planned'], ['missing', 'Missing', v.missing, 'overdue'], ['done', 'Done', v.done, 'done']]
         .filter(([k, l, x]) => k === 'all' || (l && x.length)), vt = tabs.find(([k]) => k === state.view) || tabs[0]; state.view = vt[0];
       const tabHtml = `<div class="tabs" role="tablist" aria-label="Show">${tabs.map(([k, l, x]) => `<button type="button" role="tab" id="dk-t-${k}" data-act="view-${k}" aria-controls="dk-view" aria-selected="${k === state.view}" tabindex="${k === state.view ? 0 : -1}">${esc(l)} <span class="n">${x.length}</span></button>`).join('')}</div>`;
@@ -481,16 +480,13 @@
       const pc = listed ? D.perCourse(ticking(state.items), t, state.target, fall ? Math.max(7, fall.row.length) : 7, new Set([...state.keep, ...Object.keys(state.saving)])).map((c) => ({ ...c, code: labels.get(String(c.id)) ?? c.code })) : [], inList = new Set(pc.map((c) => String(c.id)));
       const cs = pc.concat(listed ? state.people.filter((c) => !inList.has(String(c.id))).map((c) => ({ id: c.id, code: labels.get(String(c.id)) ?? c.code, score: null })) : [])
         .map((c) => ({ ...c, color: colorOf(c.first || { courseId: c.id }) })); // instructors but nothing listed: a block with just the fold, no filter
-      // The next 24 hours: stops by clock ("5 PM Proposal memo 50 pts", "started 5 PM Final Exam"), red within 6 h, each opening Peek; never the pick.
-      const day = listed ? D.next24(items, t).filter((i) => i !== top && i !== ps.exam.get(top) && i !== D.examSoon(items, t)) : [], stop = (i, a = D.stopAt(i, t), ev = i.type === 'calendar_event', st = ev && i.due < t && !(i.end > i.due)) =>
-        `<button type="button" class="stop${a - t <= 6 * 36e5 ? ' bad' : ''}" data-pk="${esc(i.id)}" data-k="${esc(`s24:${i.id}`)}">${esc(`${i.allDay ? 'all day' : `${st ? 'started ' : ''}${D.dayAt(a, t, ev)}`} ${nm(i)}${st ? '' : i.due < t ? ' closes' : i.points ? ` ${+i.points} pts` : ''}`)}</button>`;
       // The card: the pick's title in the headline area, then course, points and why it's first; Open (the one red block), Mark done (the rows' own save), Not now.
       const soon = listed && D.examSoon(items, t), soonP = soon && soon !== top && soon !== ps.exam.get(top) ? `<p class="soon" style="--c:${esc(colorOf(soon))}"><b>${esc(xname(soon))}</b> ${esc(D.soonText(soon, t))}</p>` : '';
-      const card = top ? `<div class="now" role="group" aria-labelledby="dk-now"><p class="nt" id="dk-now">Do this now: <b>${esc(nm(top))}</b></p>
+      const card = top ? `<div class="now" role="group" aria-labelledby="dk-now"><p class="nt" id="dk-now">Do this now: <b>${esc(D.isExam(top) ? D.examName(top) : D.dropCode(top.title))}</b></p>
         <p class="nw">${esc(`${lab(top)}${top.points ? `, ${+top.points} pts` : ''}. ${D.reason(top, t, ps.exam.get(top))}.`)}</p>
         <p class="na">${top.url ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(top.url)}">Open<span class="sr"> ${esc(top.title)}</span></a></span>` : ''}
         ${top.type === 'calendar_event' ? '' : `<label class="chk"><input type="checkbox" data-pd="${esc(top.id)}" data-k="${esc(`now-done:${top.id}`)}" ${top.id in state.saving ? 'checked aria-disabled="true"' : ''}> Mark done</label>`}
-        ${then ? `<button type="button" data-act="skip" data-skip="${esc(top.id)}">Not now</button>` : ''}</p>${then ? `<p class="nw">${esc(`then: ${nm(then)}`)}</p>` : ''}</div>` : '';
+        ${then ? `<button type="button" data-act="skip" data-skip="${esc(top.id)}">Not now</button>` : ''}</p></div>` : '';
       const side = campusHtml(t);
       canvasSide?.(!state.cshow && !(state.error && !state.items.length)); // Canvas's own sidebar: back when the student asks, or when Docket has nothing to show (then no toggle)
       app.innerHTML = `<section class="docket" aria-label="Docket: everything due">
@@ -505,7 +501,6 @@
         <div class="cols">${peekHtml(t)}<div class="work">
         ${state.error ? `<p class="error" role="alert">${esc(state.error)}</p>` : ''}
         ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>${soonP}${card}${listed ? mapHtml(ds, t) : ''}${finHtml(cs, t, fall && D.dateOf(D.ymdDate(fall.row.at(-1).day)), plan)}
-        ${day.length ? `<p class="day24" role="group" aria-labelledby="dk-24"><span id="dk-24">Next 24 hours:</span> ${day.map((i) => stop(i)).join(', ')}</p>` : ''}
         ${walkHtml(t)}
         ${state.at ? tabHtml : ''}
         ${state.mpartial ? '<p class="note">Some overdue work couldn\'t load. Refresh to try again.</p>' : ''}
@@ -620,19 +615,18 @@
     shadow.addEventListener('click', (e) => {
       if (e.target.getAttribute?.('aria-disabled') === 'true') return e.preventDefault(); // saving checkbox, or Refresh while loading
       const act = e.target.closest?.('[data-act]')?.dataset.act || '';
-      const tt = e.target.closest?.('a.title'), pk = e.target.closest?.('[data-pk]')?.dataset.pk; // a plain click (or Enter) on a row title peeks; Ctrl/Cmd, Shift and middle click still open Canvas
-      if (pk) return openPeek(pk); // a stop on the 24-hour line
+      const tt = e.target.closest?.('a.title'); // a plain click (or Enter) on a row title peeks; Ctrl/Cmd, Shift and middle click still open Canvas
       if (tt && !e.button && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); return openPeek(tt.closest('.row').dataset.row); }
       if (act === 'peek-close') closePeek();
       if (act.startsWith('view-')) view(act.slice(5));
       if (act === 'cside') { state.cshow = !state.cshow; try { localStorage.setItem('docket:canvas-side', state.cshow ? '1' : ''); } catch { /* storage blocked: this page only */ } render(); }
       if (act === 'refresh') { state.weekAll = false; refresh(); refreshCampus(true); }
       if (act.startsWith('cv-')) cview(act.slice(3));
-      if (act.startsWith('ck-')) { const k = act.slice(3); state.ckind = state.ckind === k && !state.gk && !state.sp ? '' : k; state.gk = state.sp = false; state.cn = 30; render(); sayCount(); }
+      if (act.startsWith('ck-')) { const k = act.slice(3); state.ckind = state.ckind === k ? '' : k; state.gk = state.sp = false; state.cn = 30; render(); sayCount(); }
       if (act === 'greek') { state.gk = !state.gk; state.sp = false; state.ckind = ''; state.cn = 30; render(); sayCount(); by('act', act)?.focus(); if (state.gk) { loadList('ch'); loadList('cl'); } }
       if (act === 'sports' || act.startsWith('st-')) { if (act === 'sports') state.sp = !state.sp; else state.st = act.slice(3); state.gk = false; state.ckind = ''; state.cn = 30; render(); sayCount(); by('act', act)?.focus();
         if (state.sp) loadList('cl'); if (state.sp && state.st === 'im') { loadList('imrec'); loadList('imice'); } }
-      if (act.startsWith('sem-')) { state.sem = act.slice(4); state.cn = 30; render(); by('act', act)?.focus(); say(`${state.sem}: ${shadow.querySelectorAll('.im > li').length} intramurals`); }
+      if (act.startsWith('sem-')) { state.sem = act.slice(4); state.cn = 30; render(); sayCount(); by('act', act)?.focus(); }
       if (act.startsWith('gk-')) { const k = act.slice(3); state.gkind = state.gkind === k ? '' : k; state.cn = 30; render(); sayCount(); }
       if (act === 'cmore') { state.cn += 30; render(); shadow.querySelectorAll('.club')[state.cn - 30]?.querySelector('a, button')?.focus(); } // first newly shown card
       const mis = e.target.closest?.('[data-k^="mis:"]')?.dataset.k.slice(4);

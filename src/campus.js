@@ -16,8 +16,9 @@
   const standouts = (evs, n = 3, bad = new Set()) => evs.filter((e) => e.photo && !bad.has(e.photo)).sort((a, b) => b.kinds.includes('food') - a.kinds.includes('food') || a.start - b.start).slice(0, n);
   const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
   const nextDay = (d) => { const x = startOfDay(d); x.setDate(x.getDate() + 1); return x; }; // the next calendar midnight (a DST day is 23 or 25 h)
-  // Miami Central has no all-day flag: a 12:00 AM start with no end (or a midnight end) is all day. Localist says all_day itself.
-  const midnight = (d) => d && d.getHours() === 0 && d.getMinutes() === 0;
+  // Miami Central has no all-day flag: a 12:00 AM Oxford start with no end (or a midnight end) is all day, on any laptop zone. Localist says all_day itself.
+  const wall = (d) => new Date(+d + nyOff(+d)), midnight = (d) => d && !(wall(d).getUTCHours() || wall(d).getUTCMinutes()); // wall: Eastern, read as UTC
+  const eday = (d) => { const w = wall(d); return new Date(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate()); }; // its Oxford date, local midnight
   const isAllDay = (e, start = new Date(e.start), end = e.end ? new Date(e.end) : null) => !!e.allDay || (e.src !== 'mu' && midnight(start) && (!end || midnight(end)));
   const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const iso = (d) => (d && !isNaN(d) ? d.toISOString() : null);
@@ -86,8 +87,9 @@
       else ev[key] = value;
     }
     function add(e) {
-      const s = icsDate(e.DTSTART), f = icsDate(e.DTEND);
+      let s = icsDate(e.DTSTART), f = icsDate(e.DTEND);
       if (!s || isNaN(s.date)) return;
+      if (!s.allDay && midnight(s.date) && (!f || midnight(f.date))) { s = { date: eday(s.date), allDay: true }; f = f && { date: eday(f.date) }; } // the day itself, as Localist's copy
       let end = f && f.date > s.date ? f.date : null; // Miami Central sometimes writes an end before the start
       if (s.allDay && end) end = new Date(+end - 1); // DTEND is exclusive for all-day events
       if ((end || s.date) < from || s.date >= to) return;

@@ -76,7 +76,7 @@ test('events and announcements are never overdue; all-day events are due at end 
 
 // Runs fn's source in a child node with TZ pinned (the parent's zone is fixed at startup). Returns its JSON.
 const inTZ = (tz, fn) => JSON.parse(require('node:child_process').execFileSync(process.execPath,
-  ['-e', `const D = require(${JSON.stringify(require.resolve('../src/docket.js'))}); console.log(JSON.stringify((${fn})(D)))`],
+  ['-e', `process.env.TZ = ${JSON.stringify(tz)}; const D = require(${JSON.stringify(require.resolve('../src/docket.js'))}); console.log(JSON.stringify((${fn})(D)))`],
   { env: { ...process.env, TZ: tz } }).toString());
 
 test('day buckets and runway survive DST (New York)', () => {
@@ -807,10 +807,11 @@ test('iter 51: one ranking (picks): hard closes in 24 h and a running exam by ti
   const wd = (d) => d.toLocaleDateString(undefined, { weekday: 'short' });
   assert.deepEqual(p.slice(0, 6).map((i) => D.reason(i, t(11, 13))), ['Due tonight 5 PM', 'Late window closes tonight 11:59 PM', 'Due tonight 11:59 PM', `Due ${wd(t(12, 9))} 9 AM`,
     `Exam open to ${wd(t(12, 9))} 9 AM`, `Due ${wd(t(13, 9))} 11:59 PM`]);
-  // An exam event takes the lead within 2 h of its start (before work closing later), and while it runs; not 3 h out.
+  // Iter 64: an in-person exam event (2 h, Benton 102, no quiz) is never the pick, before or while it runs: something to work on leads, and the exam keeps its own line.
   assert.equal(D.picks(linked, t(11, 7))[0].title, 'Proposal memo, final draft');
-  assert.deepEqual([D.picks(linked, t(11, 8, 30))[0].title, D.reason(D.picks(linked, t(11, 8, 30))[0], t(11, 8, 30))], ['ECE 287 Final Exam', 'Exam starts 10 AM']);
-  assert.equal(D.picks(items, t(11, 10, 30))[0].title, 'ECE 287 Final Exam'); // no link: still the pick, just no Open
+  for (const h of [8.5, 10.5]) assert.ok(!D.picks(linked, new Date(+t(11, 0) + h * 36e5)).some((i) => i.title === 'ECE 287 Final Exam'));
+  assert.equal(D.examSoon(items, t(11, 8)).title, 'ECE 287 Final Exam');
+  assert.equal(D.soonText(D.examSoon(items, t(11, 8)), t(11, 8)), `starts in 2 h: ${new Date(2026, 11, 11, 10).toLocaleTimeString(undefined, { hour: 'numeric' })}, Benton 102`);
   assert.equal(D.dayAt(new Date(2026, 11, 13), t(11, 13)), `${new Date(2026, 11, 12).toLocaleDateString(undefined, { weekday: 'short' })} midnight`);
 });
 
@@ -860,8 +861,9 @@ test('iteration 33 fix round: same-exam rule, standing floor, all-day and no-end
   // C: an all-day event (due 23:59:59, no end) never leads as an exam starting soon.
   const allDay = { id: 'calendar_event:3', type: 'calendar_event', title: 'Final Exam', allDay: true, due: new Date(2026, 11, 11, 23, 59, 59, 999), end: null, courseId: 7 };
   assert.equal(D.picks([allDay], new Date(2026, 11, 11, 22, 30)).length, 0);
-  // F: a timed exam with no link still leads; one with no end_at runs until start + 3 h.
-  const bare = { id: 'calendar_event:4', type: 'calendar_event', title: 'Final Exam', due: new Date(2026, 11, 11, 9), end: null, url: null, courseId: 7 };
+  // F: a timed in-person exam never leads (iter 64); a take-home one with no end_at runs until start + 3 h.
+  const bare = { id: 'calendar_event:4', type: 'calendar_event', title: 'Take-home Final Exam', due: new Date(2026, 11, 11, 9), end: null, url: null, courseId: 7 };
+  assert.equal(D.picks([{ ...bare, title: 'Final Exam' }], new Date(2026, 11, 11, 8)).length, 0);
   assert.equal(D.picks([bare], new Date(2026, 11, 11, 8))[0], bare);
   assert.equal(D.picks([bare], new Date(2026, 11, 11, 11, 59))[0], bare);
   assert.equal(D.reason(bare, new Date(2026, 11, 11, 11)), 'Exam started 9 AM'); // never a guessed close
@@ -883,19 +885,21 @@ test('iteration 41: overdue triage, still accepted first by close date then poin
   const [g] = D.groups(list, now);
   assert.deepEqual(g.items.map((i) => i.title), ['Tonight, big', 'Closes tonight', 'Closes Sun', 'No close, big', 'No close']);
   assert.deepEqual(g.old.map((i) => i.title), ['Closed']);
-  assert.equal(line(list, now), '5 overdue you can still turn in (80 pts), 2 close tonight.');
-  assert.equal(line(list.slice(0, 2), now), '2 overdue you can still turn in (40 pts).'); // lockAt null: no "tonight"
-  assert.equal(line([list[2]], now), '1 overdue you can still turn in (10 pts).'); // lockAt in 2 days
-  assert.equal(line([list[3], { ...list[0], points: null }], now), '2 overdue you can still turn in (10 pts), 1 closes tonight.');
-  assert.equal(line([list[4]], now), ''); // lockAt past: closed, not counted
-  assert.equal(line([it('One', -1, { points: 1 })], now), '1 overdue you can still turn in (1 pt).');
+  assert.equal(line(list, now), '6 overdue, 5 can still be turned in (80 pts), 2 close tonight.');
+  assert.equal(line(list.slice(0, 2), now), '2 overdue, 2 can still be turned in (40 pts).'); // lockAt null: no "tonight"
+  assert.equal(line([list[2]], now), '1 overdue, 1 can still be turned in (10 pts).'); // lockAt in 2 days
+  assert.equal(line([list[3], { ...list[0], points: null }], now), '2 overdue, 2 can still be turned in (10 pts), 1 closes tonight.');
+  assert.equal(line([list[4]], now), '1 overdue, none can still be turned in.'); // lockAt past: closed, counted as Missing, not as still taken
+  assert.equal(D.views(list, now).missing.length, 6); // iter 64: the headline's count is the Missing tab's
+  assert.equal(line([it('One', -1, { points: 1 })], now), '1 overdue, 1 can still be turned in (1 pt).');
   // "tonight" only for a lock today at or after 5 PM (midnight included); earlier today is "today"
   const day = (h, m = 0) => new Date(2026, 11, 11, h, m);
   assert.deepEqual([D.closeWord(day(17), now), D.closeWord(day(23, 59), now), D.closeWord(new Date(2026, 11, 12), now), D.closeWord(day(16, 59), now), D.closeWord(day(12), now), D.closeWord(new Date(2026, 11, 12, 9), now), D.closeWord(null, now)],
     ['tonight', 'tonight', 'tonight', 'today', 'today', '', '']);
-  assert.equal(line([it('Noon lock', -1, { lockAt: day(12) }), it('Late lock', -1, { lockAt: day(23, 59) })], day(11)), '2 overdue you can still turn in (20 pts), 2 close today.');
+  assert.equal(line([it('Noon lock', -1, { lockAt: day(12) }), it('Late lock', -1, { lockAt: day(23, 59) })], day(11)), '2 overdue, 2 can still be turned in (20 pts), 2 close today.');
   // fixture (Fri 10:30): Lab 12 closes tonight, Lab 10 tomorrow, Homework 11 has no close date, Lab 9 is closed
-  assert.equal(line(items, now), '3 overdue you can still turn in (50 pts), 1 closes tonight.');
+  assert.equal(D.views(items, now).missing.length, 4); // Lab 9, closed, is in Missing too
+  assert.equal(line(items, now), '4 overdue, 3 can still be turned in (50 pts), 1 closes tonight.');
 });
 
 test('iteration 41 riders: course code stripped from exam names; exam-week notices are not exams; one shared quiz pairing', () => {
@@ -1055,7 +1059,7 @@ test('review45 #2: cached ids go through pos (positive integers from numbers or 
   assert.equal(D.readCache(raw({ got: {} }), 1).items[0].got, null);
 });
 
-test('iter 48 views: the next 24 hours by clock, Before the next exam, Missing with old and closed last', () => {
+test('iter 48 views: Before the next exam, Missing with old and closed last', () => {
   const t = new Date(2026, 11, 13, 20), d = (h, day = 13) => new Date(2026, 11, day, h);
   const w = (id, due, x = {}) => ({ id, type: 'assignment', title: id, course: 'C', courseId: 1, due, done: false, ...x });
   const exam = { id: 'exam', type: 'calendar_event', title: 'CHM 141 Final Exam', course: 'C', courseId: 1, due: d(9, 16), end: d(11, 16), done: false };
@@ -1063,7 +1067,6 @@ test('iter 48 views: the next 24 hours by clock, Before the next exam, Missing w
     w('old', new Date(2026, 10, 1, 9)), w('flag', d(21, 14), { missing: true }), { ...exam, id: 'run', title: 'Midterm Exam', due: d(19), end: d(21) }, { ...exam, id: 'long', title: 'Take-home exam', due: d(9), end: d(9, 15) }, exam];
   const ex = D.nextExam(items, t), v = D.views(items, t, ex);
   assert.equal(ex.id, 'exam');
-  assert.deepEqual(D.next24(items, t).map((i) => i.id), ['run', 'night', 'early', 'after6']); // iter 50: to 8 PM tomorrow; flag (9 PM) and long (Tue) fall outside
   assert.deepEqual(v.before.map((i) => i.id), ['late2', 'night', 'early', 'after6', 'flag', 'wed']);
   assert.deepEqual(v.missing.map((i) => i.id), ['late2', 'flag', 'old']);
   assert.deepEqual(D.views(items, t).before, []);
@@ -1104,9 +1107,40 @@ test('examSoon: a timed exam within 12 h gets a countdown line; later, all-day o
   assert.strictEqual(D.examSoon([ev(at(13))], now), null);
   assert.strictEqual(D.examSoon([ev(at(2), { allDay: true })], now), null);
   assert.strictEqual(D.examSoon([{ ...ev(at(2)), type: 'assignment', id: 'a' }], now), null);
-  assert.strictEqual(D.examSoon([ev(at(-1))], now), null);
+  // Iter 64 fix: an in-person exam running now keeps its line (it is never the pick); a running take-home, or one over, does not.
+  const run = ev(at(-0.5), { end: at(1.5), location: 'Benton 102' });
+  assert.strictEqual(D.examSoon([run], now), run);
+  assert.equal(D.soonText(run, now), `is on now: until ${at(1.5).toLocaleTimeString(undefined, { hour: 'numeric' })}, Benton 102`);
+  assert.match(D.soonText(ev(at(-1)), now), /^is on now: started \d+(:\d\d)? [AP]M$/); // no end from Canvas: never a guessed close
+  assert.strictEqual(D.examSoon([ev(at(-1), { title: 'Take-home final exam', end: at(30) })], now), null);
+  assert.strictEqual(D.examSoon([ev(at(-4))], now), null);
   assert.strictEqual(D.examSoon([ev(at(1), { id: 'd', allDay: true }), soon], now), soon); // an earlier all-day exam doesn't hide it (qa62 A)
   assert.match(D.soonText(ev(at(119 / 60)), now), /^starts in 1 h 59 min: /); // qa62 B
   assert.match(D.soonText(ev(at(1)), now), /^starts in 1 h: /);
   assert.match(D.soonText(ev(at(2), { location: '  ' }), now), /M$/);
+});
+
+test('iter 64: Peek dates an event by its own day (midnight starts it), all day says so; titles split only at a colon and space; numeric names render', () => {
+  const r = inTZ('America/New_York', (D) => { const d = new Date('2026-12-15T05:00:00Z');
+    return [D.fullAt(d, true), D.fullAt(d), D.fullAt(new Date(2026, 11, 15, 23, 59, 59, 999), true, true), D.fullAt(new Date(2026, 11, 15, 17)), new Date(2026, 11, 15).getTimezoneOffset()]; });
+  assert.deepEqual(r, ['Tue, Dec 15, 12:00 AM', 'Mon, Dec 14, Midnight', 'Tue, Dec 15, All day', 'Tue, Dec 15, 5:00 PM', 300]); // 300: it really ran on New York time
+  assert.equal(D.titleHead('Read 2:1-3 and respond'), 'Read 2:1-3 and respond');
+  assert.equal(D.titleHead('Lab 11 report: Common-source amplifier'), 'Lab 11 report');
+  const mail = (title) => decodeURIComponent(/subject=([^&]*)/.exec(D.askMail({ title, course: 'ENG 313' }, ['a@b.edu'], 'https://x'))[1]);
+  assert.equal(mail('Read 2:1-3 and respond'), 'ENG 313: Read 2:1-3 and respond');
+  assert.equal(mail('Lab 11 report: Common-source'), 'ENG 313: Lab 11 report');
+  const [n] = D.merge([], [{ id: 1, name: 1, due_at: '2026-12-10T05:00:00Z' }]), t = new Date(2026, 11, 11);
+  assert.equal(n.title, '1');
+  assert.doesNotThrow(() => { D.groups([n, { ...n, id: 'b' }], t); D.picks([n], t); D.search([n], 'x'); D.views([n], t); D.overdueLine([n], t); });
+});
+
+test('iter 64 fix: the headline counts the Missing tab\'s own list (ticks too); flagged missing but due later or undated can still be turned in', () => {
+  const w = (id, due, x = {}) => ({ id, type: 'assignment', title: id, course: 'C', courseId: 1, due, done: false, points: 10, ...x });
+  const list = [w('late', new Date(2026, 11, 10, 9)), w('tick', new Date(2026, 11, 9, 9), { done: true }), w('shut', new Date(2026, 11, 9, 9), { lockAt: new Date(2026, 11, 10) })];
+  const miss = D.views(list, now, null, new Set(['tick'])).missing, line = D.overdueLine(list, now, miss).join('');
+  assert.equal(miss.length, 3); // as ui.js passes it: the tab keeps the ticked row until the next load, so the headline does too
+  assert.equal(line, '3 overdue, 2 can still be turned in (20 pts).');
+  assert.equal(D.overdueLine([w('wed', new Date(2026, 11, 16, 9), { missing: true })], now).join(''), '1 overdue, 1 can still be turned in (10 pts).');
+  assert.equal(D.overdueLine([w('nodate', null, { missing: true })], now).join(''), '1 overdue, 1 can still be turned in (10 pts).');
+  assert.equal(D.groups(list.slice(0, 1), now)[0].label, 'Can still turn in'); // the group under the headline says what it holds
 });

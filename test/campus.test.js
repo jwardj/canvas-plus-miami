@@ -543,3 +543,14 @@ test('sports: a co-ed name and a trailing apostrophe; a note in a Rec list is no
   const rec = C.imRec('<toggle-campus-panel panel-title="Fall Semester"><ul><li>Basketball</li><li><strong>Note:</strong> Free agents welcome</li></ul></toggle-campus-panel>');
   assert.deepEqual(rec.map((x) => x.name), ['Basketball']);
 });
+
+test('iter 64: a Miami Central midnight listing is all day on its Oxford date on a Los Angeles laptop, once beside Localist\'s copy', () => {
+  const src = `process.env.TZ = 'America/Los_Angeles'; const C = require(${JSON.stringify(require.resolve('../src/campus.js'))});
+    const mc =C.fromIcs(['BEGIN:VEVENT', 'DTSTART:20261215T000000', 'UID:a', 'SUMMARY:Reading Day', 'END:VEVENT'].join('\\r\\n'), new Date(2026, 11, 1), new Date(2027, 0, 1));
+    const mu = C.fromLocalist({ events: [{ event: { title: 'Reading Day', status: 'live', event_instances: [{ event_instance: { id: 1, start: '2026-12-15T00:00:00-05:00', all_day: true } }] } }] });
+    const timed = C.fromIcs(['BEGIN:VEVENT', 'DTSTART:20261215T080000Z', 'UID:b', 'SUMMARY:Late', 'END:VEVENT'].join('\\r\\n'), new Date(2026, 11, 1), new Date(2027, 0, 1));
+    const l = C.list([...mc, ...mu], new Date(2026, 11, 14, 9)), s = l[0].start;
+    console.log(JSON.stringify([l.length, l[0].allDay, s.getDay(), s.getDate(), s.getHours(), C.list(timed, new Date(2026, 11, 14, 9))[0].allDay, new Date(2026, 11, 15).getTimezoneOffset()]));`;
+  const r = JSON.parse(require('node:child_process').execFileSync(process.execPath, ['-e', src], { env: { ...process.env, TZ: 'America/Los_Angeles' } }).toString());
+  assert.deepEqual(r, [1, true, 2, 15, 0, false, 480]); // Tue Dec 15, once; 3 AM in Oxford (midnight in LA) stays timed; 480: it really ran in LA
+});
