@@ -248,7 +248,62 @@
   // A safe download name: no path or control characters, no half emoji, "event.ics" when nothing is left.
   const icsName = (title) => `${Array.from(String(title ?? '').replace(/[\\/:*?"<>|\s\p{C}]+/gu, '-')).slice(0, 60).join('').replace(/^[-.]+|[-.]+$/g, '') || 'event'}.ics`;
 
-  const api = { LOCALIST, CENTRAL, DATES, dates, examWeek, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, thumb, match, standouts, notDates, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
+  // Club finder: Miami Central's public directory, one server-rendered page with every group (club_signup?view=all, ~4 MB).
+  // bg.js fetches it with no cookies at most daily; parsing is plain string work here, and searching happens on the device.
+  const MC = 'https://miamicentral.miamioh.edu', CLUBS = `${MC}/club_signup?view=all`;
+  const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+  const decode = (s) => s.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]+);/gi, (m, e) => {
+    if (e[0] !== '#') return ENT[e.toLowerCase()] ?? m;
+    const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : +e.slice(1);
+    return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '';
+  });
+  // HTML -> plain text (scripts and tags dropped, entities decoded, whitespace collapsed), at most n characters. ui.js escapes it.
+  const plainText = (s, n) => decode(String(s ?? '').replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ' ').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, n);
+  // Logos: only Miami Central's own /upload/ files, over https. The default "No image provided" picture and anything else: none.
+  const logo = (src) => { try { const u = new URL(decode(String(src ?? '')), MC); return u.origin === MC && u.pathname.startsWith('/upload/') ? u.href : null; } catch { return null; } };
+  // Chips: the directory's own types and categories folded into the few a student picks by.
+  const CLUB_KINDS = [['Academic', /^academic$/i], ['Arts', /arts and performance|^music$|student media/i], ['Career', /career|business/i], ['Cultural', /cultural/i],
+    ['Faith', /religious/i], ['Greek', /fraternity|sorority|interfraternity|pan-?hellenic/i], ['Service', /service|philanthropy|civic|environmental/i],
+    ['Sports', /club sport|recreation/i], ['Wellness', /health and wellness/i]];
+  const CAMPUS = /^(oxford|regionals?|hamilton|middletown|west chester|luxembourg)$/i;
+  // One club from parsed or stored plain-text fields: id digits and a name or it's dropped; every field a capped string; chips recomputed.
+  const cap = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+  function club(c) {
+    const id = String(c?.id ?? ''), name = cap(c?.name, 120);
+    if (!/^\d{1,12}$/.test(id) || !name) return null;
+    const type = cap(c.type, 120), cats = (Array.isArray(c.cats) ? c.cats : []).map((x) => cap(x, 80)).filter(Boolean).slice(0, 8);
+    return { id, name, type, cats, kinds: CLUB_KINDS.filter(([, re]) => [type, ...cats].some((t) => re.test(t))).map(([k]) => k),
+      logo: logo(c.logo), mission: cap(c.mission, 1500), contact: cap(c.contact, 80) };
+  }
+  // The directory page -> clubs. Each group is an <li class="list-group-item">; fields are read inside it only (the page header has a logo too).
+  function clubs(html) {
+    const out = [];
+    const seen = new Set(); // featured groups are listed twice: the first copy wins
+    for (const li of String(html ?? '').split(/<li class="list-group-item"/).slice(1)) {
+      const get = (re) => (re.exec(li) || [])[1] || '';
+      // "Affiliated Student Organization - Oxford - Health and Wellness, Academic": the type (with its campus), then categories
+      const parts = plainText(get(/<p[^>]*grey-element[^>]*>([\s\S]*?)<\/p>/), 400).split(/\s+-\s+/), n = CAMPUS.test(parts[1] || '') ? 2 : 1;
+      const c = club({ id: get(/id="cb_club_(\d+)"/), name: plainText(get(/<h2[^>]*media-heading[^>]*>([\s\S]*?)<\/h2>/), 400), type: parts.slice(0, n).join(' - '),
+        cats: parts.slice(n).join(' - ').split(','), logo: get(/<img[^>]*class="media-object[^"]*"[^>]*?\ssrc="([^"]*)"/),
+        mission: plainText(get(/<p[^>]*id="club_\d+"[^>]*>([\s\S]*?)<\/p>/), 2000).replace(/^Mission\s*/i, ''), contact: plainText(get(/title="Send a Message to ([^"]*)"/), 200) });
+      if (c && !seen.has(c.id)) { seen.add(c.id); out.push(c); }
+    }
+    return out;
+  }
+  // A stored list (chrome.storage.local): not an array -> null (refetch); every entry rebuilt through club(), bad ones dropped.
+  const clubsOk = (a) => (Array.isArray(a) ? a.map(club).filter(Boolean) : null);
+  // Club search: the query inside the name, type, a category or the mission, compared as norm() text (punctuation, spacing and
+  // curly quotes don't matter, so an event's organizer finds its club). Name hits first; blank matches everything.
+  const findClubs = (list, q, kind = '') => {
+    const s = norm(q), has = (x) => norm(x).includes(s);
+    return list.filter((c) => (!kind || c.kinds.includes(kind)) && (!s || [c.name, c.type, c.mission, ...c.cats].some(has))).sort((a, b) => !s ? 0 : has(b.name) - has(a.name));
+  };
+  // The club's soonest event not started yet (an all-day one counts until its day ends), from the Miami Central feed
+  // (ORGANIZER CN, see fromIcs), matched on the name.
+  const nextMeeting = (c, events, now) => (events || []).filter((e) => e.org && norm(e.org) === norm(c.name) && (e.allDay ? +startOfDay(e.start) + DAY : +new Date(e.start)) > +now)
+    .sort((a, b) => new Date(a.start) - new Date(b.start))[0] || null;
+
+  const api = { LOCALIST, CENTRAL, DATES, MC, CLUBS, CLUB_KINDS: CLUB_KINDS.map(([k]) => k), clubs, clubsOk, findClubs, nextMeeting, dates, examWeek, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, thumb, match, standouts, notDates, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Campus = api;
 })(typeof self !== 'undefined' ? self : globalThis);

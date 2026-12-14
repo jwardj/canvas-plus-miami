@@ -319,3 +319,86 @@ test('https/fromSaved/fromCache: a non-string url (planted array) is dropped, no
   assert.equal(cached[0].url, null); assert.equal(cached[0].photo, null);
   assert.doesNotThrow(() => C.list(C.withSaved(cached, saved), new Date(), 7).forEach((e) => C.toIcs(e))); // what render() does
 });
+
+// Club finder: a synthetic Miami Central directory page (club_signup?view=all markup, made-up groups and people).
+const li = (id, { name = 'Demo Club', src = '/upload/miamioh/2026/demo.png', type = '\n Registered Student Organization - Oxford\n \n - Academic\n ', mission } = {}) => `<li class="list-group-item">
+  <input type="checkbox" id="cb_club_${id}" value="${id}"><img class="media-object media-object--bordered" width="80px" height="80px" alt="x" src="${src}" onError="this.src='/images/listing-default.png'">
+  <h2 class="media-heading header-cg--h4"><a href="https://miamicentral.miamioh.edu/student_community?a=1&club_id=${id}">\n  ${name}\n</a></h2>
+  <p class="h5 media-heading grey-element">${type}</p>
+  ${mission === undefined ? '' : `<p style="display:none" class="noOutlineOnFocus" tabindex="0" id="club_${id}" onclick="x()"> <strong>Mission</strong><br> ${mission} </p>`}
+  Contact: <a title="Send a Message to Pat Example" href="#">Pat Example</a></li>`;
+const page = `<html><img class="media-object" src="/upload/miamioh/MiamiCentralLogo.png"><ul>${[
+  li(101, { name: 'Demo Robotics Team', mission: 'We build <em>robots</em>\n   and   compete.', type: '\n Affiliated Student Organization - Oxford\n \n - Career/Professional, Engineering and Technology Career Cluster\n ' }),
+  li(102, { name: 'Default Logo Society', src: '/images/listing-default.png', type: '\n Club Sport - Oxford\n ' }),
+  li(103, { name: 'Tom &amp; Jerry&#39;s &lt;Fan&gt; Club<script>alert(1)</script>', src: '//evil.example/upload/x.png', mission: 'Fun &amp; games &#x3C;b&#x3E;bold&lt;/b&gt;<script>steal()</script> &bogus; &#0;' }),
+  li(104, { name: 'Bad Src A', src: 'javascript:alert(1)', type: '\n Fraternity &amp; Sorority Organization - Oxford\n - Interfraternity Council\n' }),
+  li(105, { name: 'Bad Src B', src: 'https://evil.example/upload/x.png', type: '\n Student Media - Oxford\n' }),
+  li(106, { name: 'Bad Src C', src: '/upload/../images/x.png', type: '\n Residence Hall Community\n - Health and Wellness\n' }),
+  li('abc', { name: 'No Id' }), li(107, { name: '  ' }),
+  li(101, { name: 'Featured Copy Of 101' }), // the real page repeats featured groups: first copy wins
+].join('')}</ul></html>`;
+
+test('clubs: parses each li; logos only from /upload/ on Miami Central; header logo ignored; bad ids and names skipped', () => {
+  const cs = C.clubs(page);
+  assert.deepEqual(cs.map((c) => c.id), ['101', '102', '103', '104', '105', '106']);
+  const [a, b] = cs;
+  assert.deepEqual(a, { id: '101', name: 'Demo Robotics Team', type: 'Affiliated Student Organization - Oxford', cats: ['Career/Professional', 'Engineering and Technology Career Cluster'],
+    kinds: ['Career'], logo: 'https://miamicentral.miamioh.edu/upload/miamioh/2026/demo.png', mission: 'We build robots and compete.', contact: 'Pat Example' });
+  assert.equal(b.logo, null); // the default "No image provided" picture
+  assert.equal(b.mission, ''); assert.deepEqual(b.cats, []); assert.equal(b.type, 'Club Sport - Oxford');
+  assert.deepEqual(cs.slice(2).map((c) => c.logo), [null, null, null, null]); // protocol-relative, javascript:, another host, ../ out of /upload/
+  assert.equal(cs[5].type, 'Residence Hall Community'); assert.deepEqual(cs[5].cats, ['Health and Wellness']);
+});
+
+test('clubs: names and missions come back as plain text (entities decoded, tags and scripts dropped); ui.js escapes them', () => {
+  const c = C.clubs(page)[2];
+  assert.equal(c.name, "Tom & Jerry's <Fan> Club");
+  assert.equal(c.mission, 'Fun & games <b>bold</b> &bogus;');
+  assert.ok(!/alert|steal/.test(c.name + c.mission));
+  assert.equal(C.clubs(li(1, { name: 'x'.repeat(500), mission: 'y'.repeat(5000) }))[0].name.length, 120);
+});
+
+test('clubs: chips from real types and categories; stored lists re-checked', () => {
+  const cs = C.clubs(page);
+  assert.deepEqual(cs.map((c) => c.kinds), [['Career'], ['Sports'], ['Academic'], ['Greek'], ['Arts'], ['Wellness']]);
+  const mk = (type, cats) => C.clubsOk([{ id: '1', name: 'n', type, cats }])[0].kinds;
+  assert.deepEqual(mk('Registered Student Organization - Oxford', ['Religious Spiritual and Secular', 'Cultural and Diversity']), ['Cultural', 'Faith']);
+  assert.deepEqual(mk('Registered Student Organization - Oxford', ['Panhellenic Association', 'National Pan-Hellenic Council', 'Music']), ['Arts', 'Greek']);
+  assert.deepEqual(mk('x', ['Service and Philanthropy', 'Environmental and Sustainability', 'Recreation', 'Business']), ['Career', 'Service', 'Sports']);
+  assert.equal(C.clubsOk('junk'), null);
+  assert.deepEqual(C.clubsOk([null, 5, { id: '1; x', name: 'a' }, { id: 2, name: '<b>B</b>', logo: 'javascript:x', cats: 'no' }]),
+    [{ id: '2', name: '<b>B</b>', type: '', cats: [], kinds: [], logo: null, mission: '', contact: '' }]);
+});
+
+test('clubs: search on name, category and mission (name hits first), with a chip', () => {
+  const cs = C.clubs(page);
+  assert.deepEqual(C.findClubs(cs, 'robot').map((c) => c.id), ['101']);
+  assert.deepEqual(C.findClubs(cs, 'ENGINEERING').map((c) => c.id), ['101']); // category
+  assert.deepEqual(C.findClubs(cs, 'games').map((c) => c.id), ['103']); // mission
+  assert.equal(C.findClubs(cs, ' ').length, 6);
+  assert.deepEqual(C.findClubs(cs, '', 'Greek').map((c) => c.id), ['104']);
+  assert.deepEqual(C.findClubs([{ name: 'Zed', cats: [], mission: 'about chess', kinds: [] }, { name: 'Chess Club', cats: [], mission: '', kinds: [] }], 'chess').map((c) => c.name), ['Chess Club', 'Zed']);
+});
+
+test('nextMeeting: soonest upcoming Miami Central event whose organizer is the club; past ones ignored', () => {
+  const club = { name: 'Demo Robotics Team' }, e = (id, org, start) => ({ id, org, start: new Date(start).toISOString() });
+  const evs = [e('past', 'Demo Robotics Team', 2026, 11, 10), e('later', 'demo robotics  team', '2026-12-20T18:00'), e('soon', 'Demo Robotics Team', '2026-12-15T19:00'),
+    e('other', 'Chess Club', '2026-12-12T10:00'), e('noorg', '', '2026-12-12T10:00')];
+  assert.equal(C.nextMeeting(club, evs, now).id, 'soon');
+  assert.equal(C.nextMeeting({ name: 'Nobody' }, evs, now), null);
+  assert.equal(C.nextMeeting(club, null, now), null);
+});
+
+test('clubs: the dev fixture page parses (36 groups, 5 with an organizer in the fixture feed)', () => {
+  const cs = C.clubs(F.clubPage()), orgs = new Set(C.fromIcs(F.campus(now).ics, from, to).map((e) => e.org));
+  assert.equal(cs.length, 36);
+  assert.equal(cs.filter((c) => orgs.has(c.name)).length, 5);
+});
+
+test('clubs: an event organizer with other punctuation or spacing still finds its club; all-day events count until their day ends', () => {
+  const cs = C.clubs(page);
+  for (const q of ['Demo Robotics Team.', 'demo  robotics   team', 'Tom & Jerry’s']) assert.equal(C.findClubs(cs, q).length, 1, q);
+  const club = { name: 'Demo Robotics Team' }, day = (d) => ({ id: d, org: 'Demo Robotics Team', allDay: true, start: new Date(2026, 11, d).toISOString() });
+  assert.equal(C.nextMeeting(club, [day(10), day(11), day(12)], now).id, 11); // today (10:30) still counts; yesterday doesn't
+  assert.equal(C.nextMeeting(club, [day(11)], new Date(2026, 11, 12, 0, 0)), null);
+});

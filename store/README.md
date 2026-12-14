@@ -32,7 +32,7 @@ Before step 4, load it unpacked once (chrome://extensions > Developer mode > Loa
 > - What changed since you last looked: new work, moved due dates, new grades and feedback.
 > - Search, filters and Peek, to read an item without leaving the list.
 > - Optional desktop reminders 24 hours and 3 hours before unsubmitted work is due.
-> - For Miami University students: campus events in their own column beside your work, with search, photos, food, clubs, sports and arts, "Add to calendar" and Save.
+> - For Miami University students: campus events in their own column beside your work, with search, photos, food, clubs, sports and arts, "Add to calendar" and Save, plus a club finder: search every group on Miami Central by name, category or mission, see its next event, and open its page.
 >
 > On a laptop, Docket hides Canvas's own To Do sidebar, which repeats the same work, so the list gets the width. "Show Canvas sidebar" brings it back.
 >
@@ -44,11 +44,11 @@ Before step 4, load it unpacked once (chrome://extensions > Developer mode > Loa
 
 - **Single purpose:** Show a student everything due across their Canvas courses in one list on the Canvas dashboard, with their school's public campus events beside it.
 - **Permission justifications:**
-  - `storage`: remembers the student's settings, saved events, and (only if they turn reminders on) the list of upcoming work that reminders are built from, on this device.
+  - `storage`: remembers the student's settings, saved events, Miami Central's public club directory (refreshed at most once a day), and (only if they turn reminders on) the list of upcoming work that reminders are built from, on this device.
   - `alarms`: schedules the optional reminders 24 hours and 3 hours before unsubmitted work is due.
   - `notifications`: shows those reminders.
   - Content script on `https://*.instructure.com/` and `https://*.instructure.com/?*` (the Canvas dashboard only): Canvas schools live on instructure.com. Docket runs on the dashboard page and reads the student's own courses and assignments from that same Canvas site with their existing login.
-  - Hosts `events.miamioh.edu`, `miamicentral.miamioh.edu`, `*.campusgroups.com`: download Miami University's public event calendars, without cookies. Miami Central's calendar file redirects to campusgroups.com, which sends no CORS header, so that host is needed to read it.
+  - Hosts `events.miamioh.edu`, `miamicentral.miamioh.edu`, `*.campusgroups.com`: download Miami University's public event calendars and Miami Central's public club directory (one page, refreshed at most once a day), without cookies; club logos load from miamicentral.miamioh.edu with no referrer. Club searches run on the device: no keyword is sent. Miami Central's calendar file redirects to campusgroups.com, which sends no CORS header, so that host is needed to read it.
 - **Remote code:** No. All code is in the package, and the manifest's content security policy only lets extension pages run the extension's own scripts.
 - **Data usage:** tick **Personally identifiable information** (instructor names and emails shown from Canvas; the Canvas user id kept on the device) and **Website content** (assignment titles, due dates and grades read from Canvas). All of it is handled on the device and never sent to the developer.
 - **Certify all three:** not sold or transferred to third parties; not used for purposes unrelated to the single purpose; not used for creditworthiness or lending.

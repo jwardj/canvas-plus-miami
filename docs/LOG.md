@@ -777,3 +777,20 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - docs/ITERATE.md (the queue) is still left uncommitted for Josh, as in iterations 52 to 54.
   - Manifest 0.2.47 → 0.2.48.
 - Next candidates: Josh's queue is done; next is the top `## Now` item in BACKLOG (Count and view trust), with a full panel at N=60.
+
+## Iteration 56: Club finder, every Miami Central group searchable on the dashboard (2026-12-14 00:03)
+- Why: Josh's queue item 4 in docs/ITERATE.md (ahead of `## Now`). N=56 isn't a multiple of 5, so no panel: the acceptance checks came from the item text.
+- Shipped:
+  - The right column has an Events | Clubs switch. Clubs shows every group listed on Miami Central with category chips (Academic, Arts, Career, Cultural, Faith, Greek, Service, Sports, Wellness). Each card has the logo (or a name tile), the name, the category, "Next meeting: Mon, Dec 14, 6:00 PM, Benton Hall 006" from the Miami Central events Docket already loads (or "No upcoming events listed"), the mission clamped to 3 lines with More, and "Open on Miami Central".
+  - Search runs on the device across name, category and mission. Clubs and Events each keep their own search text. Click a club's name on an event card to jump to that club.
+  - The directory is one public page (`club_signup?view=all`, all 615 groups, no login), fetched by bg.js with no cookies and cached 24 h in chrome.storage.local. Searches never leave the device.
+- Checks: tests 173→181/181 (also TZ=America/Los_Angeles). New tests: a synthetic hostile directory page (entities, script-injected names, bad logo srcs such as `javascript:`, `//host`, other hosts and `/upload/../`, a default logo, a header logo outside any li, duplicate ids), chips, search normalization, nextMeeting (past, all-day today, soonest), and a bg cache test (fresh, stale, malformed, failed fetch, wrong sender). The parser also ran on a real copy of the page kept in a scratch folder outside the repo: 615 unique clubs, 604 logos, 616 missions, every chip populated. src 1940→2069 lines. ui-designer verify: A and D pass, slop 2→2. qa-expert verify: C and keyboard pass; B failed on 3 bugs (organizer spelling variants found nothing, an all-day event today wasn't a next meeting, search text carried over between views). All three were fixed in the one fix round, along with the real page's 6 duplicate clubs and ui-designer's card order (next meeting above the mission). Reviewers weren't re-run; I re-ran the tests and read the screens myself.
+- Screens: docs/screens/iter-56-light.png, iter-56-clubs-light.png, iter-56-clubs-dark.png
+- Decided without Josh:
+  - Paging: the page's own "Load all 615 groups" button is `?view=all`, a single ~4 MB server-rendered page. So it's cached and searched on the device; no keyword is sent to `?search=`.
+  - The Clubs view isn't remembered across loads (it opens on Events). Contact names are parsed but not shown. "Next meeting" needs an exact match after `norm()` between the organizer name and the club name.
+  - If the fetch fails, bg.js serves an older stored copy. There's no "last updated" line.
+  - The fixture event "Hackathon Kickoff" was organized by a real group name; it's now a made-up group.
+  - src is past ~2000 lines (2069): per the hard rule, the next goal is a simplification pass.
+  - Role subagent types weren't available; the roles ran as general-purpose agents told to read their role file. Manifest 0.2.48 → 0.2.49.
+- Next candidates: simplification pass (src over 2000 lines); then Count and view trust.

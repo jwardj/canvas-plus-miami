@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Docket dev harness</title>
-<!-- Renders Docket with fixture data, no Canvas needed. ?theme=light|dark forces a theme; default follows the OS. -->
+<!-- Renders Docket with fixture data, no Canvas needed. ?theme=light|dark forces a theme; default follows the OS. ?view=clubs opens Clubs. -->
 <style>body { margin: 0; padding: 32px; background: #fff; } body.dark { background: #12110f; } @media (max-width: 640px) { body { padding: 12px; } }
   /* A stand-in for Canvas's right sidebar (#right-side-wrapper), so hiding and "Show Canvas sidebar" can be checked. Synthetic. */
   body.with-right-side #not_right_side { margin-right: 300px; } #right-side-wrapper { position: absolute; top: 32px; right: 32px; width: 268px; padding: 12px; border: 1px dashed #999; font: 13px sans-serif; color: #666; }</style>
@@ -80,6 +80,9 @@
       const t = new Date(Date.now() + skew), from = Docket.startOfDay(t), to = new Date(+from + 15 * Docket.DAY), f = DocketFixture.campus(t);
       return { events: [...muEvents(f), ...Campus.fromIcs(f.ics, from, to)], dates: Campus.dates(Campus.fromLocalist(f.provost), t, Infinity), partial: '' };
     },
+    // Club directory: the synthetic page through the real parser; its /upload/ logos point at local synthetic files. ?clubs=fail fails it.
+    clubs: q.get('campus') === 'off' ? null : async () => { await wait(q.get('loadMs')); if (q.get('clubs') === 'fail') throw new Error('HTTP 503');
+      return Campus.clubs(DocketFixture.clubPage()).map((c, i) => ({ ...c, logo: c.logo && `photo-${i % 3 + 1}.svg` })); },
     people: async () => { await wait(q.get('loadMs')); if (q.get('people') === 'fail') throw new Error('HTTP 500');
       return Object.entries(DocketFixture.users).map(([id, us]) => ({ id: +id, code: DocketFixture.courses[id].code, section: DocketFixture.courses[id].section || 'A', people: Docket.people(us, DocketFixture.syllabi[id]) })); },
     // Peek details from DocketFixture.details, never the network. ?detail=fail fails them (the plain "Couldn't load" line).
@@ -88,8 +91,12 @@
   }); } catch (e) { console.error(e); Docket.fail(host, '../src/docket.css'); }
   // ?peek=3 opens Peek on the 3rd row title once the list is in (for screenshots).
   if (q.get('peek')) (function peek() { const a = host.shadowRoot?.querySelectorAll('a.title')[+q.get('peek') - 1]; if (a) a.click(); else setTimeout(peek, 50); })();
+  // ?view=clubs opens the campus column's Clubs view (with it, ?cq= types into the Clubs search box).
+  if (q.get('view') === 'clubs') (function cv() { const b = host.shadowRoot?.querySelector('[data-act="cv-clubs"]'); if (b) b.click(); else setTimeout(cv, 50); })();
+  // ?club=1 clicks the first event's club name (opens Clubs searched for it).
+  if (q.get('club')) (function cl() { const b = host.shadowRoot?.querySelector('[data-club]'); if (b) b.click(); else setTimeout(cl, 50); })();
   // ?cq=pizza types into the campus events search once the events are in (for screenshots).
-  if (q.get('cq')) (function cq() { const b = host.shadowRoot?.querySelector('[data-act="cq"]'); if (!b) return setTimeout(cq, 50); b.value = q.get('cq'); b.dispatchEvent(new Event('input', { bubbles: true })); })();
+  if (q.get('cq')) (function cq() { const b = host.shadowRoot?.querySelector(`[data-act="${q.get('view') === 'clubs' ? 'clq' : 'cq'}"]`); if (!b) return setTimeout(cq, 50); b.value = q.get('cq'); b.dispatchEvent(new Event('input', { bubbles: true })); })();
   if (q.get('q')) { const box = host.shadowRoot.querySelector('[data-act="q"]'); box.value = q.get('q'); box.dispatchEvent(new Event('input', { bubbles: true })); }
 </script>
 </html>

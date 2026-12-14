@@ -6,7 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const D = require('../src/docket.js');
 
-function worker() {
+function worker(fetch = async () => { throw new Error('no network in tests'); }) {
   const data = {}, alarms = {}, shown = [], opened = [], on = {};
   const ev = (n) => ({ addListener: (f) => { on[n] = f; } });
   const changed = (c) => on.changed?.(c, 'local');
@@ -22,13 +22,14 @@ function worker() {
     notifications: { create: (k, o) => shown.push({ key: k, ...o }), clear: () => {}, onClicked: ev('click') },
     tabs: { create: (o) => opened.push(o.url) },
   };
-  const ctx = { chrome, Docket: D, Campus: {}, console, Date, URL, importScripts: () => {} };
+  const ctx = { chrome, Docket: D, Campus: require('../src/campus.js'), fetch, console, Date, URL, importScripts: () => {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/bg.js'), 'utf8'), ctx);
   const tick = () => new Promise((r) => setTimeout(r, 5));
   const push = async (items, uid) => { on.msg({ type: 'docket:remind', items, uid }, { id: 'me' }); await tick(); };
   const alarm = async () => { on.alarm({ name: 'docket:remind' }); await tick(); };
   const click = async (key) => { on.click(key); await tick(); };
-  return { data, alarms, shown, opened, store, push, alarm, click, tick };
+  const ask = Object.assign((msg) => new Promise((r) => on.msg(msg, { id: 'me' }, r)), { raw: (msg, sender) => on.msg(msg, sender, () => {}) });
+  return { data, alarms, shown, opened, store, push, alarm, click, tick, ask };
 }
 
 const H = 36e5;
@@ -135,4 +136,31 @@ test('bg: bad stored rsent / rlist never throws or repeats; pushes are capped an
   assert.deepEqual(w.data.rlist, [good]);
   await w.push(Array(201).fill(good), 'A');
   assert.deepEqual(w.data.rlist, [good]); // over 200: ignored
+});
+
+test('bg: club directory is fetched with no cookies, cached a day, refetched when stale or malformed; a stranger gets nothing', async () => {
+  const calls = [], html = '<li class="list-group-item"><input id="cb_club_42" value="42"><h2 class="media-heading"><a href="#">Demo Club</a></h2></li>';
+  let ok = true;
+  const w = worker(async (u, o) => { calls.push([u, o.credentials]); return ok ? { ok: true, text: async () => html } : { ok: false, status: 503 }; });
+  const names = (r) => r.clubs?.map((c) => c.name);
+  assert.equal(w.ask.raw('docket:clubs', { id: 'evil' }), undefined); // another extension: no answer, no fetch
+  assert.deepEqual(names(await w.ask('docket:clubs')), ['Demo Club']);
+  assert.deepEqual(calls, [['https://miamicentral.miamioh.edu/club_signup?view=all', 'omit']]);
+  assert.equal(w.data.clubs.list.length, 1);
+  await w.store.set({ clubs: { at: Date.now() - H, list: [{ id: '7', name: 'Cached Club' }] } }); // fresh: no fetch
+  assert.deepEqual(names(await w.ask('docket:clubs')), ['Cached Club']);
+  assert.equal(calls.length, 1);
+  await w.store.set({ clubs: { at: Date.now() - 25 * H, list: [{ id: '7', name: 'Cached Club' }] } }); // stale: refetch
+  assert.deepEqual(names(await w.ask('docket:clubs')), ['Demo Club']);
+  assert.equal(calls.length, 2);
+  for (const bad of [{ at: Date.now(), list: 'junk' }, { at: 'x', list: [{ id: '7', name: 'A' }] }, { at: Date.now() + 9e9, list: [{ id: '7', name: 'A' }] }, 'junk', { at: Date.now(), list: [{ id: 'x', name: 'A' }] }]) {
+    await w.store.set({ clubs: bad });
+    assert.deepEqual(names(await w.ask('docket:clubs')), ['Demo Club'], JSON.stringify(bad));
+  }
+  assert.equal(calls.length, 7);
+  ok = false; // Miami Central down: an old copy still answers; with none, the error comes back
+  await w.store.set({ clubs: { at: Date.now() - 30 * H, list: [{ id: '7', name: 'Old Club' }] } });
+  assert.deepEqual(names(await w.ask('docket:clubs')), ['Old Club']);
+  await w.store.remove('clubs');
+  assert.deepEqual(await w.ask('docket:clubs'), { error: 'HTTP 503' });
 });

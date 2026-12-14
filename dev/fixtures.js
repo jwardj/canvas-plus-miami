@@ -89,7 +89,7 @@
     const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0',
       ve(1, 'General Body Meeting', t(0, 18), 60, 'Robotics Club', 'Benton Hall 006, 501 E. High Street, Oxford, OH 45056, United States', 'Meeting', 'Open to all students,Meet new people'),
       ve(2, 'Pizza and Board Games Night', t(0, 20), 120, 'Tabletop Gaming Society', 'Armstrong Room 1082 , 501 E. High Street, Oxford, OH 45056, United States', 'Social event', 'Free,Food provided,Meet new people'),
-      ve(3, 'Hackathon Kickoff', t(1, 17), 180, 'ACM at Miami', 'McVey Data Science Building', 'Workshops and Training', 'Career oriented,Food provided'),
+      ve(3, 'Hackathon Kickoff', t(1, 17), 180, 'Society of Women in Computing', 'McVey Data Science Building', 'Workshops and Training', 'Career oriented,Food provided'),
       ve(4, 'Officer Retreat', t(1, 9), 240, 'Student Government', 'Sign in to download the location', 'Meeting', 'Invitation only'),
       ve(5, 'Service Saturday: Oxford Food Pantry', t(2, 10), 180, 'Volunteer Corps', 'Oxford Community Choice Pantry', 'Service and Fundraising', 'Service/ volunteer,Meet new people'),
       ve(6, 'Open Mic Night', t(3, 21), 120, 'Poetry Collective', 'Brick Street Commons', 'Arts and Entertainment', 'Performing arts,Free'),
@@ -147,6 +147,41 @@
     'Homework 11: Joint distributions': { id: 1, points_possible: 30, submission_types: ['online_upload', 'online_text_entry'], submission: { workflow_state: 'unsubmitted', missing: true },
       description: '<p>Problems 5.2, 5.7, 5.11 and 5.19 from the textbook. Show your work; a final answer alone gets no credit.</p><ol><li>Scan to one PDF</li><li>Upload it here</li></ol>' },
   };
-  const api = Object.assign(fixture, { courses, rawCourses, colors, campus, missing, users, syllabi, details });
+  // Miami Central's club directory (club_signup?view=all) in its real markup: one <li> per group. Made-up groups and people.
+  // Five share a name with an organizer in campus().ics, so their "Next meeting" shows. Some have no logo (the default picture).
+  function clubPage() {
+    const h = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const mine = [
+      ['Robotics Club', 'Registered Student Organization', 'Academic, Engineering and Technology Career Cluster', 'We design, build and program robots for regional competitions. No experience needed: new members learn soldering, CAD and embedded C in the fall build season, then pick a subteam. Meetings are open to every major.', 1],
+      ['Tabletop Gaming Society', 'Registered Student Organization', 'Recreation, Social', 'Board games, card games and tabletop role-playing every week. Bring a game or learn one of ours; the shelf has over two hundred titles and someone is always happy to teach the rules.', 0],
+      ['Volunteer Corps', 'Registered Student Organization', 'Service and Philanthropy, Civic Engagement', 'Weekend service projects with local partners: the food pantry, park cleanups and after-school tutoring. Sign up for one shift or lead a project of your own.', 2],
+      ['Poetry Collective', 'Registered Student Organization', 'Arts and Performance', 'A workshop for writers of every kind of verse. We share drafts, host open mic nights and publish a small chapbook each spring.', 0],
+      ['Club Ultimate Frisbee', 'Club Sport', 'Club Sport', 'Competitive and recreational ultimate. Practices three nights a week at the turf fields; we travel to tournaments in the spring.', 3],
+      ['Society of Women in Computing', 'Registered Student Organization', 'Career/Professional, Academic', 'Mentoring, resume nights and company visits for students in computing majors and anyone interested in tech careers.', 1],
+      ['Gamma Delta Rho', 'Fraternity & Sorority Organization', 'Interfraternity Council', 'A social fraternity focused on scholarship and service.', 0],
+      ['Lantern Festival Association', 'Registered Student Organization', 'Cultural and Diversity', 'Celebrating East Asian culture through food, dance and the yearly lantern festival on the hub.', 2],
+      ['Quiet Hours Meditation Group', 'Registered Student Organization', 'Health and Wellness, Religious Spiritual and Secular', 'Guided meditation twice a week, open to all faiths and none. Mats provided.', 0],
+      ['Campus Radio Collective', 'Student Media', '', 'Student-run radio: shows, live sets and campus news. Training starts every semester.', 3],
+      ['Entrepreneurship Club', 'Registered Student Organization', 'Business, Career/Professional', 'Pitch nights, founder talks and a spring startup weekend.', 1],
+      ['Undergraduate Math Circle', 'Registered Student Organization', 'Academic', '', 0],
+    ];
+    const topics = ['Astronomy', 'Birding', 'Chess', 'Climbing', 'Cycling', 'Debate', 'Film', 'Fencing', 'Gardening', 'Hiking', 'Improv', 'Jazz', 'Knitting', 'Linguistics', 'Mock Trial', 'Origami', 'Photography', 'Rowing', 'Sailing', 'Sketching', 'Swing Dance', 'Trivia', 'Ukulele', 'Woodworking'];
+    const all = [...mine, ...topics.map((t, i) => [`${t} Club`, 'Registered Student Organization', i % 3 ? 'Recreation' : 'Arts and Performance', `Students who enjoy ${t.toLowerCase()} meet weekly. Beginners welcome.`, i % 4])];
+    const li = ([name, type, cats, mission, logo], i) => `<li class="list-group-item">
+      <div class="media"><input type="checkbox" class="cb_club" id="cb_club_${7000 + i}" name="cb_club" value="${7000 + i}">
+      <div class="media-left"><img class="media-object media-object--bordered" width="80px" height="80px" alt="${logo ? h(name) : 'No image provided'}" src="${logo ? `/upload/miamioh/2026/demo_logo_${i}.png` : '/images/listing-default.png'}" onError="this.src='/images/listing-default.png'"></div>
+      <div class="media-body"><h2 class="media-heading header-cg--h4"><a href="https://miamicentral.miamioh.edu/student_community?a=1&club_id=${7000 + i}">
+        ${h(name)}
+      </a></h2>
+      <p class="h5 media-heading grey-element">
+        ${h(type)} - Oxford
+        ${cats ? `
+        - ${h(cats)}` : ''}
+      </p>
+      ${mission ? `<p style="display:none" class="noOutlineOnFocus" tabindex="0" id="club_${7000 + i}"> <strong>Mission</strong><br> ${h(mission)} </p>` : ''}
+      Contact: <a title="Send a Message to Demo Officer ${i}" href="#">Demo Officer ${i}</a></div></div></li>`;
+    return `<html><body><img src="/upload/miamioh/MiamiCentralLogo_demo.png"><ul class="list-group">${all.map(li).join('\n')}</ul></body></html>`;
+  }
+  const api = Object.assign(fixture, { courses, rawCourses, colors, campus, missing, users, syllabi, details, clubPage });
   if (typeof module !== 'undefined') module.exports = api; else root.DocketFixture = api;
 })(typeof window !== 'undefined' ? window : globalThis);

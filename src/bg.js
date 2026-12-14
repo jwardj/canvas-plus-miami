@@ -1,4 +1,4 @@
-// Service worker. Two jobs: fetch Miami's two public event calendars for the dashboard (here, not in the page, because
+// Service worker. Two jobs: fetch Miami's two public event calendars (and Miami Central's club directory) for the dashboard (here, not in the page, because
 // Miami Central's feed doesn't allow cross-origin reads; no cookies sent), and show opt-in desktop reminders from the
 // short list the dashboard hands it (chrome.storage.local, this device only; nothing is sent anywhere).
 importScripts('docket.js', 'campus.js');
@@ -11,6 +11,10 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     Campus.load(fetch.bind(self)).then(reply, (e) => reply({ error: e.message }));
     return true; // reply arrives after the fetches
   }
+  if (msg === 'docket:clubs') {
+    clubs().then(reply, (e) => reply({ error: e.message }));
+    return true;
+  }
   if (msg?.type === 'docket:remind' && Array.isArray(msg.items) && msg.items.length <= 200) {
     store.get(['remind', 'ruid', 'rsent']).then(async (stored) => {
       if (!stored.remind) return forget(); // turned off while this push was in flight
@@ -20,6 +24,22 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     }).catch((e) => console.error(e));
   }
 });
+
+// Miami Central's club directory: one public page (~4 MB, every group), fetched with no cookies at most once a day and kept
+// parsed in chrome.storage.local. Searches run in the page on this list, so no keyword is ever sent. The stored copy is
+// re-checked on read (shape, age, every field); a failed fetch falls back to an older copy if there is one.
+async function clubs() {
+  const now = Date.now(), { clubs: c } = await store.get('clubs'), list = c && Docket.okAt(c.at, now) ? Campus.clubsOk(c.list) : null;
+  if (list?.length && now - c.at < Docket.DAY) return { clubs: list };
+  try {
+    const r = await fetch(Campus.CLUBS, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const got = Campus.clubs(await r.text());
+    if (!got.length) throw new Error('no clubs on the page');
+    await store.set({ clubs: { at: now, list: got } });
+    return { clubs: got };
+  } catch (e) { if (list?.length) return { clubs: list }; throw e; }
+}
 
 // Turning reminders off forgets the list, the sent notices and the alarm.
 const forget = () => store.remove(['rlist', 'ruid', 'rsent']).then(() => chrome.alarms.clear('docket:remind'));

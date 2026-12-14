@@ -230,6 +230,18 @@ button.ics[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
 .ph { align-self: start; aspect-ratio: 1; overflow: hidden; background: var(--rule); }
 .ph img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .ph.tile { display: flex; align-items: flex-end; padding: 5px 6px; font: 400 12px/1.15 var(--serif); color: var(--ink); overflow-wrap: break-word; hyphens: auto; } /* black on Medium Tan; Warm White on dark */
+/* Club finder: Events | Clubs as underlined tabs, so the switch doesn't read as one more filter chip. Club cards reuse .ev. */
+.cview { display: flex; gap: 20px; margin: 0 0 12px; border-bottom: 1px solid var(--rule); }
+.cview button { margin-bottom: -1px; padding: 0 0 5px; border: 0; border-bottom: 3px solid transparent; background: none; font-size: 15px; color: var(--ink-2); }
+.cview button:hover { color: var(--ink); }
+.cview button[aria-pressed="true"] { border-bottom-color: var(--red); color: var(--ink); font-weight: 700; }
+.cname { margin: 0; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+.mis { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 4px 0 2px; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.mis.open { display: block; }
+.club .main > :is(.mtog, a.ics) { align-self: flex-start; font-size: 13px; }
+.club .main > a.ics { margin-top: 6px; }
+.org { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-decoration: underline; text-decoration-color: var(--ink-2); text-underline-offset: 2px; }
+.org:hover { color: var(--ink); }
 /* Banners: the next standout events, a 16:9 photo over the title, day and time, place. */
 .bans { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px 20px; margin: 4px 0 18px; }
 .ban { display: flex; flex-direction: column; gap: 2px; }
