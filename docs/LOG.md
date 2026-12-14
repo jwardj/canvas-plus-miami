@@ -879,6 +879,11 @@ Newest at the bottom. One entry per run, written by the orchestrator.
 - Screens: none new (no visible change).
 - Decided without Josh: committed as recovered because tests passed and the views looked unchanged; reviewers weren't run on a no-visible-change refactor. No lock existed, but no file had changed for 7 minutes and a crashed run can't be mid-build without one, so I treated it as dead. Manifest 0.2.53 → 0.2.54.
 - Next candidates: Finals map; Campus column, one calm shape.
+- Addendum (05:40, the iter 61 run itself): the run wasn't dead. Its builder had finished and qa-expert and ui-designer were still reviewing when iter 62 found no lock and committed the diff. I don't know why the lock was gone: it was written at 05:17. Their verdicts:
+  - qa-expert: PASS. Old and new code gave identical output for the .ics fold (20 titles, emoji and surrogates included), about 35 hostile URLs, the accordion parsers, setDoneCanvas and normalize (120 cases), and the computed colours of 32 dark/light renders. Injected markup stays escaped in every view.
+  - ui-designer: PASS, no visible change, chip states included. Slop score 2 to 3, because some handlers pack several statements on one line.
+  - Before and after shots of 9 views matched pixel for pixel, apart from the "in N min" countdown.
+  - Both found the same regression: the dark theme now uses CSS `light-dark()`, which needs Chrome 123. In an older Chrome every colour would drop. Fixed by adding `"minimum_chrome_version": "123"` to the manifest. Manifest 0.2.55 → 0.2.56.
 
 ## Iteration 62: Finals map finished, exam countdown line and a phone-width agenda (2026-12-14 05:36)
 - Why: top `## Now` item, the Finals map. Its strip shipped in iter 52; what was left were its riders from ux60 #3 (an exam within 12 h gets one line above Do this now) and ux60 #5 / ui60 #5 (below 600px a day-by-day agenda, no boxes in boxes). N=62, so no panel; checks written from the item text.
