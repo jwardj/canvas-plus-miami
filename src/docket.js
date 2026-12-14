@@ -280,6 +280,10 @@
 
   // Views under the big button. before: open work due before exam starts; missing: overdue, missing, old last; done: newest first.
   const nextExam = (items, now = new Date()) => live(items).filter((i) => !i.done && isExam(i) && i.due > now).sort(byDue)[0] || null;
+  // A timed exam starting within 12 h: "starts in 4 h: 10 AM, Benton 102" (ux60 #3). Take-homes and all-day exams have no start to count down to.
+  const examSoon = (items, now = new Date()) => live(items).filter((i) => !i.done && isExam(i) && isEv(i) && !i.allDay && i.due > now && i.due - now <= 12 * 36e5).sort(byDue)[0] || null;
+  const soonText = (e, now = new Date(), m = Math.max(1, Math.round((e.due - now) / 6e4)), h = Math.floor(m / 60)) => // minutes kept under 3 h
+    `starts in ${[h && `${h} h`, (!h || (m < 180 && m % 60)) && `${m % 60} min`].filter(Boolean).join(' ')}: ${[clk(e.due), String(e.location || '').trim()].filter(Boolean).join(', ')}`;
   // A day stop's time: due, else when it closes; a started exam with no end from Canvas stays at its start (never the +3 h guess).
   const stopAt = (i, now) => (i.due >= now ? i.due : !isEv(i) ? i.lockAt : i.end > i.due ? i.end : i.due);
   // The next 24 h's stops by clock (stopAt), to the same time tomorrow (+24 h, so a DST night too); an exam event never beside its own open quiz.
@@ -545,7 +549,7 @@
     return out.join('');
   }
 
-  const api = { picks, reason, next24, stopAt, fill, nextExam, views, detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, board, runsUntil, dateOf, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, heaviest, dayIds, summary, headline, progress, doneText, examsOpen, dayAt, examName, standing, scoreText, gradeLine, studyFirst, target, courseMap, old, closed, stamp, clock, esc, statusText, r2, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, remindValid, plain, reminders, nextReminder, dueText };
+  const api = { examSoon, soonText, picks, reason, next24, stopAt, fill, nextExam, views, detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, board, runsUntil, dateOf, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, heaviest, dayIds, summary, headline, progress, doneText, examsOpen, dayAt, examName, standing, scoreText, gradeLine, studyFirst, target, courseMap, old, closed, stamp, clock, esc, statusText, r2, examWhere, search, neighbors, stale, overlay, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, remindValid, plain, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

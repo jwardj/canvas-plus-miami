@@ -1094,3 +1094,19 @@ test('clean: http links are dropped to plain text (https only)', () => {
   assert.equal(D.clean('<a href="http://ex.test/a">t</a>', 'https://canvas.test'), 't');
   assert.equal(D.clean('<a href="/x">rel</a>', 'http://canvas.test'), 'rel');
 });
+
+test('examSoon: a timed exam within 12 h gets a countdown line; later, all-day or take-home exams do not', () => {
+  const at = (h) => new Date(+now + h * 36e5), ev = (due, x = {}) => ({ id: 'e', type: 'calendar_event', title: 'ECE 287 Final Exam', due, done: false, ...x });
+  const soon = ev(at(4.6), { location: 'Benton 102' });
+  assert.strictEqual(D.examSoon([soon], now), soon);
+  assert.match(D.soonText(soon, now), /^starts in 4 h: \d+(:\d\d)? [AP]M, Benton 102$/);
+  assert.strictEqual(D.soonText(ev(at(0.5)), now).startsWith('starts in 30 min: '), true);
+  assert.strictEqual(D.examSoon([ev(at(13))], now), null);
+  assert.strictEqual(D.examSoon([ev(at(2), { allDay: true })], now), null);
+  assert.strictEqual(D.examSoon([{ ...ev(at(2)), type: 'assignment', id: 'a' }], now), null);
+  assert.strictEqual(D.examSoon([ev(at(-1))], now), null);
+  assert.strictEqual(D.examSoon([ev(at(1), { id: 'd', allDay: true }), soon], now), soon); // an earlier all-day exam doesn't hide it (qa62 A)
+  assert.match(D.soonText(ev(at(119 / 60)), now), /^starts in 1 h 59 min: /); // qa62 B
+  assert.match(D.soonText(ev(at(1)), now), /^starts in 1 h: /);
+  assert.match(D.soonText(ev(at(2), { location: '  ' }), now), /M$/);
+});

@@ -879,3 +879,17 @@ Newest at the bottom. One entry per run, written by the orchestrator.
 - Screens: none new (no visible change).
 - Decided without Josh: committed as recovered because tests passed and the views looked unchanged; reviewers weren't run on a no-visible-change refactor. No lock existed, but no file had changed for 7 minutes and a crashed run can't be mid-build without one, so I treated it as dead. Manifest 0.2.53 → 0.2.54.
 - Next candidates: Finals map; Campus column, one calm shape.
+
+## Iteration 62: Finals map finished, exam countdown line and a phone-width agenda (2026-12-14 05:36)
+- Why: top `## Now` item, the Finals map. Its strip shipped in iter 52; what was left were its riders from ux60 #3 (an exam within 12 h gets one line above Do this now) and ux60 #5 / ui60 #5 (below 600px a day-by-day agenda, no boxes in boxes). N=62, so no panel; checks written from the item text.
+- Shipped:
+  - When a timed exam starts within 12 hours, one line sits above Do this now: "ECE 287 Final Exam starts in 4 h: 10 AM, Benton 102", with the course colour on its edge. Under 3 h it keeps the minutes ("1 h 59 min"). It isn't repeated in Next 24 hours.
+  - On a phone-width Docket, the 14-day map is a list: one ruled line per day with something on it, exams and full work titles, and today is always shown. Days are still the same buttons that filter the list. The 1280px map is unchanged.
+- Checks: tests 196→197, all pass (examSoon and soonText edges). ui-designer passed checks 1-4, slop 2→2. qa-expert passed 2-4 and failed 1 on two bugs: an earlier all-day or quiz-type exam hid a timed one, and hours were floored ("1 h" for 119 min). The fix round fixed both, plus a blank location, a picked empty day vanishing at narrow width, and the exam repeating in Next 24 hours (ui62). I re-ran the tests and read the light and narrow shots; reviewers weren't re-run. a11y: the soon line is plain text in reading order before the card; day buttons keep `aria-pressed`. src 1984→2001 lines.
+- Screens: docs/screens/iter-62-light.png, iter-62-dark.png, iter-62-narrow.png
+- Decided without Josh:
+  - I built it myself instead of launching frontend-developer, because the change was about 20 lines and I had the code open. The fix round was mine too.
+  - The item's remaining riders (reason wording, the exam stand-in, `shut`) moved to Next as "Finals map leftovers". The item is checked off, since the visible parts are done.
+  - Take-homes and all-day exams get no countdown line: they have no start time to count down to. Empty days are hidden in the narrow agenda rather than "free" lines, to keep it short.
+  - Iteration 61 was a dead simplification run, recovered and committed first. Manifest 0.2.54 → 0.2.55.
+- Next candidates: Campus column, one calm shape; Count and view trust. src is at 2001 (about 2000): the next goal should delete as it adds.
