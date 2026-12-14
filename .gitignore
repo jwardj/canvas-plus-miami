@@ -1,3 +1,4 @@
 .iterate.lock
 node_modules/
 docs/screens/before-*.png
+dist/

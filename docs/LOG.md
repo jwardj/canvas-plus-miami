@@ -742,3 +742,21 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - Kept 3 banners at 16:9 as the queue says, although ui-designer suggested 2 to bring the day tabs up.
   - Manifest 0.2.45 → 0.2.46.
 - Next candidates: Josh's queue item 2 (store-ready: screenshots, pack.ps1 zip, narrower content-script match); then item 3 (security pass and CSP).
+
+## Iteration 54: Store-ready, the Chrome Web Store kit (2026-12-13 19:36)
+- Why: Josh's queue item 2 in docs/ITERATE.md (item 1 shipped in iteration 53). N=54 isn't a multiple of 5, so no panel; the acceptance checks came from the queue text. The visible-difference test doesn't apply to this item.
+- Shipped:
+  - Five store screenshots at exactly 1280x800 (24-bit, no alpha, synthetic data): your work beside the campus column, the work list, Peek with instructions and rubric, dark, and campus search. Plus a 440x280 promo tile (`store/promo.html` is its source).
+  - Docket's code now loads only on the Canvas dashboard (`https://*.instructure.com/` and `/?*`), not on every Canvas page. `scripts/pack.ps1` builds `dist/docket-0.2.47.zip`: manifest.json + src/ only, forward-slash paths, passes a zip integrity check.
+  - `store/README.md` matches what ships: the 14-day strip, the campus column with search, the hidden Canvas sidebar, both match patterns, why campusgroups.com is needed, and how to remake every image.
+- Checks: tests 166→168/168 (new test/manifest.test.js: every manifest file exists under src/, 128x128 icon, description ≤132, dashboard-only matches, web_accessible_resources keep the `/*` path Chrome requires, campusgroups kept, permissions unchanged). src 1935 lines (one comment changed). ui-designer verify: checks 1-3 pass, slop 2/10; flagged a repetitive set (4 of 5 shots share the same left side), a crop starting on a chip edge, and a Peek saying "No instructions in Canvas." qa-expert verify: checks 1-4 pass, no input→wrong-output bugs; flagged a stale "Runs on Canvas pages" comment and the README naming only one of the two patterns. I fixed all of those myself (crop moved to y=800, list moved to slot 2, Peek on Lab 11 with instructions, comment and README fixed), re-ran tests and read every image; reviewers not re-run. a11y: no UI change.
+- Screens: docs/screens/iter-54-light.png
+- Decided without Josh:
+  - Role subagent types weren't available; the two verify roles ran as general-purpose agents told to read their role file first.
+  - **Kept `*.campusgroups.com`.** `curl -I` on the Miami Central .ics returns 302 to `static-prod-us-east-1.campusgroups.com`, which answers with no `Access-Control-Allow-Origin`, so the service worker needs host permission there. The backlog's "drop campusgroups" note now says keep.
+  - "Narrow-free states" read as: all five shots at desktop width, none narrow. Screen 2 is a crop of a 1280x2600 shot (headless Edge paints nothing after `scrollTo` in a short window); the crop and the promo scale use .NET System.Drawing from scratch scripts, nothing installed. Promo renders at 880x560 and scales down, since headless Edge won't go under ~500px wide.
+  - "Loads unpacked with no errors or warnings" was checked statically (manifest test + zip check) and by a headless Edge start with `--load-extension` that logged nothing; a real chrome://extensions load needs Josh (step "Before step 4" in store/README.md).
+  - This run edits and commits `store/`, `scripts/pack.ps1` and the `.gitignore` dist/ line, since queue item 2 lives in them. `docs/ITERATE.md` (the queue itself) is still left uncommitted for Josh, as iterations 52 and 53 did. The stale `dist/docket-0.2.44.zip` wasn't made by this run, so it stays (dist/ is git-ignored).
+  - Event photos in the shots are the synthetic dev placeholders; real event photos can't go in the repo.
+  - Manifest 0.2.46 → 0.2.47.
+- Next candidates: Josh's queue item 3 (security pass and the extension_pages CSP); then Count and view trust.

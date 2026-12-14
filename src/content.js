@@ -1,4 +1,4 @@
-// Runs on Canvas pages. Only the dashboard gets Docket, above Canvas's own course cards.
+// Runs on the Canvas dashboard (manifest matches / and /?*). Only the dashboard gets Docket, above Canvas's own course cards.
 if (location.pathname === '/' && document.getElementById('dashboard') && !document.getElementById('docket-root')) {
   const content = document.querySelector('#content');
   if (content) {

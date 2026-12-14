@@ -1,0 +1,60 @@
+# Chrome Web Store kit
+
+Everything needed to submit Docket. Runs keep this file true to what ships.
+
+## Josh's steps (about 20 minutes)
+
+1. **Developer account (once).** Go to https://chrome.google.com/webstore/devconsole, sign in with the Google account you want to publish under, and pay the one-time $5 registration fee. Choose "non-trader" (a free student project).
+2. **Privacy policy URL.** The store needs a public link. Easiest: paste `store/privacy.html` into a Google Doc, fill in your contact email at the bottom, then File > Share > Publish to web, and copy the link.
+3. **Build the zip.** In PowerShell from the `docket` folder: `powershell -File scripts/pack.ps1`. It makes `dist/docket-<version>.zip`.
+4. **Upload.** In the dashboard: Add new item > upload the zip.
+5. **Store listing tab.** Paste the fields under "Listing" below. Icon: `src/icon.png` (128x128). Screenshots, in this order: `store/screen-1.png` (work and campus column), `screen-2` (the work list), `screen-3` (Peek), `screen-4` (dark), `screen-5` (campus search); all 1280x800, synthetic data. Small promo tile: `store/promo-440x280.png`.
+6. **Privacy tab.** Paste the fields under "Privacy" below, and the privacy policy link from step 2.
+7. **Distribution tab.** Free. Visibility: start with **Unlisted** (only people with the link can install it) so you and friends can try it on real Canvas first; switch to Public once it's solid. Regions: all.
+8. **Submit for review.** Google reviews every new extension; expect a few days, sometimes longer for extensions that read a site like Canvas.
+
+Before step 4, load it unpacked once (chrome://extensions > Developer mode > Load unpacked > the `docket` folder) and check it on your real Canvas dashboard.
+
+## Listing
+
+- **Name:** Docket for Canvas
+- **Summary (132 max):** Everything due across your Canvas courses in one list, plus campus events. Your Canvas data stays in your browser.
+- **Category:** Education
+- **Language:** English (United States)
+- **Description:**
+
+> Docket puts everything you have due, across all of your Canvas courses, in one list at the top of your Canvas dashboard.
+>
+> - One list for every course: overdue, today, tomorrow and the days ahead, with points and how late anything is.
+> - Do this now: one pick for what to work on next, with Open, Mark done and Not now.
+> - The next 14 days in one strip: exams on their day, due work sized by points, and the heaviest day called out. Click a day to see only that day.
+> - Your courses: current grade, what you need for your target grade, and your professor and TAs one click away by email or Canvas Inbox.
+> - What changed since you last looked: new work, moved due dates, new grades and feedback.
+> - Search, filters and Peek, to read an item without leaving the list.
+> - Optional desktop reminders 24 hours and 3 hours before unsubmitted work is due.
+> - For Miami University students: campus events in their own column beside your work, with search, photos, food, clubs, sports and arts, "Add to calendar" and Save.
+>
+> On a laptop, Docket hides Canvas's own To Do sidebar, which repeats the same work, so the list gets the width. "Show Canvas sidebar" brings it back.
+>
+> Private by design: Docket has no servers. It reads your Canvas with the login you already have and keeps everything in your browser. The only change it makes in Canvas is the planner's own "done" mark when you tick an item.
+>
+> Docket is an unofficial tool made by a student. It is not affiliated with, endorsed by or sponsored by Instructure or Miami University. Canvas is a trademark of Instructure, Inc.
+
+## Privacy
+
+- **Single purpose:** Show a student everything due across their Canvas courses in one list on the Canvas dashboard, with their school's public campus events beside it.
+- **Permission justifications:**
+  - `storage`: remembers the student's settings, saved events, and (only if they turn reminders on) the list of upcoming work that reminders are built from, on this device.
+  - `alarms`: schedules the optional reminders 24 hours and 3 hours before unsubmitted work is due.
+  - `notifications`: shows those reminders.
+  - Content script on `https://*.instructure.com/` and `https://*.instructure.com/?*` (the Canvas dashboard only): Canvas schools live on instructure.com. Docket runs on the dashboard page and reads the student's own courses and assignments from that same Canvas site with their existing login.
+  - Hosts `events.miamioh.edu`, `miamicentral.miamioh.edu`, `*.campusgroups.com`: download Miami University's public event calendars, without cookies. Miami Central's calendar file redirects to campusgroups.com, which sends no CORS header, so that host is needed to read it.
+- **Remote code:** No. All code is in the package.
+- **Data usage:** tick **Personally identifiable information** (instructor names and emails shown from Canvas; the Canvas user id kept on the device) and **Website content** (assignment titles, due dates and grades read from Canvas). All of it is handled on the device and never sent to the developer.
+- **Certify all three:** not sold or transferred to third parties; not used for purposes unrelated to the single purpose; not used for creditworthiness or lending.
+
+## Remaking the images
+
+- Screens 1, 3, 4, 5: `node scripts/shot.js store/screen-1.png theme=light 1280 800` (3: `theme=light&peek=9`, 4: `theme=dark`, 5: `theme=light&cq=pizza`).
+- Screen 2: a 1280x2600 light shot cropped at y=800 to 1280x800, saved as 24-bit RGB (the store rejects alpha).
+- Promo tile: `store/promo.html` rendered at 880x560 in headless Edge and scaled to 440x280.
