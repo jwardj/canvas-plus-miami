@@ -963,3 +963,21 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - Study blocks default to 7 PM. A free day is a day with no open work. ECE 345 gets no chip in the fixture because no day before it is free.
   - Own to-dos stay on the device; writing them as Canvas planner notes waits for Josh. I ignored ui-designer's suggested "·" separator (banned in DESIGN). Manifest 0.2.58 → 0.2.59.
 - Next candidates: Simplification pass (src back under 2000); Today by the clock and Since up top (ux65 #2 #3).
+
+## Iteration 66: Simplification pass, src back under the cap (2026-12-14 14:59)
+- Why: iter 65 left src at 2030 lines (cap ~2000); ITERATE.md makes the next goal a simplification pass, and it was the only `## Now` item. Rider: qa65's leftover ("noon", "10.30 pm" stayed in a to-do's title).
+- Shipped:
+  - Nothing a student sees in the list. src 2030→1990 lines, 204,334→201,090 bytes. Three stored-list checks became one `listOk` in campus.js; `userKey` and `lab` helpers in ui.js replace 3 and 4 copies; a shared `json()` reads stored JSON; `heaviest()` reuses `ptsOf`; long comments shortened; two CSS declarations that did nothing are gone.
+  - Your own to-dos now read "noon", "midnight" and "10.30 pm" as times and take them off the title ("Sun midnight" is due at the start of Monday, like Canvas work due at 00:00).
+- Checks:
+  - Tests 201→202 (the new rider test plus two added asserts), all pass. Lines over 200 characters: the same count per file as HEAD, so nothing was packed to dodge the cap.
+  - ui-designer: PASS on all four checks, slop 0. Before and after shots of 9 views (main light/dark/600px, Clubs light/dark, Greek, Intramurals, Peek light/dark) are byte-identical. It flagged 2 comments the pass had weakened; I restored both.
+  - qa-expert: PASS on tests, size and escaping/hosts. It failed "no behaviour change" on one thing: `heaviest()` now rounds the single-item cap the way it already rounded day totals, so float sums like 0.1+0.2 no longer hide a heaviest day. That was a latent bug, so I kept the change and pinned it with a test. Old and new code gave the same output on thousands of random inputs for `days()`, `relative()`, `planSet`/`json` and the list checks.
+  - a11y: no markup changed.
+- Screens: docs/screens/iter-66-light.png (no visible change, so the visible-difference test was skipped, as in iter 61)
+- Decided without Josh:
+  - The panel was skipped (N=66, `## Now` not empty). Roles ran as general-purpose agents told to read their role files.
+  - The visible-difference test can't hold for a mandated simplification pass. I shipped it anyway, following the iter 61 precedent.
+  - A to-do whose text ends in "Midnight" (e.g. "Watch Midnight") loses the word and is due at midnight. That's the cost of the rider; it's pinned in a test.
+  - The fix round was mine (2 restored CSS comments, 2 test asserts), not frontend-developer's, because it was that small. Manifest 0.2.59 → 0.2.60. `## Now` is empty; next run's product-manager writes the next sweeping feature.
+- Next candidates: Today by the clock and Since up top (ux65 #2 #3); Count and view trust.

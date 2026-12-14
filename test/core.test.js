@@ -43,6 +43,7 @@ test('heaviest: most points among days with 2+ items, null when nothing stands o
   assert.equal(D.heaviest([day(11, 100), day(14, 1, 1)]), null); // a lone 100-pt day outweighs it
   assert.equal(D.heaviest([day(11, 100), day(12, 50)]), null); // no day has 2 items
   assert.equal(D.heaviest([day(12, 10, 20), day(14, 20, 10)]), null); // tie
+  assert.equal(D.heaviest([day(12, 0.1, 0.2)]).points, 0.3); // float sums round the same on both sides (iter 66)
   assert.equal(D.heaviest([day(12, null, null, null), day(14, null, null)]).count, 3); // no points: most items wins
 });
 
@@ -1161,6 +1162,18 @@ test('qa65 #2/#3: all-day with no all_day_date is its US date (Eastern 05:00Z, H
   assert.equal(ev({ context_type: 'Account', context_name: 'Miami University' }), 'Miami University');
   assert.equal(ev({ context_type: 'User', context_name: 'Alex Rivera' }), 'Personal');
   assert.equal(ev({}), 'Personal');
+});
+
+test('own to-dos: noon, midnight and 10.30 pm are times, taken off the title', () => {
+  const mon = new Date(2026, 11, 14, 10); // Mon Dec 14, 10 AM
+  const p = (s) => { const o = D.ownParse(s, mon); return `${o.title}|${D.ymd(o.due)} ${o.due.getHours()}:${o.due.getMinutes()}`; };
+  assert.equal(p('Lunch noon'), 'Lunch|2026-12-14 12:0');
+  assert.equal(p('Submit form Sun midnight'), 'Submit form|2026-12-21 0:0'); // end of Sunday
+  assert.equal(p('Call mom 10.30 pm'), 'Call mom|2026-12-14 22:30');
+  assert.equal(p('Call dad 10.30pm Tue'), 'Call dad|2026-12-15 22:30');
+  assert.equal(p('Plan party midnight'), 'Plan party|2026-12-15 0:0'); // tonight's midnight
+  assert.equal(p('Watch Midnight'), 'Watch|2026-12-15 0:0'); // a trailing time word always reads as the time
+  assert.equal(p('Study 9.15am'), 'Study|2026-12-15 9:15'); // past today: tomorrow
 });
 
 test('own to-dos: day and time parsing, defaults, validation; rendered as Personal planner notes', () => {

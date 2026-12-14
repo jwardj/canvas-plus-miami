@@ -34,7 +34,6 @@ async function cached(key, url, parse, ok) {
   } catch (e) { if (list?.length) return { [key]: list }; throw e; }
 }
 
-// Turning reminders off forgets the list, the sent notices and the alarm.
 const forget = () => store.remove(['rlist', 'ruid', 'rsent']).then(() => chrome.alarms.clear('docket:remind'));
 chrome.storage.onChanged.addListener((c, area) => {
   if (area === 'local' && c.remind && !c.remind.newValue) forget().catch((e) => console.error(e));
@@ -53,11 +52,9 @@ async function check() {
   if (!(await store.get('remind')).remind) await forget(); // turned off mid-check: leave nothing behind
 }
 
-// Opens the item only if it's a Canvas link (https, *.instructure.com).
 chrome.notifications.onClicked.addListener(async (key) => {
   chrome.notifications.clear(key);
-  const id = key.split('@')[0];
   const { rlist } = await store.get('rlist');
-  const url = (Array.isArray(rlist) ? rlist : []).find((r) => r.id === id)?.url;
+  const url = (Array.isArray(rlist) ? rlist : []).find((r) => r.id === key.split('@')[0])?.url;
   try { const u = new URL(url); if (u.protocol === 'https:' && u.hostname.endsWith('.instructure.com')) chrome.tabs.create({ url: u.href }); } catch { /* no or bad url */ }
 });

@@ -103,8 +103,7 @@
     return out;
   }
 
-  // The next `days` days: started today or later and not over, staff-only dropped, daily all-day repeats folded ("+3 more"), both
-  // calendars' copy shown once. Drives that started earlier are left out.
+  // The next `days` days: started today or later, not over, no staff-only; daily all-day repeats folded ("+3 more"); one copy per event.
   function list(events, now, days = 7) {
     const today = startOfDay(now), to = new Date(today); to.setDate(to.getDate() + days);
     const evs = (events || []).map((e) => {
@@ -249,8 +248,7 @@
   }
   // The directory page -> clubs. Each group is an <li class="list-group-item">; fields are read inside it only (the page header has a logo too).
   function clubs(html) {
-    const out = [];
-    const seen = new Set(); // featured groups are listed twice: the first copy wins
+    const out = [], seen = new Set(); // featured groups are listed twice: the first copy wins
     for (const li of String(html ?? '').split(/<li class="list-group-item"/).slice(1)) {
       const get = (re) => (re.exec(li) || [])[1] || '';
       // "Affiliated Student Organization - Oxford - Health and Wellness, Academic": the type (with its campus), then categories
@@ -262,8 +260,6 @@
     }
     return out;
   }
-  // A stored list (chrome.storage.local): not an array -> null (refetch); every entry rebuilt through club(), bad ones dropped.
-  const clubsOk = (a) => (Array.isArray(a) ? a.map(club).filter(Boolean) : null);
   // Club search: the query in name, type, category or mission as norm() text (so an event's organizer finds its club). Name hits first.
   const findClubs = (list, q, kind = '') => {
     const s = norm(q), has = (x) => norm(x).includes(s);
@@ -273,8 +269,7 @@
   const nextMeeting = (c, events, now) => (events || []).filter((e) => e.org && norm(e.org) === norm(c.name)).map((e) => ({ ...e, allDay: !!e.allDay }))
     .filter((e) => (e.allDay ? +nextDay(e.start) : +new Date(e.start)) > +now).sort((a, b) => new Date(a.start) - new Date(b.start))[0] || null;
 
-  // Greek life: Miami's chapters page, sections id="IFC" etc. (the last of each id), one accordion per chapter. Only the ROWS keys are
-  // read: officer rows and their emails never are.
+  // Greek life: Miami's chapters page, sections id="IFC" etc. (the last of each id), one accordion per chapter. Only ROWS keys: no officers or emails.
   const FSL = 'https://miamioh.edu/life-at-miami/student-involvement/fraternity-sorority-life/', CHAPTERS = `${FSL}join-our-community/chapters/`;
   const COUNCILS = ['IFC', 'Panhellenic', 'NPHC', 'MGC'];
   const ROWS = { addr: ['Address', 'Suite'], gpa: ['Average GPA', 'GPA'], founded: ['Chapter Founding', 'Local Founding'], join: ['GPA Required to Join'],
@@ -285,9 +280,7 @@
   function chapter(c) {
     const name = cap(c?.name, 120);
     if (!name || !COUNCILS.includes(c.council)) return null;
-    const o = { name, council: c.council, photo: fslPhoto(c.photo), insta: insta(c.insta), about: cap(c.about, 2000) };
-    for (const k of F) o[k] = cap(c[k], 120);
-    return o;
+    return { name, council: c.council, photo: fslPhoto(c.photo), insta: insta(c.insta), about: cap(c.about, 2000), ...Object.fromEntries(F.map((k) => [k, cap(c[k], 120)])) };
   }
   // Miami's accordion pages: [label, panel] per <span class="accordion-primary__button-label">, the panel up to its </accordion-container-panel>.
   const accordions = (html) => html.split('<span class="accordion-primary__button-label">').slice(1).map((p) => { const e = p.indexOf('</span>');
@@ -312,7 +305,6 @@
     });
     return out;
   }
-  const chaptersOk = (a) => (Array.isArray(a) ? a.map(chapter).filter(Boolean) : null);
   // Business and professional frats: the directory's RSOs with a Greek-letter name in a professional category, no "Honor", not social.
   const GW = 'alpha|beta|gamma|delta|epsilon|zeta|eta|theta|iota|kappa|lambda|mu|nu|xi|omicron|pi|rho|sigma|tau|upsilon|phi|chi|psi|omega', GREEK_NAME = new RegExp(`^(?:${GW})\\s+(?:${GW})\\b`, 'i');
   const proGreek = (cl, chs) => {
@@ -345,7 +337,8 @@
     return name ? { name, sem: ['Fall', 'Spring'].includes(x.sem) ? x.sem : '', levels: (Array.isArray(x.levels) ? x.levels : []).map((l) => cap(l, 60)).filter(Boolean).slice(0, 8),
       fall: cap(x.fall, 200), spring: cap(x.spring, 200) } : null;
   }
-  const imOk = (a) => (Array.isArray(a) ? a.map(im).filter(Boolean) : null);
+  // A stored list (chrome.storage.local): not an array -> null (refetch); every entry rebuilt through club(), chapter() or im(), bad ones dropped.
+  const listOk = (f) => (a) => (Array.isArray(a) ? a.map(f).filter(Boolean) : null);
   // Rec page: <toggle-campus-panel panel-title="Fall Semester"> (and Spring), each a list of sport names.
   const imRec = (html) => [...String(html ?? '').matchAll(/<toggle-campus-panel[^>]*panel-title="(Fall|Spring) Semester"[^>]*>([\s\S]*?)<\/toggle-campus-panel>/g)]
     .flatMap(([, sem, body]) => [...body.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].filter(([, li]) => !/<(ul|ol|strong)\b/i.test(li)).map(([, li]) => im({ name: plainText(li, 80), sem }))).filter(Boolean); // a note or nested list isn't a sport
@@ -369,8 +362,8 @@
     return d[0] <= end && end <= six && d[0] <= now && now < end;
   };
 
-  const api = { sportTags, IM_REC, IM_ICE, IML, CLUB_SPORTS, semOf, imOk, imRec, imIce, regOpen,
-    LOCALIST, DATES, MC, CLUBS, CLUB_KINDS: CLUB_KINDS.map(([k]) => k), clubs, clubsOk, findClubs, nextMeeting, CHAPTERS, GREEK, chapters, chaptersOk, proGreek, findGreek, dates, examWeek, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, thumb, match, standouts, notDates, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
+  const api = { sportTags, IM_REC, IM_ICE, IML, CLUB_SPORTS, semOf, imOk: listOk(im), imRec, imIce, regOpen,
+    LOCALIST, DATES, MC, CLUBS, CLUB_KINDS: CLUB_KINDS.map(([k]) => k), clubs, clubsOk: listOk(club), findClubs, nextMeeting, CHAPTERS, GREEK, chapters, chaptersOk: listOk(chapter), proGreek, findGreek, dates, examWeek, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, thumb, match, standouts, notDates, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Campus = api;
 })(typeof self !== 'undefined' ? self : globalThis);
