@@ -10,7 +10,6 @@
   const photo = (u) => { try { const x = new URL(u); return x.origin === PHOTOS ? PHOTOS + x.pathname.replace('/huge/', '/big/') + x.search : null; } catch { return null; } };
   // Compact cards: Localist's square_300 crop of the same photo (banners keep photo()'s "big"). null off Localist.
   const thumb = (u) => { const p = photo(u); return p && p.replace(/\/(big|huge)\/(?=[^/]+$)/, '/square_300/'); };
-  // Events search: the query (case-insensitive) inside the title, club or place. Blank matches everything.
   const match = (e, q) => { const s = String(q ?? '').trim().toLowerCase(); return !s || [e.title, e.org, e.place].some((x) => String(x ?? '').toLowerCase().includes(s)); };
   // Standouts (the banners): up to n events from list() that have a photo not known broken, food provided first, then soonest.
   const standouts = (evs, n = 3, bad = new Set()) => evs.filter((e) => e.photo && !bad.has(e.photo)).sort((a, b) => b.kinds.includes('food') - a.kinds.includes('food') || a.start - b.start).slice(0, n);
@@ -106,10 +105,8 @@
   // The next `days` days: started today or later, not over, no staff-only; daily all-day repeats folded ("+3 more"); one copy per event.
   function list(events, now, days = 7) {
     const today = startOfDay(now), to = new Date(today); to.setDate(to.getDate() + days);
-    const evs = (events || []).map((e) => {
-      const start = new Date(e.start), end = e.end ? new Date(e.end) : null;
-      return { ...e, start, end, allDay: !!e.allDay, kinds: Array.isArray(e.kinds) ? e.kinds : kinds(e) }; // saved copies carry their kinds
-    })
+    const evs = (events || []).map((e) => ({ ...e, start: new Date(e.start), end: e.end ? new Date(e.end) : null, allDay: !!e.allDay,
+      kinds: Array.isArray(e.kinds) ? e.kinds : kinds(e) })) // saved copies carry their kinds
       .filter((e) => { if (!e.title || isNaN(e.start) || STAFF.test(e.title) || e.start < today || e.start >= to) return false;
         const over = e.end || (e.allDay ? new Date(+nextDay(e.start) - 1) : new Date(+e.start + 36e5)); // no end: assume an hour
         return over >= now && over - e.start <= 2 * DAY; })

@@ -1026,9 +1026,9 @@ test('iter 45: progress counts work finished this week, with points done of tota
   assert.deepEqual([D.progress(items, now).done, D.progress(items, now).got], [5, 75]); // PS 12, Quiz 8, RR 9, Quiz 10, Lab 11 writeup
 });
 
-test('iter 45: doneText says what Canvas did with finished work', () => {
+test('iter 45: statusText(..., done) says what Canvas did with finished work', () => {
   const t = new Date(2026, 11, 11, 10, 30), sub = new Date(2026, 11, 8, 23, 42);
-  const d = (o) => D.doneText({ done: true, points: 20, ...o }, t);
+  const d = (o) => D.statusText({ done: true, points: 20, ...o }, null, t, true);
   assert.equal(d({ graded: true, got: 18 }), 'Graded 18/20');
   assert.equal(d({ graded: true, got: 7.456, points: null }), 'Graded 7.46 pts');
   assert.equal(d({ graded: true }), 'Graded');
@@ -1036,7 +1036,7 @@ test('iter 45: doneText says what Canvas did with finished work', () => {
   assert.equal(d({ submitted: true }), 'Submitted, waiting for grade');
   assert.equal(d({ excused: true, graded: true }), 'Excused');
   assert.equal(d({ redo: true, graded: true, got: 12 }), 'Redo requested'); // qa45 #2: marked done in Canvas, but a redo is asked for
-  assert.equal(D.doneText({ ...D.normalize({ plannable_type: 'assignment', plannable_id: 1, planner_override: { id: 2, marked_complete: true }, submissions: { redo_request: true, graded: true, score: 12 }, plannable: { title: 'A', points_possible: 20 } }), done: true }), 'Redo requested');
+  assert.equal(D.statusText({ ...D.normalize({ plannable_type: 'assignment', plannable_id: 1, planner_override: { id: 2, marked_complete: true }, submissions: { redo_request: true, graded: true, score: 12 }, plannable: { title: 'A', points_possible: 20 } }), done: true }, null, undefined, true), 'Redo requested');
   assert.equal(d({}), 'Marked done');
   const p = { plannable_type: 'assignment', plannable_id: 1, plannable: { title: 'A', due_at: '2026-12-08T12:00:00Z' } };
   assert.deepEqual(['graded', 'got'].map((k) => D.normalize({ ...p, submissions: { workflow_state: 'graded', score: '18' } })[k]), [true, 18]);
@@ -1240,4 +1240,19 @@ test('iter 67: dayPlan places blocks by points, before each deadline, never over
   // A held block is a time, not work: no tick, no map chip, no Plan the rest, no count.
   assert.deepEqual([D.dayPlan([q5, q6, ...D.ownItems(lk.map((o, i) => ({ ...o, id: `own-${i + 1}` })))], t).ticks.map((i) => i.id), D.days(D.ownItems([{ ...lk[0], id: 'own-1' }]), t)[0].items, D.summary(D.ownItems([{ ...lk[0], id: 'own-1' }]), t).week], [['q5', 'q6'], [], 0]);
   assert.deepEqual(D.ownValid([{ id: 'own-1', title: 'A', due: 1, blk: 'x'.repeat(200) }, { id: 'own-2', title: 'B', due: 1, blk: 'assignment:3' }]).map((o) => o.blk), [undefined, 'assignment:3']);
+});
+
+test('iter 68: group heads and All leave saved study/work blocks (blk) out of their counts', () => {
+  const t = new Date(2026, 11, 14, 10), memo = { id: 'assignment:1', type: 'assignment', title: 'Memo', course: 'ENG 313', courseId: 5, due: new Date(2026, 11, 14, 17), points: 50, done: false };
+  const blk = D.ownItems([{ id: 'own-1', title: D.blockTitle(memo), due: +new Date(2026, 11, 14, 12), blk: memo.id }]), call = D.ownItems([{ id: 'own-2', title: 'Call advisor', due: +new Date(2026, 11, 14, 15) }]);
+  const [today] = D.groups([memo, ...blk, ...call], t);
+  assert.deepEqual([today.key, today.items.length, D.counted(today.items).length], ['today', 3, 2]); // the block's row stays (it shows its span), uncounted; a plain to-do counts
+  assert.deepEqual(D.counted(today.items).map((i) => i.id), [call[0].id, memo.id]);
+});
+
+test('iter 68 (qa67 #4): studySlots takes items with no due date: an undated study note never hides the chip, and nothing throws', () => {
+  const t = new Date(2026, 11, 14, 10), fin = { id: 'a', type: 'calendar_event', title: 'Final Exam', course: 'CHM 141', courseId: 1, due: new Date(2026, 11, 19, 8), done: false };
+  const undated = [{ id: 'planner_note:9', type: 'planner_note', title: 'Study CHM 141', course: 'Personal', courseId: null, due: null, done: false }, { id: 'planner_note:8', type: 'planner_note', title: 'study chm 141', course: 'Personal', courseId: null, done: false }];
+  const its = [fin, ...undated];
+  assert.deepEqual(D.studySlots(D.days(its, t, 14), its).map((s) => `${s.code}@${s.day}`), ['CHM 141@2026-12-18']);
 });

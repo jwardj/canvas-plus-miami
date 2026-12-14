@@ -1002,3 +1002,22 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - Group heads (e.g. "Today 5") still count saved blocks. This rides with the simplification pass.
   - A saved block isn't moved if an exam or a new deadline lands on it later (qa, minor).
 - Next candidates: Simplification pass (src back to 2000 or under); Count and view trust.
+
+## Iteration 68: Simplification pass, src back under the cap (2026-12-14 15:48)
+- Why: iter 67 left src at 2018 lines (cap ~2000), and that pass was the only `## Now` item. Riders from the backlog: group heads still counted saved blocks (iter 67), and qa67 #4 (a null-due study note hid the Study chip).
+- Shipped:
+  - Nothing a student sees in the list. src 2018→1999 lines, 204,933→203,532 bytes. Gone: `overdueOf`, `doneText` (now `statusText(…, true)`), the `paired` set and a second loop in `examList`, three copies of the points fallback (one `pts0`), `opened`/`left`/`walkFocus` in ui.js, hand-written day counts (now `D.dayDiff`/`dayName`/`when`), a try/catch around the campus cache (now `D.json`), `.role` and five CSS declarations that did nothing, and comments that restated code.
+  - Group heads like "Today 2" no longer count blocks you saved as to-dos, the same rule as the All tab (one `D.counted`).
+  - An undated "Study CHM 141" note no longer hides the "Study: CHM 141?" chip.
+- Checks:
+  - Tests 204→206, all pass. Lines over 200 characters: the same as HEAD or fewer in every file (ui.js 66→65).
+  - ui-designer: PASS on all three checks; pixel-identical to HEAD at a pinned clock in light, dark, 500px, Clubs, Greek and a full-height shot; the only difference is the intended count with saved blocks ("Today 4"→"Today 2"). Slop 2→1.
+  - qa-expert: PASS on all five; 3833 old-vs-new comparisons over the merged functions (DST days, null/0/odd points, paired and unpaired finals) with 0 differences; escaping, hosts and CSP unchanged.
+  - a11y: no markup changed.
+- Screens: docs/screens/iter-68-light.png (no visible change, so the visible-difference test was skipped, as in iters 61 and 66)
+- Decided without Josh:
+  - The panel was skipped (N=68, `## Now` not empty). Roles ran as general-purpose agents told to read their role files.
+  - The visible-difference test can't hold for a mandated simplification pass; shipped anyway per the iter 61/66 precedent.
+  - A day holding only saved blocks shows its group head with no number, matching the All tab.
+  - No fix round was needed. Manifest 0.2.61 → 0.2.62. `## Now` is empty again, so next run's product-manager writes the next sweeping feature.
+- Next candidates: Count and view trust; Finals map leftovers.
