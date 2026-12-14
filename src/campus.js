@@ -16,6 +16,11 @@
   // Standouts (the banners): up to n events from list() that have a photo not known broken, food provided first, then soonest.
   const standouts = (evs, n = 3, bad = new Set()) => evs.filter((e) => e.photo && !bad.has(e.photo)).sort((a, b) => b.kinds.includes('food') - a.kinds.includes('food') || a.start - b.start).slice(0, n);
   const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+  const nextDay = (d) => { const x = startOfDay(d); x.setDate(x.getDate() + 1); return x; }; // the next calendar midnight (a DST day is 23 or 25 h)
+  // Miami Central has no all-day flag: a 12:00 AM start with no end (or ending at midnight) is an all-day listing.
+  // Localist says all_day itself, so its 12:00 AM events ("Late Night Skate") keep their time.
+  const midnight = (d) => d && d.getHours() === 0 && d.getMinutes() === 0;
+  const isAllDay = (e, start = new Date(e.start), end = e.end ? new Date(e.end) : null) => !!e.allDay || (e.src !== 'mu' && midnight(start) && (!end || midnight(end)));
   const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const iso = (d) => (d && !isNaN(d) ? d.toISOString() : null);
   // Events meant for employees, or closed to most students.
@@ -82,7 +87,7 @@
       if (!m) continue;
       const [, key, params, value] = m;
       if (key === 'CATEGORIES') { const c = /X-CG-CATEGORY=(\w+)/.exec(params); if (c) ev[c[1]] = (ev[c[1]] ? `${ev[c[1]]},` : '') + value; }
-      else if (key === 'ORGANIZER') ev.org = ((/CN="?([^";]*)/.exec(params) || [])[1] || '').trim();
+      else if (key === 'ORGANIZER') { const c = /CN=(?:"([^"]*)"|([^;:]*))/.exec(params) || []; ev.org = decode(c[1] ?? c[2] ?? '').trim(); } // CN="Arts &amp; Crafts Club"
       else ev[key] = value;
     }
     function add(e) {
@@ -108,15 +113,11 @@
   function list(events, now, days = 7) {
     const today = startOfDay(now), to = new Date(today); to.setDate(to.getDate() + days);
     const evs = (events || []).map((e) => {
-      const start = new Date(e.start), end = e.end ? new Date(e.end) : null;
-      const midnight = (d) => d && d.getHours() === 0 && d.getMinutes() === 0;
-      // Miami Central has no all-day flag: a 12:00 AM start with no end (or ending at midnight) is an all-day listing.
-      // Localist says all_day itself, so its 12:00 AM events ("Late Night Skate") keep their time.
-      const allDay = !!e.allDay || (e.src !== 'mu' && midnight(start) && (!end || midnight(end)));
+      const start = new Date(e.start), end = e.end ? new Date(e.end) : null, allDay = isAllDay(e, start, end);
       return { ...e, start, end, allDay, kinds: Array.isArray(e.kinds) ? e.kinds : kinds(e) }; // saved copies carry their kinds
     })
       .filter((e) => { if (!e.title || isNaN(e.start) || STAFF.test(e.title) || e.start < today || e.start >= to) return false;
-        const over = e.end || (e.allDay ? new Date(+startOfDay(e.start) + DAY - 1) : new Date(+e.start + 36e5)); // no end: assume an hour
+        const over = e.end || (e.allDay ? new Date(+nextDay(e.start) - 1) : new Date(+e.start + 36e5)); // no end: assume an hour
         return over >= now && over - e.start <= 2 * DAY; })
       .sort((a, b) => a.start - b.start || a.title.localeCompare(b.title));
     const first = new Map(), at = new Set(), out = [];
@@ -287,9 +288,9 @@
     const s = norm(q), has = (x) => norm(x).includes(s);
     return list.filter((c) => (!kind || c.kinds.includes(kind)) && (!s || [c.name, c.type, c.mission, ...c.cats].some(has))).sort((a, b) => !s ? 0 : has(b.name) - has(a.name));
   };
-  // The club's soonest event not started yet (all-day: until its day ends) in the Miami Central feed, its ORGANIZER CN matched on the name.
-  const nextMeeting = (c, events, now) => (events || []).filter((e) => e.org && norm(e.org) === norm(c.name) && (e.allDay ? +startOfDay(e.start) + DAY : +new Date(e.start)) > +now)
-    .sort((a, b) => new Date(a.start) - new Date(b.start))[0] || null;
+  // The club's soonest event not started yet (all-day, flagged or inferred as in list(): until its day ends) in the Miami Central feed, its ORGANIZER CN matched on the name.
+  const nextMeeting = (c, events, now) => (events || []).filter((e) => e.org && norm(e.org) === norm(c.name)).map((e) => ({ ...e, allDay: isAllDay(e) }))
+    .filter((e) => (e.allDay ? +nextDay(e.start) : +new Date(e.start)) > +now).sort((a, b) => new Date(a.start) - new Date(b.start))[0] || null;
 
   // Greek life. Social chapters: Miami's official chapters page (public, ~340 KB; bg.js fetches it daily, no cookies). Sections id="IFC" etc.
   // (the last of each id; earlier ones are jump links); one accordion per chapter: name label, a photo, "About Us", a table of <strong>Key</strong> rows.
@@ -313,7 +314,8 @@
     const at = COUNCILS.map((k) => [k, html.lastIndexOf(`id="${k}"`)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]), out = [];
     at.forEach(([council, i], n) => {
       for (const part of html.slice(i, at[n + 1]?.[1]).split('<span class="accordion-primary__button-label">').slice(1)) {
-        const e = part.indexOf('</span>'), panel = part.slice(e).split('</accordion-container-panel>')[0], rows = {};
+        const e = part.indexOf('</span>'); if (e < 0) continue;
+        const panel = part.slice(e).split('</accordion-container-panel>')[0], rows = {};
         for (const [, k, v] of panel.matchAll(/<td[^>]*>\s*<strong>([\s\S]*?)<\/strong>\s*<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>/g)) {
           const key = plainText(k, 60).replace(/\s*:$/, '');
           if (WANT.has(key)) rows[key] ??= v;
@@ -346,7 +348,52 @@
     return list.filter((c) => (!kind || gkind(c) === kind) && (!s || [c.name, c.nick, c.phil, c.about, c.mission].some((x) => norm(x).includes(s))))
       .sort((a, b) => !a.council - !b.council || (k ? num(b[k]) - num(a[k]) : 0) || a.name.localeCompare(b.name)); }; // chapters first
 
-  const api = { LOCALIST, DATES, MC, CLUBS, CLUB_KINDS: CLUB_KINDS.map(([k]) => k), clubs, clubsOk, findClubs, nextMeeting, CHAPTERS, GREEK, chapters, chaptersOk, proGreek, findGreek, dates, examWeek, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, thumb, match, standouts, notDates, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
+  // Sports. Club sports are the directory's "Club Sport" groups; sportTags reads gender and division off the name, and the sport is what's left.
+  const sportTags = (name) => {
+    const s = String(name ?? '').replace(/\u2019/g, "'"), G = /\b(wo)?men'?s'?(?!\w)/gi, gs = [...s.matchAll(G)].map((m) => (m[1] ? "Women's" : "Men's")), d = /\bD([1-3])\b/.exec(s);
+    const sport = s.replace(/\bmiami university\b|\bclub\b|\bD[1-3]\b|[()]/gi, ' ').replace(G, ' ').replace(/(^|\s)(and|&)(?=\s)/gi, ' ').replace(/\s+/g, ' ').replace(/^[\s,'-]+|[\s,'-]+$/g, '');
+    return { sport: sport || s.trim(), gender: new Set(gs).size > 1 ? 'Co-ed' : gs[0] || '', div: d ? `D${d[1]}` : '' };
+  };
+  // Intramurals: Miami Rec's two public pages (bg.js fetches them daily, no cookies). Sign-up is on IMLeagues, only ever linked, never fetched.
+  const REC = 'https://miamioh.edu/athletics-recreation/', IM_REC = `${REC}recreation/programs/intramural-sports/`, IM_ICE = `${REC}goggin-ice-center/intramural-sports/`;
+  const IML = { rec: 'https://www.imleagues.com/spa/intramural/b647ae01aa324396a6e7d7ebd2e1b3a6/home', ice: 'https://www.imleagues.com/spa/intramural/0c4e992963b942c4b0fd97791e7d3abf/home' };
+  const CLUB_SPORTS = `${REC}recreation/programs/club-sports.html`, semOf = (now) => (now.getMonth() < 5 || now.getMonth() === 11 ? 'Spring' : 'Fall'); // December: Fall play is over, Spring sign-up is open
+  // One sport or league from parsed or stored fields: a name or it's dropped; sem Fall, Spring or '' (both); levels and registration lines capped strings.
+  function im(x) {
+    const name = cap(x?.name, 80);
+    return name ? { name, sem: ['Fall', 'Spring'].includes(x.sem) ? x.sem : '', levels: (Array.isArray(x.levels) ? x.levels : []).map((l) => cap(l, 60)).filter(Boolean).slice(0, 8),
+      fall: cap(x.fall, 200), spring: cap(x.spring, 200) } : null;
+  }
+  const imOk = (a) => (Array.isArray(a) ? a.map(im).filter(Boolean) : null);
+  // Rec page: <toggle-campus-panel panel-title="Fall Semester"> (and Spring), each a list of sport names.
+  const imRec = (html) => [...String(html ?? '').matchAll(/<toggle-campus-panel[^>]*panel-title="(Fall|Spring) Semester"[^>]*>([\s\S]*?)<\/toggle-campus-panel>/g)]
+    .flatMap(([, sem, body]) => [...body.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].filter(([, li]) => !/<(ul|ol|strong)\b/i.test(li)).map(([, li]) => im({ name: plainText(li, 80), sem }))).filter(Boolean); // a note or nested list isn't a sport
+  // Ice page: one accordion per league (its levels are the <strong> labels in its list), Curling named only in the text, and registration lines
+  // ("<strong>Spring:</strong> Monday, November 16, 2026 – Friday January 29, 2027") under "Registration Dates".
+  function imIce(html) {
+    html = String(html ?? '');
+    const r = html.search(/Registration Dates/i), reg = {};
+    if (r >= 0) for (const [, k, v] of html.slice(r).matchAll(/<li>\s*<strong>\s*(Fall|Spring):?\s*<\/strong>([\s\S]*?)<\/li>/g)) reg[k.toLowerCase()] ??= plainText(v, 200).replace(/^:\s*/, '');
+    const out = html.split('<span class="accordion-primary__button-label">').slice(1).map((part) => {
+      const e = part.indexOf('</span>'); if (e < 0) return null;
+      const panel = part.slice(e).split('</accordion-container-panel>')[0];
+      return im({ name: plainText(part.slice(0, e), 80), levels: [...panel.matchAll(/<li>\s*<strong>([\s\S]*?)<\/strong>/g)].map(([, l]) => plainText(l, 60).replace(/\s*:$/, '')), ...reg });
+    }).filter(Boolean);
+    // ponytail: Curling has no accordion on Miami's page, only a mention; add it from the text until it gets one.
+    if (out.length && /\bcurling\b/i.test(plainText(html, 1e6)) && !out.some((x) => /curling/i.test(x.name))) out.push(im({ name: 'Curling', ...reg }));
+    return out;
+  }
+  // "Registration open" only when now is inside a window of two parsed dates (end day included) under 6 months long; a typo'd year or no dates: false.
+  const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const regOpen = (line, now) => {
+    const d = [...String(line ?? '').matchAll(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})/gi)].map(([, m, day, y]) => new Date(+y, MON.indexOf(m.toLowerCase()), +day));
+    if (d.length !== 2) return false;
+    const end = nextDay(d[1]), six = new Date(d[0]); six.setMonth(six.getMonth() + 6);
+    return d[0] <= end && end <= six && d[0] <= now && now < end;
+  };
+
+  const api = { sportTags, IM_REC, IM_ICE, IML, CLUB_SPORTS, semOf, imOk, imRec, imIce, regOpen,
+    LOCALIST, DATES, MC, CLUBS, CLUB_KINDS: CLUB_KINDS.map(([k]) => k), clubs, clubsOk, findClubs, nextMeeting, CHAPTERS, GREEK, chapters, chaptersOk, proGreek, findGreek, dates, examWeek, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, thumb, match, standouts, notDates, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Campus = api;
 })(typeof self !== 'undefined' ? self : globalThis);

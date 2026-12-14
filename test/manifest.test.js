@@ -27,3 +27,8 @@ test('manifest: content script only on the Canvas dashboard', () => {
 test('manifest: extension pages run only packaged scripts', () => {
   assert.deepStrictEqual(m.content_security_policy, { extension_pages: "script-src 'self'; object-src 'self'" });
 });
+
+test('manifest: Miami hosts only the paths Docket reads', () => {
+  assert.deepStrictEqual(m.host_permissions, ['https://events.miamioh.edu/*', 'https://miamicentral.miamioh.edu/*', 'https://miamioh.edu/life-at-miami/student-involvement/fraternity-sorority-life/*',
+    'https://miamioh.edu/athletics-recreation/recreation/programs/intramural-sports/*', 'https://miamioh.edu/athletics-recreation/goggin-ice-center/intramural-sports/*', 'https://*.campusgroups.com/*']);
+});

@@ -32,7 +32,7 @@
   const ago = (ms, m = Math.round(ms / 6e4)) => (m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`);
 
   function mount(host, opts) {
-    const { load, setDone = async () => null, css, cacheKey = 'docket:v1', now = () => new Date(), campus = null, clubs = null, chapters = null, user = null, remind = null, people = null, detail = null, canvasSide = null } = opts;
+    const { load, setDone = async () => null, css, cacheKey = 'docket:v1', now = () => new Date(), campus = null, clubs = null, chapters = null, imrec = null, imice = null, user = null, remind = null, people = null, detail = null, canvasSide = null } = opts;
     const C = root.Campus;
     const shadow = host.attachShadow({ mode: 'open' });
     // link added once: no restyle flash per render. The status span lives outside .app so re-renders never replace it (and re-announce).
@@ -40,7 +40,8 @@
     const app = shadow.querySelector('.app'), say = (m) => { shadow.querySelector('[role="status"]').textContent = m; };
     const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', at: 0, error: '', loading: true, saving: {}, saved: {},
       cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', cq: '', cshow: localStorage.getItem('docket:canvas-side') === '1', remind: false, keep: new Set(), badPh: new Set(), people: [], pat: 0, popen: {}, copied: '', target: D.target(localStorage.getItem('docket:target')), plans: {}, planKey: null, walk: null, weekAll: false, peek: null, view: 'all', skip: [], mday: '',
-      cv: 'events', clq: '', cl: null, clerr: '', clload: false, ckind: '', cn: 30, copen: new Set(), gk: false, gkind: '', gsort: 'az', ch: null, cherr: '', chload: false }; // cv: the campus column's Events | Clubs; cl: the club list; gk: Greek life on, ch: its chapters // skip: "Not now" ids this session, in the order skipped
+      cv: 'events', clq: '', cl: null, clerr: '', clload: false, ckind: '', cn: 30, copen: new Set(), gk: false, gkind: '', gsort: 'az', ch: null, cherr: '', chload: false,
+      sp: false, st: 'club', sem: '' }; // cv: the campus column's Events | Clubs; cl: the club list; gk: Greek life on, ch: its chapters; sp: Sports on, st: its tab, sem: picked semester // skip: "Not now" ids this session, in the order skipped
     let det = new Map(); // Peek: item id -> null (loading), {d} or {err}; a new map on every load and sign-out
     // Reads one item's details into the map current when it starts, so an answer that lands after a refresh never fills the new map.
     const fetchDet = (it) => { const m = det; if (!detail || !D.detailUrl(it) || m.has(it.id)) return;
@@ -84,8 +85,10 @@
       state.cloading = false; render();
     }
 
-    // Club directory (cl, when Clubs first opens) and Greek chapters (ch, when Greek life does); bg.js keeps each a day. A failure says so and the next open tries again.
-    const LISTS = { cl: [clubs, "Miami Central's club list", 'Events still work.'], ch: [chapters, "Miami's chapter list", 'Business and professional frats still show.'] };
+    // Club directory (cl, when Clubs first opens), Greek chapters (ch, when Greek life does) and Miami Rec's intramurals (when that tab does); bg.js keeps each a day.
+    // A failure says so and the next open tries again.
+    const LISTS = { cl: [clubs, "Miami Central's club list", 'Events still work.'], ch: [chapters, "Miami's chapter list", 'Business and professional frats still show.'],
+      imrec: [imrec, "Miami Rec's intramurals page", 'Ice leagues still show.'], imice: [imice, "Goggin Ice Center's intramurals page", 'Rec Center sports still show.'] };
     async function loadList(k) {
       const [get, what, still] = LISTS[k];
       if (!get || state[k] || state[`${k}load`]) return;
@@ -283,8 +286,8 @@
         ? `<button type="button" class="ics mtog" data-k="mis:${esc(k)}" aria-expanded="${open}" aria-controls="${mid}">${open ? 'Less' : 'More'}<span class="sr"> about ${esc(name)}</span></button>` : ''}`);
       return `<section class="campus" aria-labelledby="dk-campus">
         <div class="sec-head">
-          <h3 id="dk-campus">${cv ? (state.gk ? 'Greek life' : 'Clubs and groups') : 'On campus this week'}</h3>
-          <p class="src">${cv && state.gk ? "Chapters from Miami's Fraternity and Sorority Life page, business and professional frats from Miami Central, searched on this device." : cv ? 'Every group listed on Miami Central, searched on this device. Club pages need your Miami login.' : "Public events from Miami's events calendar and Miami Central. Titles open the event page, where you can RSVP."}</p>
+          <h3 id="dk-campus">${cv ? (state.gk ? 'Greek life' : state.sp ? 'Sports' : 'Clubs and groups') : 'On campus this week'}</h3>
+          <p class="src">${cv && state.sp ? "Club sports from Miami Central, intramurals from Miami Rec's pages, searched on this device. Intramural sign-up and schedules are on IMLeagues." : cv && state.gk ? "Chapters from Miami's Fraternity and Sorority Life page, business and professional frats from Miami Central, searched on this device." : cv ? 'Every group listed on Miami Central, searched on this device. Club pages need your Miami login.' : "Public events from Miami's events calendar and Miami Central. Titles open the event page, where you can RSVP."}</p>
         </div>
         ${clubs ? `<div class="cview" role="group" aria-label="Show">${[['events', 'Events'], ['clubs', 'Clubs']].map(([k, l]) => `<button type="button" data-act="cv-${k}" aria-pressed="${state.cv === k}">${l}</button>`).join('')}</div>` : ''}
         ${cv ? clubsHtml() : `${state.cerr ? `<p class="error" role="alert">${esc(state.cerr)}</p>` : ''}
@@ -303,16 +306,18 @@
 
       // Clubs: category chips, then cards (logo or name tile, name, category, next event, mission with More, its page).
       function clubsHtml() {
-        const cl = state.cl || [], chips = C.CLUB_KINDS.filter((k) => k !== 'Greek' && cl.some((c) => c.kinds.includes(k))), hits = C.findClubs(cl, state.clq, state.ckind);
+        const cl = state.cl || [], chips = C.CLUB_KINDS.filter((k) => k !== 'Greek' && k !== 'Sports' && cl.some((c) => c.kinds.includes(k))), hits = C.findClubs(cl, state.clq, state.ckind);
         const card = (c) => {
-          const m = C.nextMeeting(c, state.cev, t), id = esc(c.id);
+          const m = C.nextMeeting(c, state.cev, t), id = esc(c.id), sp = c.sp && [c.sp.gender, c.sp.div].filter(Boolean).join(', '); // sp: a club sport (Sports view)
           return `<li class="ev club">${img(c.logo) || tile(c.name)}<div class="main">
-            <h4 class="cname">${esc(c.name)}</h4><span class="meta">${esc(c.tag ? (c.tag === 'Business' ? 'Business frat' : c.tag === 'Professional' ? 'Professional frat' : `Professional frat, ${c.tag}`) : c.cats.join(', ') || c.type)}</span>
-            <span class="meta">${m ? esc(`Next meeting: ${md(m.start)}, ${at(m)}${m.place ? `, ${m.place}` : ''}`) : 'No upcoming events listed'}</span>
+            <h4 class="cname">${esc(c.name)}</h4>${c.sp ? (sp ? `<span class="meta">${esc(sp)}</span>` : '') : `
+            <span class="meta">${esc(c.tag ? (c.tag === 'Business' ? 'Business frat' : c.tag === 'Professional' ? 'Professional frat' : `Professional frat, ${c.tag}`) : c.cats.join(', ') || c.type)}</span>`}
+            ${m ? `<span class="meta">${esc(`${c.sp ? 'Next practice or game' : 'Next meeting'}: ${md(m.start)}, ${at(m)}${m.place ? `, ${m.place}` : ''}`)}</span>` : c.quiet ? '' : '<span class="meta">No upcoming events listed</span>'}
             ${more(c.mission, c.id, c.name)}
             <a class="ics" data-k="cl:${id}" href="${C.MC}/student_community?club_id=${id}" target="_blank" rel="noopener noreferrer">Open on Miami Central<span class="sr">: ${esc(c.name)}</span></a></div></li>`;
         };
-        const chipRow = `<div class="kinds" role="group" aria-label="Show only">${chips.map((k) => `<button type="button" data-act="ck-${k}" aria-pressed="${!state.gk && state.ckind === k}">${k}</button>`).join('')}<button type="button" data-act="greek" aria-pressed="${state.gk}">Greek life</button></div>`;
+        const chipRow = `<div class="kinds" role="group" aria-label="Show only">${chips.map((k) => `<button type="button" data-act="ck-${k}" aria-pressed="${!state.gk && !state.sp && state.ckind === k}">${k}</button>`).join('')}<button type="button" data-act="sports" aria-pressed="${state.sp}">Sports</button><button type="button" data-act="greek" aria-pressed="${state.gk}">Greek life</button></div>`;
+        if (state.sp) return sportsHtml(card, chipRow);
         if (state.gk) return status('cl') + greekHtml(card, chipRow); // chapters still show when the club list failed
         if (!state.cl) return status('cl') + chipRow;
         return `${find('Search clubs by name, category or mission', 'Search clubs by name, category, mission', 'clq')}
@@ -340,6 +345,33 @@
           <label class="aim gsort">Sort <select data-act="gsort">${[['az', 'A to Z'], ['members', 'Most members'], ['gpa', 'Highest GPA']].map(([k, l]) => `<option value="${k}" ${k === state.gsort ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           ${status('ch')}
           ${cards(hits, parts.join(', '), ' greek', (c) => (c.council ? gcard(c) : card(c)), !state.chload && ['Greek groups', state.gkind && C.GREEK.find(([k]) => k === state.gkind)[1]])}`;
+      }
+      // Sports: Club sports (the directory's Club Sport groups as club cards, grouped by sport under plain subheadings) | Intramurals (Miami Rec's
+      // sports for one semester, the current one first, plus the ice leagues with that semester's registration line). The shared search filters both.
+      function sportsHtml(card, chipRow, q = state.clq.trim().toLowerCase()) {
+        const head = `${find('Search sports by name', 'Search sports', 'clq')}${chipRow}<div class="kinds gkinds" role="group" aria-label="Sports">${[['club', 'Club sports'], ['im', 'Intramurals']]
+          .map(([k, l]) => `<button type="button" data-act="st-${k}" aria-pressed="${state.st === k}">${l}</button>`).join('')}</div>`;
+        const ext = (url, text, name) => `<a class="ics" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text}${name ? `<span class="sr">: ${esc(name)}</span>` : ''}</a>`;
+        if (state.st === 'im') {
+          const sem = state.sem || C.semOf(t), lists = ['imrec', 'imice'], busy = lists.some((k) => state[`${k}load`] || state[`${k}err`]);
+          const hits = [...(state.imrec || []).filter((x) => x.sem === sem).map((x) => ({ ...x, place: 'Rec Center, 750 S. Oak St.', url: C.IML.rec })),
+            ...(state.imice || []).map((x) => ({ ...x, place: 'Goggin Ice Center', url: C.IML.ice, reg: x[sem.toLowerCase()] }))].filter((x) => x.name.toLowerCase().includes(q));
+          const imCard = (x) => `<li class="ev club">${tile(x.name)}<div class="main"><h4 class="cname">${esc(x.name)}</h4><span class="meta">${esc(x.place)}</span>
+            ${x.levels.length ? `<span class="meta">${esc(`Levels: ${x.levels.join(', ')}`)}</span>` : ''}
+            ${!x.reg ? '' : C.regOpen(x.reg, t) ? '<span class="meta reg">Registration open</span>' : `<span class="meta">${esc(`Registration: ${x.reg}`)}</span>`}
+            <span class="meta">${ext(x.url, 'Sign up on IMLeagues', x.name)}</span></div></li>`;
+          return `${head}<div class="aim gsort sem" role="group" aria-labelledby="dk-sem"><span id="dk-sem">Semester</span>
+            ${['Fall', 'Spring'].map((k) => `<button type="button" data-act="sem-${k}" aria-pressed="${sem === k}">${k}</button>`).join('')}</div>
+            ${lists.map(status).join('')}${cards(hits, `${hits.length} intramurals, ${sem}`, ' im', imCard, !busy && ['intramurals'])}`;
+        }
+        const cs = C.findClubs(state.cl || [], q).filter((c) => /^Club Sport/.test(c.type)).map((c) => ({ ...c, sp: C.sportTags(c.name) }))
+          .sort((a, b) => a.sp.sport.localeCompare(b.sp.sport, undefined, { sensitivity: 'base' }) || a.name.localeCompare(b.name));
+        const quiet = !cs.some((c) => C.nextMeeting(c, state.cev, t)), groups = [];
+        for (const c of cs) { const g = groups.at(-1); if (g?.[0].toLowerCase() === c.sp.sport.toLowerCase()) g[1].push(c); else groups.push([c.sp.sport, [c]]); }
+        return `${head}${status('cl')}${!state.cl ? '' : !cs.length ? `<p class="note">No club sports match${q ? ` "${esc(state.clq.trim())}"` : ''}.</p>`
+          : `<p class="note">${cs.length} club sports${quiet ? '. None list a practice or game on Miami Central right now; most teams start again in January.' : ''}</p>`}
+          ${groups.map(([name, l]) => `<h4 class="cday">${esc(name)}</h4><ul class="events">${l.map((c) => card({ ...c, quiet }).replace(/(<\/?)h4\b/g, '$1h5')).join('')}</ul>`).join('')}
+          ${state.cl ? `<p class="note">Don't see your sport? ${ext(C.CLUB_SPORTS, "See Miami Rec's club sports list")}</p>` : ''}`;
       }
     }
     const COUNCIL = { IFC: 'Interfraternity Council', Panhellenic: 'Panhellenic Association', NPHC: 'National Pan-Hellenic Council', MGC: 'Multicultural Greek Council' };
@@ -621,14 +653,17 @@
       if (act === 'cside') { state.cshow = !state.cshow; try { localStorage.setItem('docket:canvas-side', state.cshow ? '1' : ''); } catch { /* storage blocked: this page only */ } render(); }
       if (act === 'refresh') { state.weekAll = false; refresh(); refreshCampus(true); }
       if (act.startsWith('cv-')) cview(act.slice(3));
-      if (act.startsWith('ck-')) { const k = act.slice(3); state.ckind = state.ckind === k && !state.gk ? '' : k; state.gk = false; state.cn = 30; render(); }
-      if (act === 'greek') { state.gk = !state.gk; state.ckind = ''; state.cn = 30; render(); if (state.gk) { loadList('ch'); loadList('cl'); } }
+      if (act.startsWith('ck-')) { const k = act.slice(3); state.ckind = state.ckind === k && !state.gk && !state.sp ? '' : k; state.gk = state.sp = false; state.cn = 30; render(); }
+      if (act === 'greek') { state.gk = !state.gk; state.sp = false; state.ckind = ''; state.cn = 30; render(); if (state.gk) { loadList('ch'); loadList('cl'); } }
+      if (act === 'sports' || act.startsWith('st-')) { if (act === 'sports') state.sp = !state.sp; else state.st = act.slice(3); state.gk = false; state.ckind = ''; state.cn = 30; render();
+        if (state.sp) loadList('cl'); if (state.sp && state.st === 'im') { loadList('imrec'); loadList('imice'); } }
+      if (act.startsWith('sem-')) { state.sem = act.slice(4); state.cn = 30; render(); shadow.querySelector(`[data-act="${act}"]`)?.focus(); say(`${state.sem}: ${shadow.querySelectorAll('.im > li').length} intramurals`); }
       if (act.startsWith('gk-')) { const k = act.slice(3); state.gkind = state.gkind === k ? '' : k; state.cn = 30; render(); }
       if (act === 'cmore') { state.cn += 30; render(); shadow.querySelectorAll('.club')[state.cn - 30]?.querySelector('a, button')?.focus(); } // first newly shown card
       const mis = e.target.closest?.('[data-k^="mis:"]')?.dataset.k.slice(4);
       if (mis) { if (!state.copen.delete(mis)) state.copen.add(mis); render(); }
       const club = e.target.closest?.('[data-club]')?.dataset.club;
-      if (club) { state.clq = club; state.ckind = ''; state.gk = false; cview('clubs'); }
+      if (club) { state.clq = club; state.ckind = ''; state.gk = state.sp = false; cview('clubs'); }
       if (act.startsWith('cday-')) { state.cday = +act.slice(5); state.call = false; render(); }
       if (act.startsWith('kind-')) { const k = act.slice(5); state.kind = state.kind === k ? '' : k; state.cday = null; state.call = false; localStorage.setItem('docket:kind', state.kind); render(); }
       if (act === 'all') { state.course = ''; state.weekAll = false; localStorage.removeItem('docket:course'); render(); shadow.querySelector('.fb [tabindex="0"]')?.focus(); }

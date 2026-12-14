@@ -47,7 +47,7 @@ button:hover:not([aria-disabled="true"]), select:hover { border-color: var(--ink
 header :is(button:hover:not([aria-disabled="true"]), select:hover) { background: #fff; color: var(--red); border-color: #fff; }
 button[aria-disabled="true"] { opacity: 0.6; cursor: default; }
 /* Search: a white field in the red band, as miamioh.edu's own search box. */
-.find input { width: 13em; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: 0; padding: 5px 8px; }
+.find input { width: 13em; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--ink-2); border-radius: 0; padding: 5px 8px; }
 .find input::-webkit-search-cancel-button { display: none; } /* Esc clears; no icon-only control */
 .chk { display: flex; align-items: center; gap: 6px; }
 :is(a, button, select, input, summary):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -85,7 +85,7 @@ header :focus-visible { outline-color: #fff; }
 /* Your courses: under the work list, one block per course behind its Canvas colour rule, as many across as fit. */
 .courses { margin: 0 0 20px; padding-top: 16px; border-top: 1px solid var(--rule); }
 .aim { display: inline-flex; align-items: baseline; gap: 6px; margin-top: 4px; font-size: 13px; color: var(--ink-2); }
-.aim select { padding: 2px 6px; color: var(--ink); background: var(--bg); }
+.aim select { padding: 2px 6px; color: var(--ink); background: var(--bg); border-color: var(--ink-2); }
 .courses > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px 24px; margin: 10px 0 0; }
 .crs { padding: 8px 0 8px 10px; border-left: 3px solid var(--c); font-size: 13px; }
 .crs p { margin: 0 0 2px; font-variant-numeric: tabular-nums; }
@@ -192,13 +192,13 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .mdates .md { margin-right: 10px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .kinds, .cdays { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 /* Chip rows (view tabs, campus filters and days, Plan the rest); the picked one is solid Miami Red (white on red 6.0:1). */
-:is(.tabs, .kinds, .cdays, .wb) button { font-size: 13px; padding: 4px 10px; background: var(--bg); }
+:is(.tabs, .kinds, .cdays, .wb, .sem) button { font-size: 13px; padding: 4px 10px; background: var(--bg); }
 .cdays button { display: flex; gap: 6px; align-items: baseline; }
 .cdays .n { color: var(--ink-2); }
-.tabs [aria-selected="true"], .tabs [aria-selected="true"]:hover, :is(.kinds, .cdays) button[aria-pressed="true"], :is(.kinds, .cdays) button[aria-pressed="true"]:hover {
+.tabs [aria-selected="true"], .tabs [aria-selected="true"]:hover, :is(.kinds, .cdays, .sem) button[aria-pressed="true"], :is(.kinds, .cdays, .sem) button[aria-pressed="true"]:hover {
   background: var(--red); border-color: var(--red); color: #fff; font-weight: 700; }
 .tabs [aria-selected="true"] .n, .cdays [aria-pressed="true"] .n { color: #fff; }
-.cfind input { width: 100%; margin: 0 0 10px; font: inherit; font-size: 14px; color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: 0; padding: 6px 8px; }
+.cfind input { width: 100%; margin: 0 0 10px; font: inherit; font-size: 14px; color: var(--ink); background: var(--bg); border: 1px solid var(--ink-2); border-radius: 0; padding: 6px 8px; }
 :is(.find, .cfind) input::placeholder { color: var(--ink-2); opacity: 1; }
 .cday { margin: 14px 0 4px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
 .ev { display: grid; grid-template-columns: 72px 1fr; column-gap: 12px; padding: 10px 0; border-top: 1px solid var(--rule); }
@@ -227,7 +227,7 @@ button.ics[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
 .club .main > :is(.mtog, a.ics) { align-self: flex-start; font-size: 13px; }
 .club .main > a.ics { margin-top: 6px; }
 /* Greek life: social chapters as 16:9 photo cards (a name tile without one) in the same list as professional frats' club cards. */
-.gsort { margin: 0 0 10px; } .greek > .ban { padding: 12px 0; border-top: 1px solid var(--rule); } .greek > .ban:first-child { border-top: 0; }
+.gsort { margin: 0 0 10px; } .sem { display: flex; align-items: center; } .reg { color: var(--ink); font-weight: 700; } .greek > .ban { padding: 12px 0; border-top: 1px solid var(--rule); } .greek > .ban:first-child { border-top: 0; }
 .greek .ban .ph.tile { aspect-ratio: auto; padding: 8px 10px; font-size: 15px; } .gkinds { border-left: 2px solid var(--rule); padding-left: 10px; } /* no photo: a name strip; the Greek row hangs off its chip */ .greek .ban .main > .meta:last-child { margin-top: 6px; }
 .org { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-decoration: underline; text-decoration-color: var(--ink-2); text-underline-offset: 2px; }
 /* Banners: the next standout events, a 16:9 photo over the title, day and time, place. */

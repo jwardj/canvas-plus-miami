@@ -390,9 +390,9 @@ test('nextMeeting: soonest upcoming Miami Central event whose organizer is the c
   assert.equal(C.nextMeeting(club, null, now), null);
 });
 
-test('clubs: the dev fixture page parses (42 groups, 6 with an organizer in the fixture feed)', () => {
+test('clubs: the dev fixture page parses (47 groups, 6 with an organizer in the fixture feed)', () => {
   const cs = C.clubs(F.clubPage()), orgs = new Set(C.fromIcs(F.campus(now).ics, from, to).map((e) => e.org));
-  assert.equal(cs.length, 42);
+  assert.equal(cs.length, 47);
   assert.equal(cs.filter((c) => orgs.has(c.name)).length, 6);
 });
 
@@ -478,4 +478,68 @@ test('findGreek: chips, search on name, nickname, philanthropy, about and missio
 test('chapters: email-shaped text is stripped from About', () => {
   const [c] = C.chapters('<h2><a id="MGC"></a></h2><span class="accordion-primary__button-label">Iota Demo</span><p>Questions? Write fake.person@example.edu or ask us.</p><table><tr><td><strong>Membership</strong></td><td>5</td></tr></table>');
   assert.equal(c.about, 'Questions? Write or ask us.');
+});
+
+test('ics: a quoted organizer CN keeps its colon and decodes entities; an unquoted one stops at ; or :', () => {
+  const org = (p) => C.fromIcs(['BEGIN:VEVENT', `ORGANIZER;${p}:mailto:x@y`, 'DTSTART:20261212T150000Z', 'UID:o', 'SUMMARY:S', 'END:VEVENT'].join('\r\n'), from, to)[0].org;
+  assert.equal(org('CN="Arts &amp; Crafts Club"'), 'Arts & Crafts Club');
+  assert.equal(org('CN="Chess Club: Oxford";ROLE=CHAIR'), 'Chess Club: Oxford');
+  assert.equal(org('CN=Plain Club;ROLE=CHAIR'), 'Plain Club');
+});
+
+// R1: Miami Central's midnight listings with no end are all day, in nextMeeting as in list(), and a day ends at the next calendar midnight (25 h on Nov 1).
+test('nextMeeting and list: a 12:00 AM start with no end is all day until the next midnight, across the DST change (New York)', () => {
+  const src = `const C = require(${JSON.stringify(require.resolve('../src/campus.js'))});
+    const ev = (d) => C.fromIcs(['BEGIN:VEVENT', 'ORGANIZER;CN="Demo Rugby":mailto:x@y', 'DTSTART:' + d, 'UID:' + d, 'SUMMARY:Practice', 'END:VEVENT'].join('\\r\\n'), new Date(2026, 9, 1), new Date(2027, 0, 1));
+    const club = { name: 'Demo Rugby' }, dec = ev('20261215T000000'), nov = ev('20261101T000000'), m = C.nextMeeting(club, dec, new Date(2026, 11, 15, 9));
+    console.log(JSON.stringify([m && m.allDay, !!C.nextMeeting(club, nov, new Date(2026, 10, 1, 23, 30)), !!C.nextMeeting(club, nov, new Date(2026, 10, 2, 0, 0)),
+      C.list(nov, new Date(2026, 10, 1, 23, 30)).map((e) => e.allDay)]));`;
+  const r = JSON.parse(require('node:child_process').execFileSync(process.execPath, ['-e', src], { env: { ...process.env, TZ: 'America/New_York' } }).toString());
+  assert.deepEqual(r, [true, true, false, [true]]); // all day; 11:30 PM on the 25-hour day still shows (a fixed 24 h ended it at 11 PM); gone at midnight
+});
+
+test('sportTags: gender and division off the name, the sport is what is left', () => {
+  assert.deepEqual(C.sportTags("Miami University Men's Club Ice Hockey D1"), { sport: 'Ice Hockey', gender: "Men's", div: 'D1' });
+  assert.deepEqual(C.sportTags('Mens Club Ice Hockey D3'), { sport: 'Ice Hockey', gender: "Men's", div: 'D3' });
+  assert.deepEqual(C.sportTags('Women’s Ice Hockey Club'), { sport: 'Ice Hockey', gender: "Women's", div: '' });
+  assert.deepEqual(C.sportTags('Womens Club Volleyball (D2)'), { sport: 'Volleyball', gender: "Women's", div: 'D2' });
+  assert.deepEqual(C.sportTags('Club Rugby'), { sport: 'Rugby', gender: '', div: '' });
+  assert.deepEqual(C.sportTags('Club'), { sport: 'Club', gender: '', div: '' }); // nothing left: the name
+});
+
+test('regOpen: open only inside a parsed window under 6 months; a typo year, a closed window or no dates is not open', () => {
+  const spring = 'Monday, November 16, 2026 – Friday January 29, 2027', fall = 'Monday, August 24, 2026 – Friday, September 4, 2027';
+  assert.equal(C.regOpen(spring, new Date(2026, 11, 14)), true);
+  assert.equal(C.regOpen(spring, new Date(2027, 0, 29, 23, 59)), true); // the last day counts
+  assert.equal(C.regOpen(spring, new Date(2027, 0, 30)), false);
+  assert.equal(C.regOpen(spring, new Date(2026, 10, 15)), false);
+  assert.equal(C.regOpen(fall, new Date(2026, 7, 30)), false); // over 6 months: Miami's typo year
+  assert.equal(C.regOpen('Spring: TBA', new Date(2026, 11, 14)), false);
+  assert.equal(C.regOpen('Sept. 1, 2026', new Date(2026, 8, 1)), false);
+  assert.equal(C.regOpen(null, new Date()), false);
+});
+
+test('intramurals: the Rec page by semester, the ice page leagues with levels and registration; stored copies re-checked', () => {
+  const rec = C.imRec('<toggle-campus-panel panel-title="Fall Semester"><ul><li>Demo <b>Ball</b> &amp; Co</li><li> </li></ul></toggle-campus-panel>'
+    + '<toggle-campus-panel x panel-title="Spring Semester"><ul><li>Wiffle</li></ul></toggle-campus-panel><ul><li>Not a sport</li></ul>');
+  assert.deepEqual(rec.map((x) => [x.name, x.sem]), [['Demo Ball & Co', 'Fall'], ['Wiffle', 'Spring']]);
+  const ice = C.imIce(F.imIcePage(new Date(2026, 11, 14)));
+  assert.deepEqual(ice.map((x) => [x.name, x.levels]), [['Ice Hockey', ['Beginner', 'Intermediate', 'Advanced']], ['Broomball', ['Beginner Co-Rec', 'Men’s', 'Women’s']], ['Curling', []]]);
+  assert.equal(C.regOpen(ice[0].spring, new Date(2026, 11, 14)), true);
+  assert.equal(C.regOpen(ice[0].fall, new Date(2026, 11, 14)), false);
+  assert.equal(C.imIce('<p>no leagues, curling mentioned</p>').length, 0);
+  assert.deepEqual(C.imRec(F.imRecPage()).length, 9);
+  assert.equal(C.imOk('junk'), null);
+  assert.deepEqual(C.imOk([null, { name: ' ' }, { name: 'X', sem: 'Summer', levels: ['a', 5], fall: 7, url: 'javascript:x' }]), [{ name: 'X', sem: '', levels: ['a'], fall: '', spring: '' }]);
+  assert.equal(C.semOf(new Date(2026, 11, 14)), 'Spring');
+  assert.equal(C.semOf(new Date(2026, 10, 30)), 'Fall');
+  assert.equal(C.semOf(new Date(2027, 4, 31)), 'Spring');
+  assert.ok(!C.IML.ice.includes('#'));
+});
+
+test('sports: a co-ed name and a trailing apostrophe; a note in a Rec list is not a sport', () => {
+  assert.deepEqual(C.sportTags("Men's and Women's Swim Club"), { sport: 'Swim', gender: 'Co-ed', div: '' });
+  assert.equal(C.sportTags("Womens' Rugby").sport, 'Rugby');
+  const rec = C.imRec('<toggle-campus-panel panel-title="Fall Semester"><ul><li>Basketball</li><li><strong>Note:</strong> Free agents welcome</li></ul></toggle-campus-panel>');
+  assert.deepEqual(rec.map((x) => x.name), ['Basketball']);
 });

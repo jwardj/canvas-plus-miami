@@ -1,4 +1,4 @@
-// Service worker. Two jobs: fetch Miami's two public event calendars, Miami Central's club directory and Miami's Greek chapters page, no cookies (here, not in the page:
+// Service worker. Two jobs: fetch Miami's two public event calendars, Miami Central's club directory, Miami's Greek chapters page and Miami Rec's two intramurals pages, no cookies (here, not in the page:
 // Miami Central doesn't allow cross-origin reads), and show opt-in reminders from the dashboard's short list (chrome.storage.local only).
 importScripts('docket.js', 'campus.js');
 
@@ -6,8 +6,8 @@ const store = chrome.storage.local;
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return;
-  const job = msg === 'docket:campus' ? Campus.load(fetch.bind(self)) : msg === 'docket:clubs' ? cached('clubs', Campus.CLUBS, Campus.clubs, Campus.clubsOk)
-    : msg === 'docket:chapters' ? cached('chapters', Campus.CHAPTERS, Campus.chapters, Campus.chaptersOk) : null;
+  const k = typeof msg === 'string' && msg.startsWith('docket:') ? msg.slice(7) : '';
+  const job = k === 'campus' ? Campus.load(fetch.bind(self)) : Object.hasOwn(LISTS, k) ? cached(k, ...LISTS[k]) : null;
   if (job) { job.then(reply, (e) => reply({ error: e.message })); return true; } // reply arrives after the fetches
   if (msg?.type === 'docket:remind' && Array.isArray(msg.items) && msg.items.length <= 200) {
     store.get(['remind', 'ruid', 'rsent']).then(async (stored) => {
@@ -19,8 +19,10 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   }
 });
 
-// Miami Central's club directory (~4 MB) and Miami's Greek chapters page: public pages fetched at most daily, kept parsed in chrome.storage.local
-// and searched in the page (no keyword is ever sent). The stored copy is re-checked on read; a failed fetch falls back to an older copy.
+// Miami Central's club directory (~4 MB), Miami's Greek chapters page and Miami Rec's intramurals pages: public pages fetched at most daily, kept parsed in
+// chrome.storage.local and searched in the page (no keyword is ever sent). The stored copy is re-checked on read; a failed fetch falls back to an older copy.
+const LISTS = { clubs: [Campus.CLUBS, Campus.clubs, Campus.clubsOk], chapters: [Campus.CHAPTERS, Campus.chapters, Campus.chaptersOk],
+  imrec: [Campus.IM_REC, Campus.imRec, Campus.imOk], imice: [Campus.IM_ICE, Campus.imIce, Campus.imOk] };
 async function cached(key, url, parse, ok) {
   const now = Date.now(), { [key]: c } = await store.get(key), list = c && Docket.okAt(c.at, now) ? ok(c.list) : null;
   if (list?.length && now - c.at < Docket.DAY) return { [key]: list };

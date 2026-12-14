@@ -174,7 +174,11 @@
       ['Gamma Epsilon Xi', 'Registered Student Organization', 'Career/Professional', 'Also listed on the chapters page as a social fraternity.', 0],
     ];
     const topics = ['Astronomy', 'Birding', 'Chess', 'Climbing', 'Cycling', 'Debate', 'Film', 'Fencing', 'Gardening', 'Hiking', 'Improv', 'Jazz', 'Knitting', 'Linguistics', 'Mock Trial', 'Origami', 'Photography', 'Rowing', 'Sailing', 'Sketching', 'Swing Dance', 'Trivia', 'Ukulele', 'Woodworking'];
-    const all = [...mine, ...topics.map((t, i) => [`${t} Club`, 'Registered Student Organization', i % 3 ? 'Recreation' : 'Arts and Performance', `Students who enjoy ${t.toLowerCase()} meet weekly. Beginners welcome.`, i % 4])];
+    // Club sports (made-up teams): three hockey teams that group together, names spelled the ways Miami Central's are (Mens, Women's, a division).
+    const sports = [["Men's Club Ice Hockey D2", 'Two leagues of club hockey, home games at the ice arena on Friday nights.', 1], ['Mens Club Ice Hockey D3', 'A developmental hockey team for players moving up from high school club play.', 0],
+      ["Miami University Women's Ice Hockey Club", 'Competitive women\'s hockey with a full fall and spring schedule.', 2], ['Club Rugby', 'Fifteens in the fall and sevens in the spring. No experience needed.', 3],
+      ['Womens Club Volleyball D1', 'Travels to regional tournaments; tryouts each fall.', 0]].map(([n, m, l]) => [n, 'Club Sport', 'Club Sport', m, l]);
+    const all = [...mine, ...topics.map((t, i) => [`${t} Club`, 'Registered Student Organization', i % 3 ? 'Recreation' : 'Arts and Performance', `Students who enjoy ${t.toLowerCase()} meet weekly. Beginners welcome.`, i % 4]), ...sports];
     const li = ([name, type, cats, mission, logo], i) => `<li class="list-group-item">
       <div class="media"><input type="checkbox" class="cb_club" id="cb_club_${7000 + i}" name="cb_club" value="${7000 + i}">
       <div class="media-left"><img class="media-object media-object--bordered" width="80px" height="80px" alt="${logo ? h(name) : 'No image provided'}" src="${logo ? `/upload/miamioh/2026/demo_logo_${i}.png` : '/images/listing-default.png'}" onError="this.src='/images/listing-default.png'"></div>
@@ -216,6 +220,20 @@
         ['Lambda Upsilon Delta', { Suite: '18 Example Hall', 'Chapter Founding': '2008', GPA: 'N/A', 'GPA Required to Join': '2.5', Membership: '14', 'National Philanthropy': 'First Generation Scholars' }, 'A Latina-based sorority open to all, mentoring first generation students.', 'lud'],
       ])}<footer>Footer text</footer></body></html>`;
   }
-  const api = Object.assign(fixture, { courses, rawCourses, colors, campus, missing, users, syllabi, details, clubPage, chapterPage });
+  // Miami Rec's intramurals page in its markup shape: a toggle panel per semester, each a list of sports (made-up list).
+  const imRecPage = () => `<html><body><a href="https://www.imleagues.com/spa/intramural/demo/home">Sign Up</a><switch-tabinfo>${[['Fall', ['Basketball', 'Flag Football', 'Kickball Tournament', 'Soccer', 'Volleyball']],
+    ['Spring', ['Basketball', 'Mini Soccer Tournament', 'Softball', 'Wiffle Ball Tournament']]].map(([sem, l]) => `<toggle-campus-panel panel-title="${sem} Semester" class="tabs-info__panel">
+    <img alt="" src="_images/demo.jpg"><div class="tabs-info__content-copy"><ul>\n${l.map((x) => `<li>${x}</li>`).join('\n')}\n</ul></div></toggle-campus-panel>`).join('')}</switch-tabinfo></body></html>`;
+  // The Goggin Ice Center's page: league accordions with <strong> levels, Curling only named, and registration lines. Spring's window is open around t;
+  // Fall's ends a year late, the way a typo'd year would, so it shows as written.
+  function imIcePage(t) {
+    const f = (d) => d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }), y = t.getFullYear();
+    const lg = (name, levels) => `<span class="accordion-primary__button-label">${name}</span></accordion-container-header-button></h3><accordion-container-panel><ul>
+      ${levels.map((l) => `<li><strong>${l}:&#160;</strong>About this level.</li>`).join('')}</ul><p><strong>Note:</strong> One team per player.</p></accordion-container-panel>`;
+    return `<html><body><p>Leagues in hockey, broomball, and curling.</p>${lg('Ice Hockey', ['Beginner', 'Intermediate', 'Advanced'])}${lg('Broomball', ['Beginner Co-Rec', 'Men&#8217;s', 'Women&#8217;s'])}
+      <h2>Registration Dates for the ${y}&#8211;${y + 1} Academic Year</h2><ul><li><strong>Fall:</strong> ${f(new Date(y, 7, 24))} &#8211; ${f(new Date(y + 1, 8, 4))}</li>
+      <li><strong>Spring:</strong> ${f(new Date(+t - 28 * 864e5))} &#8211; ${f(new Date(+t + 46 * 864e5))}</li></ul></body></html>`;
+  }
+  const api = Object.assign(fixture, { courses, rawCourses, colors, campus, missing, users, syllabi, details, clubPage, chapterPage, imRecPage, imIcePage });
   if (typeof module !== 'undefined') module.exports = api; else root.DocketFixture = api;
 })(typeof window !== 'undefined' ? window : globalThis);

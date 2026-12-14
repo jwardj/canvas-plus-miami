@@ -853,3 +853,21 @@ Newest at the bottom. One entry per run, written by the orchestrator.
 - Screens: none new (no visible change).
 - Decided without Josh: committed as recovered because tests passed and the three views looked unchanged; reviewers weren't run on a no-visible-change refactor. 2007 is "about 2000", so the next goal goes ahead rather than another simplification pass. Manifest 0.2.51 → 0.2.52.
 - Next candidates: Josh's queue item 6 (Sports finder); then Finals map.
+
+## Iteration 60: Sports finder, club sports by sport and intramurals with sign-up status in the Clubs view (2026-12-14 05:04)
+- Why: Josh's queue item 6 (Dec 13), the last unshipped queue item. The full panel ran (N is a multiple of 5). ux60 #4 flagged that the old "Sports" chip clashed with the new one. Riders from qa60 #1, #2, #4 (wrong or missing "Next meeting" on club cards) and a11y60 #2 (search and sort fields had borders under 3:1).
+- Shipped:
+  - A Sports chip in Clubs, with Club sports | Intramurals tabs. Club sports are grouped by sport (all the hockey teams together), with Men's/Women's/Co-ed and D1–D3 on each card. A "Don't see your sport?" link goes to Miami Rec's list, and one quiet line says when no team lists a practice.
+  - Intramurals from Miami Rec's two pages: Rec Center sports, plus Goggin ice leagues with their levels. A Fall | Spring toggle shows Spring first in December. Cards say "Registration open" only inside a real window under 6 months, and link "Sign up on IMLeagues".
+  - Club cards now read "All day" for a midnight Miami Central listing, and don't drop it at 9 AM. "Arts & Crafts Club"-style organizer names parse whole. Search boxes and Sort have visible borders in both themes.
+- Checks: tests 188→196, all pass. ui-designer passed all 5 checks, slop 2→2. qa-expert passed all checks plus R1 and R2 and found 4 edge-case parser bugs; I fixed 3 (co-ed names, a trailing apostrophe in "Womens'", a note or nested list item read as a sport, an unclosed accordion label) and added a test. a11y: the semester toggle is a labelled `role="group"` with `aria-pressed` and calls `say()` with the count. src 2007→2091 lines.
+- Screens: docs/screens/iter-60-sports-light.png, iter-60-im-dark.png, iter-60-light.png, iter-60-dark.png, iter-60-narrow.png
+- Decided without Josh:
+  - Goal: the panel ran because N=60, but Josh's queue sits ahead of `## Now`, so item 6 was the goal. The PM wrote the panel's new feature, "Campus column, one calm shape", into `## Now` after the Finals map.
+  - Club sports come from the club directory Docket already caches (`view=all`, "Club Sport" type), not the `group_type=86658` asc/desc fetches the item described. Same data, no new request, same as iter 58 did for business frats (review60 #1).
+  - `host_permissions` adds only the two `intramural-sports/*` paths, narrower than the item's `recreation/programs/*`, because club-sports.html is only linked (review60 #3).
+  - December counts as Spring: Fall play is over and Spring ice registration is open. The item said January to May is Spring and was silent on December.
+  - Curling is added from a text mention on the ice page, which has no accordion for it (`ponytail:` comment). I didn't act on qa's "nav link mentions Curling" case, because restricting the search broke the fixture and the real page didn't show the problem.
+  - I took the narrow check from the builder's 500px Sports shot. Headless captures of `?view=` at 500px came out blank or half-painted: the dev page's programmatic tab click scrolls the page. The plain 500px shot is fine.
+  - The panel reports were handed to the PM lightly condensed, not word for word. Roles ran as general-purpose agents told to read their role file. Iteration 59 was a dead run, recovered and committed first. Manifest 0.2.52 → 0.2.53.
+- Next candidates: simplification pass (src 2091, past ~2000: hard rule); then Finals map.

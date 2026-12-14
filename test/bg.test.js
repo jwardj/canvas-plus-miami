@@ -181,3 +181,14 @@ test('bg: Greek chapters page fetched with no cookies, cached a day, stored copy
   assert.deepEqual((await w.ask('docket:chapters')).chapters.map((c) => c.name), ['Demo Chapter']);
   assert.equal(calls.length, 2);
 });
+
+test('bg: both intramurals pages fetched with no cookies and cached; an unknown or inherited message key gets nothing', async () => {
+  const calls = [], page = { [require('../src/campus.js').IM_REC]: '<toggle-campus-panel panel-title="Fall Semester"><ul><li>Demo Ball</li></ul></toggle-campus-panel>',
+    [require('../src/campus.js').IM_ICE]: '<span class="accordion-primary__button-label">Demo Ice</span><ul><li><strong>Open:</strong> x</li></ul></accordion-container-panel>' };
+  const w = worker(async (u, o) => { calls.push([u, o.credentials]); return { ok: true, text: async () => page[u] }; });
+  assert.deepEqual((await w.ask('docket:imrec')).imrec.map((x) => [x.name, x.sem]), [['Demo Ball', 'Fall']]);
+  assert.deepEqual((await w.ask('docket:imice')).imice.map((x) => [x.name, x.levels]), [['Demo Ice', ['Open']]]);
+  await w.ask('docket:imrec');
+  assert.deepEqual(calls, [['https://miamioh.edu/athletics-recreation/recreation/programs/intramural-sports/', 'omit'], ['https://miamioh.edu/athletics-recreation/goggin-ice-center/intramural-sports/', 'omit']]);
+  for (const m of ['docket:constructor', 'docket:toString', 'docket:', { type: 'docket:clubs' }]) assert.equal(w.ask.raw(m, { id: 'me' }), undefined);
+});

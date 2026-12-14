@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Docket dev harness</title>
-<!-- Renders Docket with fixture data, no Canvas needed. ?theme=light|dark forces a theme; default follows the OS. ?view=clubs opens Clubs, ?view=greek its Greek life. -->
+<!-- Renders Docket with fixture data, no Canvas needed. ?theme=light|dark forces a theme; default follows the OS. ?view=clubs opens Clubs, ?view=greek its Greek life, ?view=sports its Sports, ?view=im Sports' Intramurals. -->
 <style>body { margin: 0; padding: 32px; background: #fff; } body.dark { background: #12110f; } @media (max-width: 640px) { body { padding: 12px; } }
   /* A stand-in for Canvas's right sidebar (#right-side-wrapper), so hiding and "Show Canvas sidebar" can be checked. Synthetic. */
   body.with-right-side #not_right_side { margin-right: 300px; } #right-side-wrapper { position: absolute; top: 32px; right: 32px; width: 268px; padding: 12px; border: 1px dashed #999; font: 13px sans-serif; color: #666; }</style>
@@ -86,6 +86,9 @@
     // Greek chapters: the synthetic chapters page through the real parser, photos swapped for local files. ?chapters=fail fails it.
     chapters: q.get('campus') === 'off' ? null : async () => { await wait(q.get('loadMs')); if (q.get('chapters') === 'fail') throw new Error('HTTP 503');
       return Campus.chapters(DocketFixture.chapterPage()).map((c, i) => ({ ...c, photo: c.photo && `photo-${i % 3 + 1}.svg` })); },
+    // Intramurals: the synthetic Rec and ice pages through the real parsers. ?im=fail fails both.
+    imrec: q.get('campus') === 'off' ? null : async () => { await wait(q.get('loadMs')); if (q.get('im') === 'fail') throw new Error('HTTP 503'); return Campus.imRec(DocketFixture.imRecPage()); },
+    imice: q.get('campus') === 'off' ? null : async () => { await wait(q.get('loadMs')); if (q.get('im') === 'fail') throw new Error('HTTP 503'); return Campus.imIce(DocketFixture.imIcePage(new Date(Date.now() + skew))); },
     people: async () => { await wait(q.get('loadMs')); if (q.get('people') === 'fail') throw new Error('HTTP 500');
       return Object.entries(DocketFixture.users).map(([id, us]) => ({ id: +id, code: DocketFixture.courses[id].code, section: DocketFixture.courses[id].section || 'A', people: Docket.people(us, DocketFixture.syllabi[id]) })); },
     // Peek details from DocketFixture.details, never the network. ?detail=fail fails them (the plain "Couldn't load" line).
@@ -97,7 +100,9 @@
   // ?view=clubs opens the campus column's Clubs view (with it, ?cq= types into the Clubs search box).
   // ?view=greek does that and turns on the Greek life chip (?chapters=fail fails the chapters page).
   const tap = (sel, then) => (function go() { const b = host.shadowRoot?.querySelector(sel); if (!b) return setTimeout(go, 50); b.click(); then?.(); })();
-  if (/^(clubs|greek)$/.test(q.get('view'))) tap('[data-act="cv-clubs"]', () => q.get('view') === 'greek' && tap('[data-act="greek"]'));
+  // ?view=sports turns on the Sports chip, ?view=im also opens its Intramurals tab (?sem=Spring then picks Spring; ?im=fail fails both Rec pages).
+  const sub = { greek: 'greek', sports: 'sports', im: 'sports' }[q.get('view')];
+  if (/^(clubs|greek|sports|im)$/.test(q.get('view'))) tap('[data-act="cv-clubs"]', () => sub && tap(`[data-act="${sub}"]`, () => q.get('view') === 'im' && tap('[data-act="st-im"]', () => q.get('sem') && tap(`[data-act="sem-${q.get('sem')}"]`))));
   // ?club=1 clicks the first event's club name (opens Clubs searched for it).
   if (q.get('club')) (function cl() { const b = host.shadowRoot?.querySelector('[data-club]'); if (b) b.click(); else setTimeout(cl, 50); })();
   // ?cq=pizza types into the campus events search once the events are in (for screenshots).
