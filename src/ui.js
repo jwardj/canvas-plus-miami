@@ -11,14 +11,13 @@
   const date = (d, ev) => md(D.dueDay(d, ev)); // midnight: the day it ends
   const wday = (d, ev) => wdFmt.format(D.dueDay(d, ev));
   const wdd = (d) => `${wdFmt.format(d)} ${d.getDate()}`; // "Tue 15"
+  const dayName = (d, i) => (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : wdFmt.format(d)); // i: days from today
+  const tile = (s) => `<span class="ph tile" aria-hidden="true">${esc(s)}</span>`; // a name on a plain tile, in place of a photo
   const head = (it) => { const x = D.dropCode(it.title); return x.split(':')[0] || x; }; // "Lab 11 report: ..." -> "Lab 11 report"
   function when(it, group) {
     if (!it.due) return '';
-    const ev = it.type === 'calendar_event';
-    if (group === 'week') return `${wday(it.due, ev)}, ${it.allDay ? 'All day' : time(it.due, ev)}`;
-    if (it.allDay) return group === 'later' || group === 'overdue' || group === 'done' ? `${date(it.due, ev)}, All day` : 'All day';
-    if (group === 'later' || group === 'overdue' || group === 'done') return `${date(it.due, ev)}, ${time(it.due, ev)}`;
-    return time(it.due, ev);
+    const ev = it.type === 'calendar_event', at = it.allDay ? 'All day' : time(it.due, ev);
+    return group === 'week' ? `${wday(it.due, ev)}, ${at}` : ['later', 'overdue', 'done'].includes(group) ? `${date(it.due, ev)}, ${at}` : at;
   }
   // Overdue work Canvas still takes says when it closes ("closes Sun 11:59 PM", "no close date"), old work how late; work due within 6 h counts down.
   // The absolute date goes in title and screen-reader text.
@@ -149,7 +148,7 @@
     const savePlans = (id, day) => { if (!state.planKey) return;
       try { state.plans = D.planSet(localStorage.getItem(state.planKey), id, day); localStorage.setItem(state.planKey, JSON.stringify(state.plans)); } catch { /* storage full: plans last this page */ } };
     // "Today", "Tomorrow" ("today" in a row: "Do today"), else the weekday ("Tue"); planDays never reaches a week out.
-    const dayLabel = (s, t, low) => { const d = D.ymdDate(s), i = Math.round((d - D.startOfDay(t)) / D.DAY), w = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : wdFmt.format(d); return low && i < 2 ? w.toLowerCase() : w; };
+    const dayLabel = (s, t, low) => { const d = D.ymdDate(s), i = Math.round((d - D.startOfDay(t)) / D.DAY), w = dayName(d, i); return low && i < 2 ? w.toLowerCase() : w; };
     function seenReset() { state.seen = D.snapshot(state.items, now()); localStorage.setItem(state.seenKey, JSON.stringify(state.seen)); }
 
     // "Since Tue: 2 new (A, B), 1 moved (Lab 11 report is now Tue, Dec 15 11:59 PM), 1 graded (C with feedback), 1 new feedback (D)", each title a link.
@@ -256,16 +255,15 @@
       const at0 = (d) => (e) => +D.startOfDay(e.start) === +d, on = (d) => rest.filter(at0(d)); // tabs count every match, banners too
       const pick = state.cday ?? Math.max(0, days.findIndex((d) => evs.some(at0(d)))); // first day that has something
       const today = on(days[pick]), shown = state.call ? today : today.slice(0, 10);
-      const dayName = (d, i) => (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : wdFmt.format(d));
       const long = days[pick].toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
       // Photos (Localist only, checked in campus.js; a failed one is dropped for good) are decorative: the title is the name.
       const img = (src) => (src && !state.badPh.has(src) ? `<span class="ph"><img src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>` : '');
-      const sq = (e) => img(e.photo && (C.thumb(e.photo) || e.photo)) || (e.org ? `<span class="ph tile" aria-hidden="true">${esc(e.org)}</span>` : ''); // a club's name on a plain tile
+      const sq = (e) => img(e.photo && (C.thumb(e.photo) || e.photo)) || (e.org ? tile(e.org) : ''); // a club's name
       const title = (e) => (e.url ? `<a class="etitle" data-ev="${esc(e.id)}" href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.title)}</a>` : `<span class="etitle">${esc(e.title)}</span>`);
       const acts = (e) => `<span class="meta"><a class="ics" download="${esc(C.icsName(e.title))}" href="${esc(`data:text/calendar;charset=utf-8,${encodeURIComponent(C.toIcs(e, t))}`)}" aria-label="${esc(`Add to calendar: ${e.title}`)}">Add to calendar</a><button type="button" class="ics" data-save="${esc(e.id)}" aria-pressed="${saved(e)}"><span aria-hidden="true">${saved(e) ? 'Saved' : 'Save'}</span><span class="sr">${esc(`Save ${e.title}`)}</span></button></span>`;
       // An event's club opens it in Clubs (only where the directory exists, i.e. Miami's Canvas).
       const org = (o) => (clubs ? `<button type="button" class="org" data-club="${esc(o)}">${esc(o)}<span class="sr">, find this club</span></button>` : esc(o));
-      const at = (e) => (e.allDay ? 'All day' : clock(e.start)), where = (e) => [e.org && org(e.org), e.place && esc(e.place)].filter(Boolean).join(', ');
+      const at = (e) => (e.allDay ? 'All day' : clock(new Date(e.start))), where = (e) => [e.org && org(e.org), e.place && esc(e.place)].filter(Boolean).join(', ');
       const kl = new Map(C.KINDS.map((k) => [k.k, k.label])), tags = (e) => e.kinds.map((k) => `<span>${esc(kl.get(k))}</span>`).join('');
       // Banners: big 16:9 photo, title, day and time, place. Compact: square thumbnail (or name tile), title, time and place, tags.
       const ban = (e) => `<li class="ban">${img(e.photo)}${title(e)}<span class="meta">${esc(`${md(e.start)}, ${at(e)}`)}${e.more ? ` (${e.more + 1} days)` : ''}</span>${e.place ? `<span class="meta">${esc(e.place)}</span>` : ''}${acts(e)}</li>`;
@@ -276,6 +274,13 @@
           ${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.title)}</a>` : esc(e.title)}</li>`).join('');
       const cv = !!clubs && state.cv === 'clubs';
       const find = (label, ph, k = 'cq') => `<label class="cfind"><span class="sr">${label}</span><input type="search" data-act="${k}" value="${esc(state[k])}" placeholder="${ph}" autocomplete="off" spellcheck="false"></label>`;
+      // Clubs and Greek life: loading or error line; a count, 30 cards at a time, or what matched nothing (none: [what, chip], or no line); More on long text.
+      const status = (k) => (state[`${k}load`] ? `<p class="note">Loading ${LISTS[k][1]}…</p>` : state[`${k}err`] ? `<p class="error" role="alert">${esc(state[`${k}err`])}</p>` : '');
+      const cards = (hits, count, cls, cardOf, none, shown = hits.slice(0, state.cn), q = state.clq.trim()) => `${hits.length ? `<p class="note">${count}</p><ul class="events${cls}">${shown.map(cardOf).join('')}</ul>`
+        : none ? `<p class="note">No ${none[0]} match${q ? ` "${esc(q)}"` : ''}${none[1] ? ` in ${none[1]}` : ''}.</p>` : ''}${hits.length > shown.length
+          ? `<button type="button" class="more" data-act="cmore">Show ${Math.min(30, hits.length - shown.length)} more</button>` : ''}`;
+      const more = (text, k, name, open = state.copen.has(k), mid = `dk-mis-${esc(k)}`) => (!text ? '' : `<p class="mis${open ? ' open' : ''}" id="${mid}">${esc(text)}</p>${text.length > 150
+        ? `<button type="button" class="ics mtog" data-k="mis:${esc(k)}" aria-expanded="${open}" aria-controls="${mid}">${open ? 'Less' : 'More'}<span class="sr"> about ${esc(name)}</span></button>` : ''}`);
       return `<section class="campus" aria-labelledby="dk-campus">
         <div class="sec-head">
           <h3 id="dk-campus">${cv ? (state.gk ? 'Greek life' : 'Clubs and groups') : 'On campus this week'}</h3>
@@ -296,50 +301,45 @@
         ${mdates ? `<div class="mdates"><h4 id="dk-mdates">Miami dates</h4><ul aria-labelledby="dk-mdates">${mdates}</ul></div>` : ''}
       </section>`;
 
-      // Clubs: category chips, then cards (logo or name tile, name, category, next event, mission in 3 lines with More, its page), 30 at a time.
+      // Clubs: category chips, then cards (logo or name tile, name, category, next event, mission with More, its page).
       function clubsHtml() {
-        const cl = state.cl || [], status = state.clload ? '<p class="note">Loading Miami Central\'s club list…</p>' : state.clerr ? `<p class="error" role="alert">${esc(state.clerr)}</p>` : '';
-        const chips = C.CLUB_KINDS.filter((k) => k !== 'Greek' && cl.some((c) => c.kinds.includes(k))), hits = C.findClubs(cl, state.clq, state.ckind), shown = hits.slice(0, state.cn);
+        const cl = state.cl || [], chips = C.CLUB_KINDS.filter((k) => k !== 'Greek' && cl.some((c) => c.kinds.includes(k))), hits = C.findClubs(cl, state.clq, state.ckind);
         const card = (c) => {
-          const m = C.nextMeeting(c, state.cev, t), open = state.copen.has(c.id), id = esc(c.id), mid = `dk-mis-${id}`;
-          return `<li class="ev club">${img(c.logo) || `<span class="ph tile" aria-hidden="true">${esc(c.name)}</span>`}<div class="main">
+          const m = C.nextMeeting(c, state.cev, t), id = esc(c.id);
+          return `<li class="ev club">${img(c.logo) || tile(c.name)}<div class="main">
             <h4 class="cname">${esc(c.name)}</h4><span class="meta">${esc(c.tag ? (c.tag === 'Business' ? 'Business frat' : c.tag === 'Professional' ? 'Professional frat' : `Professional frat, ${c.tag}`) : c.cats.join(', ') || c.type)}</span>
-            <span class="meta">${m ? esc(`Next meeting: ${md(m.start)}, ${m.allDay ? 'All day' : clock(new Date(m.start))}${m.place ? `, ${m.place}` : ''}`) : 'No upcoming events listed'}</span>
-            ${c.mission ? `<p class="mis${open ? ' open' : ''}" id="${mid}">${esc(c.mission)}</p>${c.mission.length > 150 ? `<button type="button" class="ics mtog" data-k="mis:${id}" aria-expanded="${open}" aria-controls="${mid}">${open ? 'Less' : 'More'}<span class="sr"> about ${esc(c.name)}</span></button>` : ''}` : ''}
+            <span class="meta">${m ? esc(`Next meeting: ${md(m.start)}, ${at(m)}${m.place ? `, ${m.place}` : ''}`) : 'No upcoming events listed'}</span>
+            ${more(c.mission, c.id, c.name)}
             <a class="ics" data-k="cl:${id}" href="${C.MC}/student_community?club_id=${id}" target="_blank" rel="noopener noreferrer">Open on Miami Central<span class="sr">: ${esc(c.name)}</span></a></div></li>`;
         };
         const chipRow = `<div class="kinds" role="group" aria-label="Show only">${chips.map((k) => `<button type="button" data-act="ck-${k}" aria-pressed="${!state.gk && state.ckind === k}">${k}</button>`).join('')}<button type="button" data-act="greek" aria-pressed="${state.gk}">Greek life</button></div>`;
-        if (state.gk) return status + greekHtml(card, chipRow); // chapters still show when the club list failed
-        if (!state.cl) return status + chipRow;
+        if (state.gk) return status('cl') + greekHtml(card, chipRow); // chapters still show when the club list failed
+        if (!state.cl) return status('cl') + chipRow;
         return `${find('Search clubs by name, category or mission', 'Search clubs by name, category, mission', 'clq')}
           ${chipRow}
-          ${hits.length ? `<p class="note">${hits.length === state.cl.length ? `${hits.length} groups` : `${hits.length} of ${state.cl.length} groups`}</p><ul class="events">${shown.map(card).join('')}</ul>`
-            : `<p class="note">No clubs match${state.clq.trim() ? ` "${esc(state.clq.trim())}"` : ''}${state.ckind ? ` in ${state.ckind}` : ''}.</p>`}
-          ${hits.length > shown.length ? `<button type="button" class="more" data-act="cmore">Show ${Math.min(30, hits.length - shown.length)} more</button>` : ''}`;
+          ${cards(hits, hits.length === cl.length ? `${hits.length} groups` : `${hits.length} of ${cl.length} groups`, '', card, ['clubs', state.ckind])}`;
       }
 
       // Greek life: social chapters from Miami's chapters page (16:9 photo or name tile, council, house, numbers, about with More) and
       // business and professional frats from the club directory as club cards. Council and type chips (one at a time), the shared search, a sort.
       function greekHtml(card, chipRow) {
-        const all = [...(state.ch || []), ...C.proGreek(state.cl, state.ch)], hits = C.findGreek(all, state.clq, state.gkind, state.gsort), shown = hits.slice(0, state.cn);
+        const all = [...(state.ch || []), ...C.proGreek(state.cl, state.ch)], hits = C.findGreek(all, state.clq, state.gkind, state.gsort);
         const nc = hits.filter((c) => c.council).length, parts = [nc && `${nc} chapter${nc === 1 ? '' : 's'}`, hits.length - nc && `${hits.length - nc} professional`].filter(Boolean);
         const gcard = (c) => {
-          const i = state.ch.indexOf(c), open = state.copen.has(`g${i}`), mid = `dk-mis-g${i}`;
+          const i = state.ch.indexOf(c);
           const nums = [c.members && `${c.members} members`, c.gpa && `average GPA ${c.gpa}`, c.join && `${c.join} to join`].filter(Boolean).join(', ').replace(/^./, (x) => x.toUpperCase());
-          return `<li class="ban club">${img(c.photo) || `<span class="ph tile" aria-hidden="true">${esc(c.name)}</span>`}<div class="main">
+          return `<li class="ban club">${img(c.photo) || tile(c.name)}<div class="main">
             <h4 class="cname">${esc(c.name)}</h4><span class="meta">${esc([c.nick && `Known as ${c.nick}`, COUNCIL[c.council]].filter(Boolean).join(', '))}</span>
             ${c.addr ? `<span class="meta">${esc(c.addr)}</span>` : ''}${nums ? `<span class="meta">${esc(nums)}</span>` : ''}${c.phil ? `<span class="meta">${esc(`Philanthropy: ${c.phil}`)}</span>` : ''}${c.founded ? `<span class="meta">${esc(`Chapter founded ${c.founded}`)}</span>` : ''}
-            ${c.about ? `<p class="mis${open ? ' open' : ''}" id="${mid}">${esc(c.about)}</p>${c.about.length > 150 ? `<button type="button" class="ics mtog" data-k="mis:g${i}" aria-expanded="${open}" aria-controls="${mid}">${open ? 'Less' : 'More'}<span class="sr"> about ${esc(c.name)}</span></button>` : ''}` : ''}
+            ${more(c.about, `g${i}`, c.name)}
             <span class="meta">${c.insta ? `<a class="ics" href="${esc(c.insta)}" target="_blank" rel="noopener noreferrer">Instagram<span class="sr">: ${esc(c.name)}</span></a>` : ''}<a class="ics" data-k="gch:${i}" href="${C.CHAPTERS}#${c.council}" target="_blank" rel="noopener noreferrer">Open on Miami's page<span class="sr">: ${esc(c.name)}</span></a></span></div></li>`;
         };
         return `${find('Search Greek life by name, nickname, philanthropy or about', 'Search by name, nickname, philanthropy', 'clq')}
           ${chipRow}
           <div class="kinds gkinds" role="group" aria-label="Greek life">${[['', 'All'], ...C.GREEK].map(([k, l]) => `<button type="button" data-act="gk-${k}" aria-pressed="${state.gkind === k}">${l}</button>`).join('')}</div>
           <label class="aim gsort">Sort <select data-act="gsort">${[['az', 'A to Z'], ['members', 'Most members'], ['gpa', 'Highest GPA']].map(([k, l]) => `<option value="${k}" ${k === state.gsort ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-          ${state.chload ? '<p class="note">Loading Miami\'s chapter list…</p>' : state.cherr ? `<p class="error" role="alert">${esc(state.cherr)}</p>` : ''}
-          ${hits.length ? `<p class="note">${parts.join(', ')}</p><ul class="events greek">${shown.map((c) => (c.council ? gcard(c) : card(c))).join('')}</ul>`
-            : state.chload ? '' : `<p class="note">No Greek groups match${state.clq.trim() ? ` "${esc(state.clq.trim())}"` : ''}${state.gkind ? ` in ${C.GREEK.find(([k]) => k === state.gkind)[1]}` : ''}.</p>`}
-          ${hits.length > shown.length ? `<button type="button" class="more" data-act="cmore">Show ${Math.min(30, hits.length - shown.length)} more</button>` : ''}`;
+          ${status('ch')}
+          ${cards(hits, parts.join(', '), ' greek', (c) => (c.council ? gcard(c) : card(c)), !state.chload && ['Greek groups', state.gkind && C.GREEK.find(([k]) => k === state.gkind)[1]])}`;
       }
     }
     const COUNCIL = { IFC: 'Interfraternity Council', Panhellenic: 'Panhellenic Association', NPHC: 'National Pan-Hellenic Council', MGC: 'Multicultural Greek Council' };
@@ -508,13 +508,12 @@
     }
 
     // Focus is kept by data-act or row id, never by index, so it can't land on another item's checkbox.
-    const box = (id) => [...shadow.querySelectorAll('input[data-id]')].find((b) => b.dataset.id === id);
-    const link = (id) => [...shadow.querySelectorAll('.row')].find((r) => r.dataset.row === id)?.querySelector('a.title');
+    const by = (k, v) => [...shadow.querySelectorAll(`[data-${k}]`)].find((x) => x.dataset[k] === v), box = (id) => by('id', id);
+    const link = (id) => by('row', id)?.querySelector('a.title');
     function keyOf(el) {
       if (el.dataset.act) return { act: el.dataset.act, sel: /^c?l?q$/.test(el.dataset.act) ? [el.selectionStart, el.selectionEnd] : null };
-      if (el.dataset.k) return { k: el.dataset.k };
-      if (el.dataset.ev) return { ev: el.dataset.ev };
-      if (el.dataset.save) return { save: el.dataset.save };
+      const d = ['k', 'ev', 'save'].find((x) => el.dataset[x]);
+      if (d) return { [d]: el.dataset[d] };
       const id = el.closest('.row')?.dataset.row;
       return id ? { id, link: el.tagName === 'A', near: D.neighbors([...shadow.querySelectorAll('input[data-id]')].map((b) => b.dataset.id), id) } : null;
     }
@@ -522,9 +521,9 @@
       if (!key) return;
       // A row that left the list hands focus to the nearest focusable row title link (not in a closed group), never a checkbox.
       const el = key.act ? shadow.querySelector(`[data-act="${key.act}"]`)
-        : key.save ? [...shadow.querySelectorAll('[data-save]')].find((b) => b.dataset.save === key.save) || shadow.querySelector('[data-act="kind-saved"]') // unsaved under the Saved filter: back to the filter
-        : key.k ? [...shadow.querySelectorAll('[data-k]')].find((x) => x.dataset.k === key.k) || (key.k.startsWith('now-done:') ? shadow.querySelector('.now [data-act="go"], .now [data-act="skip"]') : null) // ticked pick gone: never the next pick's box
-        : key.ev ? [...shadow.querySelectorAll('[data-ev]')].find((a) => a.dataset.ev === key.ev) : key.link ? link(key.id) : box(key.id);
+        : key.save ? by('save', key.save) || shadow.querySelector('[data-act="kind-saved"]') // unsaved under the Saved filter: back to the filter
+        : key.k ? by('k', key.k) || (key.k.startsWith('now-done:') ? shadow.querySelector('.now [data-act="go"], .now [data-act="skip"]') : null) // ticked pick gone: never the next pick's box
+        : key.ev ? by('ev', key.ev) : key.link ? link(key.id) : box(key.id);
       if (el && key.sel) { el.focus({ preventScroll: true }); el.setSelectionRange(...key.sel); return; } // search box keeps its caret
       for (const e of el ? [el] : key.near?.map(link) ?? []) { e?.focus({ preventScroll: true }); if (e && shadow.activeElement === e) break; }
     }

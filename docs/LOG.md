@@ -845,3 +845,11 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - src is past ~2000 lines (2043). By the hard rule, the next goal is a simplification pass, ahead of item 6.
   - Role subagent types weren't available, so the roles ran as general-purpose agents told to read their role file. Manifest 0.2.50 → 0.2.51.
 - Next candidates: simplification pass (src over 2000 lines); then Josh's queue item 6 (Sports finder).
+
+## Iteration 59 (recovered): Simplification pass, shared card helpers in ui.js, shorter docket.js (2026-12-14 04:50)
+- Why: iter 58 left src at 2043 lines, past the ~2000 rule. That run died at the usage limit with its diff uncommitted and never logged; iter 60 found it on the next scheduled run.
+- Shipped: nothing a student sees. ui.js shares one status line, one card list with "Show more", one More/Less mission toggle and one name tile across Clubs and Greek life; docket.js folds the PUT/POST planner override and the GPA rounding helpers, and tightens comments.
+- Checks: tests 188/188; screenshots of the main, Clubs and Greek life views read the same as iter 58. src 2043→2007 lines (js 1721, css 286).
+- Screens: none new (no visible change).
+- Decided without Josh: committed as recovered because tests passed and the three views looked unchanged; reviewers weren't run on a no-visible-change refactor. 2007 is "about 2000", so the next goal goes ahead rather than another simplification pass. Manifest 0.2.51 → 0.2.52.
+- Next candidates: Josh's queue item 6 (Sports finder); then Finals map.
