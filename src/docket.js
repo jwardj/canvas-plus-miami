@@ -424,6 +424,11 @@
     : hasList ? `Couldn't update from Canvas (${e.message}). Showing the last saved list.`
       : `Canvas+ couldn't load your Canvas work (${e.message}). Refresh to try again.`);
 
+  // Temporary, for the tester round: "Send feedback" opens the student's own mail app to Josh. Only the version goes in; nothing is sent by Canvas+.
+  // ponytail: one hard-coded address; remove (with its two buttons in ui.js) before the public release.
+  const FEEDBACK = 'mrwardjo@gmail.com';
+  const feedbackMail = (version = 'dev') => `mailto:${FEEDBACK}?subject=${encodeURIComponent(`Canvas+ for Miami feedback (${version})`)}&body=${encodeURIComponent('What worked, what was confusing, what you wish it did:\n\n')}`;
+
   // ---- Instructors: who to email about a course ----
   const EMAIL = /^[a-z0-9._+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i; // goes into mailto: hrefs, so nothing but address characters
   // A person's @miamioh.edu address from syllabus HTML, only where it names them (hallt, smithj2, thall, first.last) and fits no other staff; none or two: null.
@@ -549,7 +554,7 @@
     const on = TOUR.map((_, j) => j).filter((j) => TOUR[j].some(([q]) => has(q))), at = dir > 0 ? on.find((j) => j >= i) : on.findLast((j) => j <= i);
     return at == null ? null : { i: at, k: on.indexOf(at) + 1, n: on.length };
   }
-  const api = { TOUR, tourStep, sampleSource, counted, dayPlan, blockTitle, span, ownParse, ownValid, ownItems, isOwn, studySlots, picks, reason, fullAt, titleHead, fill, nextExam, views, detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, board, runsUntil, dateOf, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, heaviest, dayIds, summary, headline, progress, examsOpen, dayAt, examName, gradeRows, studyFirst, PALETTE, courseColors, themeOf, courseMap, old, closed, stamp, clock, esc, statusText, r2, ptsOf, examWhere, search, neighbors, stale, overlay, json, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, calFeed, loadFeed, webcal, googleCal, outlookCal, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, remindValid, plain, reminders, nextReminder, dueText };
+  const api = { TOUR, tourStep, sampleSource, counted, dayPlan, blockTitle, span, ownParse, ownValid, ownItems, isOwn, studySlots, picks, reason, fullAt, titleHead, fill, nextExam, views, detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, board, runsUntil, dateOf, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, feedbackMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, heaviest, dayIds, summary, headline, progress, examsOpen, dayAt, examName, gradeRows, studyFirst, PALETTE, courseColors, themeOf, courseMap, old, closed, stamp, clock, esc, statusText, r2, ptsOf, examWhere, search, neighbors, stale, overlay, json, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, calFeed, loadFeed, webcal, googleCal, outlookCal, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, remindValid, plain, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

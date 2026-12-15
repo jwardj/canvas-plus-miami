@@ -306,5 +306,7 @@ button.ics[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
 .tour .tc { color: var(--ink-2); font-size: 13px; }
 .tour .tb { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
 .tour .go { border: 0; }
+.fbk, .tour .fb a { color: inherit; }
+.tour .fb { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--rule); color: var(--ink-2); font-size: 13px; }
 .tour-on .sw { outline: 3px solid var(--focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }

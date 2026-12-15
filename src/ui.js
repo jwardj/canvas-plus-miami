@@ -31,6 +31,7 @@
   const ago = (ms, m = Math.round(ms / 6e4)) => (m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`);
 
   function mount(host, opts) {
+    const fbHref = D.feedbackMail(globalThis.chrome?.runtime?.getManifest?.().version); // temporary tester feedback (see docket.js)
     let { load, setDone = async () => null, user = null, detail = null } = opts; // swapped while the sample week shows (demo)
     const { css, cacheKey = 'docket:v1', now = () => new Date(), campus = null, clubs = null, clubs0 = null, sports = null, progreek = null, progress = null, chapters = null, imrec = null, imice = null, acad = null, remind = null, people = null, canvasSide = null, sample = null, feed = null } = opts;
     host.dataset.theme = D.themeOf(host.dataset.theme || localStorage.getItem('docket:theme')); // Light unless picked in Settings (the dev page's ?theme= wins)
@@ -561,7 +562,7 @@
           <div class="controls">
             <label class="find"><span class="sr">Search title or course</span><input type="search" data-act="q" value="${esc(state.q)}" placeholder="Search title or course" autocomplete="off" spellcheck="false"></label>
             <button type="button" data-act="settings" aria-expanded="${state.set}" aria-controls="dk-set">${GEAR}Settings</button>
-            <div class="set" id="dk-set" role="group" aria-label="Settings"${state.set ? '' : ' hidden'}><p id="dk-set-h">Theme</p>${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']].map(([k, l]) => `<label><input type="radio" name="theme" value="${k}" data-k="theme:${k}"${host.dataset.theme === k ? ' checked' : ''}> ${l}</label>`).join('')}${calSet()}${sample ? `<p>Preview</p><button type="button" data-act="demo">${state.demo ? 'Back to my Canvas' : 'Preview a busy week'}</button>` : ''}<p>Tour</p><button type="button" data-act="tour">Show the tour again</button></div>
+            <div class="set" id="dk-set" role="group" aria-label="Settings"${state.set ? '' : ' hidden'}><p id="dk-set-h">Theme</p>${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']].map(([k, l]) => `<label><input type="radio" name="theme" value="${k}" data-k="theme:${k}"${host.dataset.theme === k ? ' checked' : ''}> ${l}</label>`).join('')}${calSet()}${sample ? `<p>Preview</p><button type="button" data-act="demo">${state.demo ? 'Back to my Canvas' : 'Preview a busy week'}</button>` : ''}<p>Tour</p><button type="button" data-act="tour">Show the tour again</button><p>Feedback</p><a class="fbk" href="${esc(fbHref)}" target="_blank" rel="noopener">Send feedback by email</a></div>
           </div>
         </header>
         ${state.demo ? '<section class="demo" aria-label="Sample data"><p><b>Sample data, nothing here is yours.</b> A made-up busy week. Ticks and plans here aren\'t saved or sent to Canvas.</p><button type="button" data-act="demo-off">Back to my Canvas</button></section>' : ''}
@@ -590,7 +591,7 @@
       if (!st) return tourEnd();
       const [el, text] = tourHit(st.i), last = st.k === st.n; tourAt = st.i; tourKey = userKey('tour') || tourKey; app.inert = true;
       bx.innerHTML = `<p id="dk-tour-t">${esc(text)}</p><p class="tc" id="dk-tour-n">${st.k} of ${st.n}</p><p class="tb">${el.matches('.brk') && sample && !state.demo ? '<button type="button" data-act="tour-demo">Preview a busy week</button>' : ''}
-        ${st.k > 1 ? '<button type="button" data-act="tour-back">Back</button>' : ''}<span class="go-wrap"><button type="button" class="go" data-act="tour-next" aria-describedby="dk-tour-t dk-tour-n">${last ? 'Done' : 'Next'}</button></span>${last ? '' : '<button type="button" data-act="tour-skip">Skip</button>'}</p>`;
+        ${st.k > 1 ? '<button type="button" data-act="tour-back">Back</button>' : ''}<span class="go-wrap"><button type="button" class="go" data-act="tour-next" aria-describedby="dk-tour-t dk-tour-n">${last ? 'Done' : 'Next'}</button></span>${last ? '' : '<button type="button" data-act="tour-skip">Skip</button>'}</p>${last ? `<p class="fb">Trying it out? <a href="${esc(fbHref)}" target="_blank" rel="noopener">Send feedback by email</a></p>` : ''}`;
       bx.hidden = false; el.scrollIntoView({ block: el.getBoundingClientRect().height > innerHeight * 0.6 ? 'start' : 'center' }); place(); bx.querySelector('[data-act="tour-next"]').focus({ preventScroll: true });
     }
     function tourEnd() { // done, skipped or Esc: kept per Canvas user (never in a preview-only tour), focus back on Settings
@@ -677,7 +678,7 @@
     function cview(k) { state.cv = k; state.cn = 30; state.cday = null; state.call = false; render(); if (k === 'clubs') loadList('cl'); by('act', `cv-${k}`)?.focus(); }
     for (const ev of ['input', 'compositionend']) shadow.addEventListener(ev, (e) => { if (/^c?l?q$/.test(e.target.dataset.act) && !e.isComposing) typed(e.target, e.target.value); }); // no re-render mid-IME
     shadow.addEventListener('keydown', (e) => { if (tourAt >= 0 && e.key === 'Escape') { e.preventDefault(); return tourEnd(); } // the tour: Esc skips, Tab stays in its box
-      if (tourAt >= 0 && e.key === 'Tab') { const b = [...shadow.querySelectorAll('.tour button')]; e.preventDefault(); return b.at((b.indexOf(e.target) + (e.shiftKey ? -1 : 1)) % b.length)?.focus(); }
+      if (tourAt >= 0 && e.key === 'Tab') { const b = [...shadow.querySelectorAll('.tour button, .tour a')]; e.preventDefault(); return b.at((b.indexOf(e.target) + (e.shiftKey ? -1 : 1)) % b.length)?.focus(); }
       if (e.key === 'Escape' && /^c?l?q$/.test(e.target.dataset.act) && e.target.value) { e.preventDefault(); typed(e.target, ''); }
       if (e.key === 'Enter' && e.target.dataset.act === 'q' && by('act', 'own-add')) { e.preventDefault(); by('act', 'own-add').click(); } // no match: Enter adds it
       // Roving tabindex: arrows move along the view tabs (and select) or the bar (Enter or Space presses).
