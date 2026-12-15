@@ -3,6 +3,7 @@
   const D = root.Docket, C = root.Campus; // campus.js loads before ui.js (manifest, dev page)
   const { esc, clock } = D; // one escaper and one clock, shared with docket.js
   const TYPE = { quiz: 'Quiz', discussion_topic: 'Discussion', wiki_page: 'Page', calendar_event: 'Event', planner_note: 'Note', assessment_request: 'Peer review' };
+  const GEAR = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="8" cy="8" r="6" stroke-width="3" stroke-dasharray="2.36"/><circle cx="8" cy="8" r="3.5" stroke-width="2.5"/></svg>';
   const FALLBACK = ['#2F6FB3', '#7A4FA0', '#2E8A6A', '#B5651D', '#A3366B', '#4F6B7A'];
 
   // ev: a calendar event's midnight is the start of its day (12:00 AM), not the end of the one before. md: "Mon, Dec 14".
@@ -31,6 +32,7 @@
 
   function mount(host, opts) {
     const { load, setDone = async () => null, css, cacheKey = 'docket:v1', now = () => new Date(), campus = null, clubs = null, clubs0 = null, sports = null, progreek = null, progress = null, chapters = null, imrec = null, imice = null, user = null, remind = null, people = null, detail = null, canvasSide = null } = opts;
+    host.dataset.theme = D.themeOf(host.dataset.theme || localStorage.getItem('docket:theme')); // Light unless picked in Settings (the dev page's ?theme= wins)
     const shadow = host.attachShadow({ mode: 'open' });
     // link added once: no restyle flash per render. The status span lives outside .app so re-renders never replace it (and re-announce).
     shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><div class="app"></div><span class="sr" role="status" aria-live="polite"></span>`;
@@ -42,7 +44,7 @@
     const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', at: 0, error: '', loading: true, saving: {}, saved: {},
       cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', cq: '', cshow: localStorage.getItem('docket:canvas-side') === '1', remind: false, keep: new Set(), badPh: new Set(badPh0), okPh: new Set(), people: [], pat: 0, popen: {}, copied: '', target: D.target(localStorage.getItem('docket:target')), plans: {}, planKey: null, walk: null, weekAll: false, peek: null, view: 'all', skip: [], mday: '',
       cv: 'events', clq: '', cl: null, clerr: '', clload: false, ckind: '', cn: 30, copen: new Set(), gk: false, gkind: '', gsort: 'az', ch: null, cherr: '', chload: false,
-      sp: false, st: 'club', sem: '' }; // cv: the campus column's Events | Clubs; cl: the club list; gk: Greek life on, ch: its chapters; sp: Sports on, st: its tab, sem: picked semester // skip: "Not now" ids this session, in the order skipped
+      sp: false, st: 'club', sem: '', set: false }; // set: the Settings menu is open; cv: the campus column's Events | Clubs; cl: the club list; gk: Greek life on, ch: its chapters; sp: Sports on, st: its tab, sem: picked semester // skip: "Not now" ids this session, in the order skipped
     let det = new Map(); // Peek: item id -> null (loading), {d} or {err}; a new map on every load and sign-out
     // Reads one item's details into the map current when it starts, so an answer that lands after a refresh never fills the new map.
     const fetchDet = (it) => { const m = det; if (!detail || !D.detailUrl(it) || m.has(it.id)) return;
@@ -107,7 +109,6 @@
         render();
       } catch { /* quiet: the work list never depends on this */ }
     }
-
     // Own to-dos: [{id, title, due}] per Canvas user in this page's localStorage, like plans; never sent to Canvas. Ticking one deletes it; an add clears the course filter.
     const userKey = (k) => (state.uid == null || state.uid === '' ? null : `docket:${k}:${state.uid}`); // no Canvas user id: nothing kept
     const ownKey = () => userKey('own'), ownList = () => D.ownValid(D.json(localStorage.getItem(ownKey()), []));
@@ -138,7 +139,6 @@
       }
       state.loading = false; render(); if (state.error || asked) say(state.error || 'List updated from Canvas');
     }
-
     // Baseline: written on the first ever load (or when unreadable), then advanced only by Dismiss; per Canvas user id, read every load.
     async function seenBaseline() {
       state.seen = null; state.seenKey = userKey('seen');
@@ -158,7 +158,6 @@
     // "Today", "Tomorrow" ("today" in a row: "Do today"), else the weekday ("Tue"); planDays never reaches a week out.
     const dayLabel = (s, t, low) => { const d = D.ymdDate(s), i = D.dayDiff(d, t, true), w = dayName(d, i); return low && i < 2 ? w.toLowerCase() : w; };
     function seenReset() { state.seen = D.snapshot(state.items, now()); localStorage.setItem(state.seenKey, JSON.stringify(state.seen)); }
-
     // "Since Tue: 2 new (A, B), 1 moved (...)", every item (not the course filter), so Dismiss never clears what the student couldn't see.
     const short = (it) => (it.url ? `<a href="${esc(it.url)}">${esc(head(it))}</a>` : esc(head(it)));
     const dayWord = (e, t) => { const ev = e.type === 'calendar_event', c = D.examCountdown(e, t); return c === 'today' || c === 'tomorrow' ? c : D.dayDiff(e.due, t, ev) < 7 ? wday(e.due, ev) : md(D.dueDay(e.due, ev)); };
@@ -202,7 +201,6 @@
         <span class="pts">${it.points ? `${+it.points} pts` : ''}</span>
       </li>`;
     }
-
     // Plan the rest: one unplanned item at a time, inline under the progress line. ids are fixed when it opens.
     function walkHtml(t) {
       const w = state.walk;
@@ -242,7 +240,6 @@
           ${d.items.map((it) => `<span class="chip" style="--c:${esc(colorOf(it))};--h:${Math.min(100, +it.points || 0)}" title="${esc(`${it.title}${it.points ? `, ${+it.points} pts` : ''}`)}"><span>${esc(head(it))}</span></span>`).join('')}</button>${st.has(k) ? `<button type="button" class="study" data-study="${k}" data-code="${esc(st.get(k))}" aria-label="${esc(`Add study block for ${st.get(k)} on ${wdd(d.date)}`)}">Study: ${esc(st.get(k))}?</button>` : ''}</li>`; }).join('')}</ol>
         ${state.mday ? `<p class="mshow">${esc(`Showing ${D.dateOf(D.ymdDate(state.mday))} only.`)} <button type="button" data-act="mday-">Show all days</button></p>` : ''}`;
     }
-
     // Today by the clock (D.dayPlan): the track is the picture, hidden from screen readers; the <ol> says it in time order. Lock in saves the blocks not yet held.
     function todayHtml(p, t) {
       const x = (ms) => Math.min(100, Math.max(0, (100 * (ms - p.from)) / (p.to - p.from))).toFixed(2), n = p.blocks.filter((b) => !b.own).length, end = (e) => D.runsUntil(e.due, e.end);
@@ -421,7 +418,6 @@
       const msg = state.rerr || (!state.remind || !state.at ? '' : n ? `Next: ${day} ${clock(at)}, ${n.r.title}` : rl.length ? 'No more reminders scheduled' : 'Nothing due in the next 8 days');
       return `<p><label class="chk"><input type="checkbox" data-act="remind" ${state.remind ? 'checked' : ''}> Desktop reminders, 24 h and 3 h before unsubmitted work is due</label> <span class="rstat${state.rerr ? ' bad' : ''}">${esc(msg)}</span></p>`;
     }
-
     // Peek: one item's details over the right column (full width above the list when narrow). Canvas's HTML only ever goes through D.clean.
     function peekHtml(t) {
       const it = state.peek && state.items.find((i) => i.id === state.peek);
@@ -506,9 +502,9 @@
         <header>
           <div><h2 class="mark">Docket</h2><div class="who">Unofficial student tool. Your Canvas data stays in this browser.</div></div>
           <div class="controls">
-            <label class="find"><span class="sr">Search title or course</span>
-              <input type="search" data-act="q" value="${esc(state.q)}" placeholder="Search title or course" autocomplete="off" spellcheck="false">
-            </label>
+            <label class="find"><span class="sr">Search title or course</span><input type="search" data-act="q" value="${esc(state.q)}" placeholder="Search title or course" autocomplete="off" spellcheck="false"></label>
+            <button type="button" data-act="settings" aria-expanded="${state.set}" aria-controls="dk-set">${GEAR}Settings</button>
+            <div class="set" id="dk-set" role="group" aria-labelledby="dk-set-h"${state.set ? '' : ' hidden'}><p id="dk-set-h">Theme</p>${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']].map(([k, l]) => `<label><input type="radio" name="theme" value="${k}" data-k="theme:${k}"${host.dataset.theme === k ? ' checked' : ''}> ${l}</label>`).join('')}</div>
           </div>
         </header>
         <div class="cols">${peekHtml(t)}<div class="work">
@@ -516,8 +512,7 @@
         ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>${listed ? todayHtml(dp, t) : ''}${card}${listed ? mapHtml(ds, t) : ''}${finHtml(cs, t, fall && D.dateOf(D.ymdDate(fall.row.at(-1).day)), plan)}
         ${walkHtml(t)}
         ${state.at ? tabHtml : ''}
-        ${state.mpartial ? '<p class="note">Some overdue work couldn\'t load. Refresh to try again.</p>' : ''}
-`}
+        ${state.mpartial ? '<p class="note">Some overdue work couldn\'t load. Refresh to try again.</p>' : ''}`}
         <div role="tabpanel" id="dk-view" aria-labelledby="dk-t-${state.view}">${list.length ? '<h3 class="sr">Your work</h3>' : ''}${list.join('')}
         ${list.length ? '' : state.mday ? '<p class="empty">Nothing due that day.</p>' : state.q.trim() ? `<p class="empty">Nothing matches "${esc(state.q.trim())}".${ownKey() ? ` <button type="button" data-act="own-add">${esc(addText(D.ownParse(state.q, t), t))}</button>` : ''}</p>` : state.loading || state.error || state.mpartial ? '' : '<p class="empty">You\'re clear. Nothing open in your courses right now.</p>'}
         </div>${state.error && !state.items.length ? '' : sinceHtml(t)}${utilHtml(t, status)}${coursesHtml(cs, t, fin)}
@@ -552,6 +547,7 @@
 
     shadow.addEventListener('change', async (e) => {
       const el = e.target;
+      if (el.name === 'theme') { host.dataset.theme = D.themeOf(el.value); try { localStorage.setItem('docket:theme', host.dataset.theme); } catch { /* storage blocked: this page only */ } return render(); }
       if (el.dataset.act === 'gsort') { state.gsort = el.value; state.cn = 30; render(); return sayCount(); }
       if (el.dataset.act === 'kind') { state.kind = el.value; state.cday = null; state.call = false; localStorage.setItem('docket:kind', state.kind); render(); return sayCount(); }
       if (el.dataset.act === 'target') { state.target = D.target(el.value); localStorage.setItem('docket:target', state.target); render(); return say(`Your courses reordered for ${state.target === 'A' ? 'an' : 'a'} ${state.target}`); }
@@ -600,6 +596,7 @@
         const l = [...shadow.querySelectorAll(sel)], n = l[(l.indexOf(e.target) + (e.key === 'ArrowRight' ? 1 : l.length - 1)) % l.length];
         e.preventDefault(); if (tab) view(n.dataset.act.slice(5)); else { l.forEach((b) => { b.tabIndex = b === n ? 0 : -1; }); n.focus(); } }
       if (e.key === 'Escape' && state.walk && e.target.closest?.('.walk')) { e.preventDefault(); closeWalk(); }
+      if (e.key === 'Escape' && state.set && !e.defaultPrevented) { e.preventDefault(); state.set = false; render(); by('act', 'settings').focus(); }
       if (e.key === 'Escape' && state.peek && !e.defaultPrevented) { e.preventDefault(); closePeek(); }
       if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && state.peek && e.target.closest?.('.peek') && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) { // Peek steps through the rows
         const ids = [...shadow.querySelectorAll('.work input[data-id]')].map((b) => b.dataset.id), n = ids[ids.indexOf(state.peek) + (e.key === 'ArrowDown' ? 1 : -1)];
@@ -620,6 +617,8 @@
       if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || el.isContentEditable || /^(TEXTAREA|SELECT)$/.test(el.tagName) || (el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit)$/.test(el.type))) return; // a focused checkbox isn't typing
       e.preventDefault(); by('act', 'q').focus();
     });
+    document.addEventListener('click', (e) => { const p = e.composedPath(), gear = p.some((n) => n.dataset?.act === 'settings'); // the gear toggles; a click off the open menu closes it
+      if (gear || (state.set && !p.some((n) => n.id === 'dk-set'))) { state.set = gear && !state.set; render(); } });
     // While searching every group is forced open; don't let that overwrite the student's own open/closed choice.
     shadow.addEventListener('toggle', (e) => { if (e.target.dataset?.key && !state.q.trim()) state.open[e.target.dataset.key] = e.target.open; if (e.target.dataset?.pc) state.popen[e.target.dataset.pc] = e.target.open;
       if (e.target.dataset?.fold) localStorage.setItem(`docket:open-${e.target.dataset.fold}`, e.target.open ? '1' : ''); }, true);

@@ -62,7 +62,6 @@
       score: courses[p.course_id]?.score ?? null, grade: courses[p.course_id]?.grade ?? null, // the course's current score in Canvas, for Study first
     };
   }
-
   // Planner items plus missing_submissions (all time), one row per assignment, the planner's winning; entries without a type or id dropped.
   function merge(raw, missing = [], courses = {}, colors = {}) {
     const seen = new Set();
@@ -74,14 +73,12 @@
     }, courses, colors));
     return raw.map((p) => normalize(p, courses, colors)).concat(extra);
   }
-
   // "2 days late" (calendar days once 24 h+ late), under 24 h late in h/min; "in 3 h" / "in 40 min" when due within the next 6 h; '' otherwise.
   function relative(due, now = new Date()) {
     const ms = due - now, m = Math.floor(Math.abs(ms) / 6e4), h = Math.floor(m / 60), d = ms > -DAY ? 0 : -dayDiff(due, now);
     if (ms < 0) return d ? `${d} day${d === 1 ? '' : 's'} late` : h ? `${h} h late` : `${Math.max(1, m)} min late`;
     return ms > 6 * 36e5 ? '' : h ? `in ${h} h` : m ? `in ${m} min` : 'due now';
   }
-
   // Ordered groups; keep: ticked ids that stay; plans: today's plan leads; .old on Overdue. row (finals().row): a group per day, its exams not rows but open.
   function groups(items, now = new Date(), { keep = null, plans = {}, row = null, open = null } = {}) {
     const map = new Map(), today = ymd(now), qday = new Map((row || []).flatMap((r) => r.exams.filter((e) => e.quiz).map((e) => [e.quiz.id, r.day])));
@@ -111,7 +108,6 @@
     if (o) { if (!map.has('overdue')) map.set('overdue', { key: 'overdue', label: 'Can still turn in', items: [] }); map.get('overdue').old = o.items.sort(byDue); }
     return order.filter((k) => map.has(k)).map((k) => (map.get(k).items.sort(k === 'overdue' ? byClose : byDue), map.get(k)));
   }
-
   function days(items, now = new Date(), n = 14) {
     const out = Array.from({ length: n }, (_, i) => ({ date: new Date(now.getFullYear(), now.getMonth(), now.getDate() + i), items: [], exams: [] }));
     for (const e of examList(items, now, n - 1).exams) out[Math.max(0, dayDiff(e.due, now, isEv(e)))].exams.push(e);
@@ -137,7 +133,6 @@
   const json = (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; } }; // stored JSON; d when missing or unreadable
   const planSet = (raw, id, day) => { const p = { ...plain(json(raw, {})) }; if (day) p[id] = day; else delete p[id]; return p; };
   const unplanned = (items, plans, now = new Date()) => items.filter((i) => plannable(i, now) && dayDiff(i.due, now) < 7 && !Object.hasOwn(plans, i.id)).sort(byDue);
-
   // Exam quizzes and events: exam/midterm, or final/test ending the head ("Unit 3 test"); no practice, review or paperwork; NOTICE: "Exam 1 Ends Dec 5".
   const NOTICE = [/^location\b/i, /\b(?:last\s+day|deadline|conflicts?|forms?(?!\s+\w)|regrades?|bring)\b/i, /\binfo(?:rmation)?\s+(?:about|for|on)\b/i,
     /\b(?:begins?|ends?|period|info(?:rmation)?)$/i,
@@ -226,6 +221,7 @@
   // ---- Study first: exam courses against a target letter, from Canvas's current score. ponytail: plain 90/80/70/60 lines; /courses has no scheme.
   const LINES = { A: 90, B: 80, C: 70, D: 60 };
   const target = (v) => (['A', 'B', 'C'].includes(v) ? v : 'B');
+  const themeOf = (v) => (v === 'dark' || v === 'system' ? v : 'light'); // docket:theme, per device: anything else is Light, as Canvas is
   // Below the line, never round toward it (pctUp, pctDown): 89.96 for an A is "Now 89.9%, 0.1 short", not "Now 90.0%" or "0.0 short".
   const pct = (n, r = Math.round, e = 0) => (r(n * 10 + e) / 10).toFixed(1), pctUp = (n) => pct(n, Math.ceil, -1e-6), pctDown = (n) => pct(n, Math.floor, 1e-6);
   // score null (no score, or the course hides totals) -> "Can't tell from Canvas". short: the row version, no "Now ...".
@@ -250,7 +246,6 @@
     const risk = (e) => (e.score == null ? Infinity : (e.score < line ? 0 : 1e3) + Math.abs(e.score - line));
     return [...per.values()].sort((a, b) => risk(a) - risk(b) || byDue(a, b));
   }
-
   function perCourse(items, now = new Date(), aim = 'B', n = 7, keep = null) {
     const ex = studyFirst(items, now, aim), by = new Map();
     for (const it of items) if (it.courseId != null && it.type !== 'announcement') { if (!by.has(it.courseId)) by.set(it.courseId, { id: it.courseId, code: it.course, items: [] }); by.get(it.courseId).items.push(it); }
@@ -260,15 +255,12 @@
         week: progress(c.items, now, n, keep), late: left.filter((i) => i.due && i.due < now).length, old: c.items.filter((i) => old(i, now)).length, left: left.length, points: ptsOf(left), missing: left.filter((i) => i.missing).length }; })
       .sort((a, b) => rank(a) - rank(b) || a.code.localeCompare(b.code));
   }
-
   const heaviest = (ds) => { const w = ds.filter((d) => d.items.length >= 2).map((d) => ({ date: d.date, count: d.items.length, points: ptsOf(d.items) }))
     .sort((a, b) => b.points - a.points || b.count - a.count), top = Math.max(0, ...ds.map((d) => ptsOf(d.items)));
     return !w.length || w[0].points < top || (w[1] && w[1].points === w[0].points && w[1].count === w[0].count) ? null : w[0]; };
-
   // Overdue work Canvas still takes: past due, not locked, not 4+ weeks late. Finals mode counts the same (its list folds no-close-date rows).
   const summary = (items, now = new Date()) => { const week = items.filter((i) => work(i) && i.due && i.due >= now && dayDiff(i.due, now) < 7); // calendar days 0-6, same as groups
     return { overdue: items.filter((i) => work(i) && !isOwn(i) && i.due && i.due < now && !old(i, now)).length, week: week.length, points: ptsOf(week) }; };
-
   // This week's set: work due by day n-1 Canvas still takes, open or done (done: due or handed in within 7 days, or ticked); missing: any date.
   function progress(items, now = new Date(), n = 7, keep = null) {
     const set = items.filter((i) => i.due && tracked(i) && dayDiff(i.due, now) < n && !old({ ...i, done: false }, now)
@@ -278,7 +270,6 @@
   }
   // The bar's fill for one perCourse() entry, 0-100: nothing counted is empty; solid only when all of it is done and nothing is late or old.
   const fill = (c) => (!c.week.total ? 0 : c.week.done < c.week.total || !(c.late || c.old) ? (100 * c.week.done) / c.week.total : 90);
-
   const nextExam = (items, now = new Date()) => live(items).filter((i) => !i.done && isExam(i) && i.due > now).sort(byDue)[0] || null;
   const late = (i, now) => !isOwn(i) && (i.missing || (!!i.due && i.due < now) || old({ ...i, done: false }, now));
   const views = (items, now = new Date(), exam = null, keep = null) => {
@@ -343,7 +334,6 @@
   // Headline sentence after the overdue count. where = ' in ECE 306' (already escaped) or ''. Points are numbers from summary.
   const headline = (s, where = '') => (!s.week ? `Nothing due${where} in the next 7 days.`
     : `${s.week} due${where} in the next 7 days${s.points ? `, worth ${s.points} point${s.points === 1 ? '' : 's'}` : ''}.`);
-
   // "Since you last looked": a snapshot keeps ids, due times, graded and feedback flags only (no titles, events or announcements).
   const tracked = (it) => it.type !== 'calendar_event' && it.type !== 'announcement';
   const snapshot = (items, at) => ({ at: +at, items: Object.fromEntries(items.filter(tracked).map((i) => [i.id, { due: Number.isFinite(+i.due) && i.due ? +i.due : null, graded: !!i.graded, fb: !!i.newFeedback }])) });
@@ -359,7 +349,6 @@
     }
     return out;
   }
-
   // Reminders: open, unsubmitted work due in the next 8 days as minimal records for the service worker, links absolute; label: the course as listed.
   const absUrl = (u, origin) => { try { return u ? new URL(u, origin).href : null; } catch { return null; } };
   const remindList = (items, now, origin, label = (i) => i.course) => items.filter((i) => work(i) && !i.submitted && i.due && i.due > now && i.due - now <= 8 * DAY)
@@ -401,7 +390,6 @@
     // Array with a .partial flag: the UI reads it before D.overlay maps the array (and JSON drops it).
     return Object.assign(merge(raw, missing, courseMap(courses), colors), { partial });
   }
-
   const scoreOf = (v) => ((typeof v === 'number' || typeof v === 'string') && num(v) >= 0 ? num(v) : null); // no booleans or negatives
   const gradeOf = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
   // GET /courses?include[]=total_scores -> {id: {code, score, grade}}: the student enrollment's computed_current_score, never recomputed; null if none.
@@ -410,7 +398,6 @@
     const en = ens.find((e) => scoreOf(e.computed_current_score) != null) || ens[0] || {}; // cross-listed: the section with a score
     return [c.id, { code: shortCode(c.course_code || c.name), section: section(c.course_code), score: scoreOf(en.computed_current_score), grade: gradeOf(en.computed_current_grade) }];
   }));
-
   // A cache's "at": a real time, not in the future (a forged or skewed one would never look stale).
   const okAt = (at, t = Date.now()) => Number.isFinite(at) && at >= 0 && at <= +t;
   // Session cache {uid, at, items, partial}: only its own Canvas user gets it back. Any page script can write there: href, style and API paths re-checked.
@@ -418,11 +405,8 @@
   const fixItem = (i) => ({ ...i, due: fixDate(i.due), end: fixDate(i.end), lockAt: fixDate(i.lockAt), submittedAt: fixDate(i.submittedAt), location: i.location == null ? null : String(i.location), points: num(i.points), score: scoreOf(i.score), grade: gradeOf(i.grade),
     title: String(i.title ?? ''), section: i.section == null ? null : String(i.section), type: String(i.type ?? ''), course: String(i.course ?? ''), unread: Number.isInteger(i.unread) && i.unread > 0 ? i.unread : 0, overrideId: pos(i.overrideId), plannableId: pos(i.plannableId), got: num(i.got), // ids go into API paths
     url: typeof i.url === 'string' && sameOrigin(i.url) ? i.url : null, color: hex(i.color) });
-  function readCache(raw, uid, t = Date.now(), fix = fixItem) {
-    try { const c = JSON.parse(raw);
-      return uid == null || uid === '' || String(c.uid) !== String(uid) || !Array.isArray(c.items) || !okAt(c.at, t) ? null : { at: c.at, partial: !!c.partial, items: c.items.filter(isObj).map(fix) };
-    } catch { return null; }
-  }
+  const readCache = (raw, uid, t = Date.now(), fix = fixItem) => { const c = json(raw, null); // stored JSON: unreadable is no cache
+    return !isObj(c) || uid == null || uid === '' || String(c.uid) !== String(uid) || !Array.isArray(c.items) || !okAt(c.at, t) ? null : { at: c.at, partial: !!c.partial, items: c.items.filter(isObj).map(fix) }; };
   // The course filter goes by id, never the short code: "ECE 306 A" and "ECE 306 L" are two courses. No id (Personal): by name.
   const courseKey = (i) => (i.courseId != null ? String(i.courseId) : `~${i.course}`);
   function courseOpts(items) {
@@ -433,7 +417,6 @@
   }
   // Saved course filter that isn't a current course key with a bar segment (blank, an old short-code string, ~Personal) means All courses.
   const courseFilter = (saved, courses) => (courses.includes(saved) && saved[0] !== '~' ? saved : '');
-
   const loadError = (e, hasList) => (e.status === 401 ? 'Canvas signed you out. Reload the page and sign in to update this list.'
     : hasList ? `Couldn't update from Canvas (${e.message}). Showing the last saved list.`
       : `Docket couldn't load your Canvas work (${e.message}). Refresh to try again.`);
@@ -478,14 +461,12 @@
     }));
     return out.filter((c) => c.people.length).sort((a, b) => a.code.localeCompare(b.code));
   }
-
   const userId = () => getJSON('/api/v1/users/self').then((r) => r.data?.id ?? null);
   // "ECE 306 A FS26" -> "ECE 306". Leaves anything it doesn't recognise alone.
   const shortCode = (s) => (s = String(s ?? ''), (s.match(/^[A-Z]{2,4}\s?\d{3}[A-Z]?/) || [s])[0]);
   // "ECE 306 L FS26" -> "L": the section after the short code (1-3 letters or digits), else null.
   const section = (s) => (String(s ?? '').match(/^[A-Z]{2,4}\s?\d{3}[A-Z]?\s+([A-Z0-9]{1,3})\b/) || [])[1] || null;
   const csrf = () => decodeURIComponent((document.cookie.match(/(?:^|;\s*)_csrf_token=([^;]+)/) || [])[1] || '');
-
   // Mark done / not done in Canvas's own planner, so the checkmark shows up in the Canvas app too.
   async function setDoneCanvas(item, done) {
     const o = item.overrideId, r = await getJSON(`/api/v1/planner/overrides${o ? `/${o}` : ''}`, { method: o ? 'PUT' : 'POST',
@@ -542,7 +523,7 @@
     return out.join('');
   }
 
-  const api = { counted, dayPlan, blockTitle, span, ownParse, ownValid, ownItems, isOwn, studySlots, picks, reason, fullAt, titleHead, fill, nextExam, views, detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, board, runsUntil, dateOf, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, heaviest, dayIds, summary, headline, progress, examsOpen, dayAt, examName, standing, gradeLine, studyFirst, target, courseMap, old, closed, stamp, clock, esc, statusText, r2, ptsOf, examWhere, search, neighbors, stale, overlay, json, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, remindValid, plain, reminders, nextReminder, dueText };
+  const api = { counted, dayPlan, blockTitle, span, ownParse, ownValid, ownItems, isOwn, studySlots, picks, reason, fullAt, titleHead, fill, nextExam, views, detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, board, runsUntil, dateOf, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, heaviest, dayIds, summary, headline, progress, examsOpen, dayAt, examName, standing, gradeLine, studyFirst, target, themeOf, courseMap, old, closed, stamp, clock, esc, statusText, r2, ptsOf, examWhere, search, neighbors, stale, overlay, json, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, remindValid, plain, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

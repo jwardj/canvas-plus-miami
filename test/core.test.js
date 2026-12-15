@@ -1256,3 +1256,8 @@ test('iter 68 (qa67 #4): studySlots takes items with no due date: an undated stu
   const its = [fin, ...undated];
   assert.deepEqual(D.studySlots(D.days(its, t, 14), its).map((s) => `${s.code}@${s.day}`), ['CHM 141@2026-12-18']);
 });
+
+test('themeOf: a stored theme is light, dark or system; anything else (nothing saved, junk) is Light, as Canvas', () => {
+  assert.equal(D.themeOf('dark'), 'dark'); assert.equal(D.themeOf('system'), 'system'); assert.equal(D.themeOf('light'), 'light');
+  for (const v of [null, undefined, '', 'Dark', 'auto', ' dark', '1', {}]) assert.equal(D.themeOf(v), 'light');
+});

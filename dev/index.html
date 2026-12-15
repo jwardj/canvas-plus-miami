@@ -3,8 +3,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Docket dev harness</title>
-<!-- Renders Docket with fixture data, no Canvas needed. ?theme=light|dark forces a theme; default follows the OS. ?view=clubs opens Clubs, ?view=greek its Greek life, ?view=sports its Sports, ?view=im Sports' Intramurals. ?clubs=slow shows Clubs' cold path (first 30, progress, then all). -->
-<style>body { margin: 0; padding: 32px; background: #fff; } body.dark { background: #12110f; } @media (max-width: 640px) { body { padding: 12px; } }
+<!-- Renders Docket with fixture data, no Canvas needed. ?theme=light|dark|system forces a theme over the saved one (Settings, docket:theme); default Light. ?settings=1 opens the Settings menu. ?view=clubs opens Clubs, ?view=greek its Greek life, ?view=sports its Sports, ?view=im Sports' Intramurals. ?clubs=slow shows Clubs' cold path (first 30, progress, then all). -->
+<style>body { margin: 0; padding: 32px; background: #fff; } body:has(#host[data-theme="dark"]) { background: #12110f; } @media (prefers-color-scheme: dark) { body:has(#host[data-theme="system"]) { background: #12110f; } } /* follows Docket's theme */ @media (max-width: 640px) { body { padding: 12px; } }
   /* A stand-in for Canvas's right sidebar (#right-side-wrapper), so hiding and "Show Canvas sidebar" can be checked. Synthetic. */
   body.with-right-side #not_right_side { margin-right: 300px; } #right-side-wrapper { position: absolute; top: 32px; right: 32px; width: 268px; padding: 12px; border: 1px dashed #999; font: 13px sans-serif; color: #666; }</style>
 <body class="with-right-side">
@@ -18,7 +18,6 @@
   const q = new URLSearchParams(location.search);
   const host = document.getElementById('host');
   if (q.get('theme')) host.dataset.theme = q.get('theme');
-  if (q.get('theme') === 'dark' || (!q.get('theme') && matchMedia('(prefers-color-scheme: dark)').matches)) document.body.classList.add('dark');
   if (!q.has('keep')) { sessionStorage.removeItem('docket:v1'); sessionStorage.removeItem('docket:campus2'); sessionStorage.removeItem('docket:people'); } // ?keep reuses the last lists, like a real page load
   // ?campus=fail fails the campus calendars; ?campus=off hides the section (a non-Miami Canvas).
   // ?missing=fail loads the planner but not missing_submissions (the "Some overdue work couldn't load" note).
@@ -121,6 +120,7 @@
   if (q.get('club')) (function cl() { const b = host.shadowRoot?.querySelector('[data-club]'); if (b) b.click(); else setTimeout(cl, 50); })();
   // ?cq=pizza types into the campus events search once the events are in (for screenshots).
   if (q.get('cq')) (function cq() { const b = host.shadowRoot?.querySelector(`[data-act="${q.get('view') ? 'clq' : 'cq'}"]`); if (!b) return setTimeout(cq, 50); b.value = q.get('cq'); b.dispatchEvent(new Event('input', { bubbles: true })); })();
+  if (q.get('settings')) host.shadowRoot?.querySelector('[data-act="settings"]')?.click();
   if (q.get('q')) { const box = host.shadowRoot.querySelector('[data-act="q"]'); box.value = q.get('q'); box.dispatchEvent(new Event('input', { bubbles: true })); }
 </script>
 </html>

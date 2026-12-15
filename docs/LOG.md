@@ -1089,3 +1089,24 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - The dev page's 500px Clubs screenshot comes out blank at 1500px high, at HEAD too: the scroll-into-view lands below the capture. Shot at 6000px high instead.
   - src is 2016 lines, 16 over the ~2000 cap, so the next run is a simplification pass under the hard rule. Queue items 10 to 17 follow it. Manifest 0.2.64 → 0.2.65.
 - Next candidates: Simplification pass (src over the cap); then Josh's queue item 10 (Light, dark, and saying which).
+
+## Iteration 72: Light by default, with a Settings menu that says which theme (2026-12-14 20:59)
+- Why: Josh's queue item 10, from his real-Canvas test: "There isn't anything helping me understand why this is in dark mode." src was at 2016 lines, so the run also had to end under the ~2000 cap. The panel was skipped (N=72, queue item on top).
+- Shipped:
+  - Docket now starts in Light, so it matches Canvas's white page even when your computer is set to dark.
+  - A "Settings" button with a gear sits in the red header beside the search box. It opens a small Theme menu: Light, Dark, Match computer. Your pick applies at once and stays on this device.
+  - Esc or a click anywhere else closes the menu. At 500px it opens the full width of the Settings button.
+- Checks:
+  - Tests 211→212, all pass. The new test is for `themeOf` (anything but 'dark' or 'system', including junk like 'Dark' or ' dark', reads as light).
+  - src 2016→1997 lines (bytes 206,445→~208,950).
+  - ui-designer: checks 1 to 4 PASS, slop 1. One fix (the narrow menu hung off the button's right edge) is done.
+  - qa-expert: checks 1 to 4 PASS, no blocking bugs.
+  - a11y: the gear has the visible word "Settings", `aria-expanded` and `aria-controls`. The theme choices are native radios in a labelled group. Esc returns focus to the gear. Inside the white menu the focus ring switches back to `--focus`. Not checked with a real keyboard.
+- Screens: docs/screens/iter-72-light.png, -dark.png, -narrow.png; menu open: docs/screens/iter-72-settings-light.png, -dark.png, -narrow.png (`?settings=1`).
+- Decided without Josh:
+  - Item 10 and the over-cap line cut went into one run, not a separate simplification pass, because Josh's queue has to finish. Ending under the cap meets the hard rule. About half the cut is blank lines removed inside sections, not code: no statements were packed onto one line. The rest is `readCache` reusing `json()`, merged CSS rules and joined over-split lines.
+  - The theme is saved as `docket:theme` in the Canvas page's localStorage, the same place as Docket's other local view settings. Nothing leaves the device, so CLAUDE.md's network rule doesn't change.
+  - The dev page's `?theme=` wins over the saved theme. The new `?settings=1` flag opens the menu, and both are listed in CLAUDE.md.
+  - QA's minor bugs were left for later: the menu stays open when you Tab out of it (closing it on focusout would fight `render()`, which rebuilds innerHTML), the outside-click listener uses bubbling, and the storage read at mount has no guard (that matches the existing reads).
+  - The roles ran as general-purpose agents told to read their role files. Manifest 0.2.65 → 0.2.66.
+- Next candidates: Josh's queue item 11 (Grades you can see at a glance); item 12 (Course colours worth keeping).

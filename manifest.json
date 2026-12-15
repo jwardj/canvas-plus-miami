@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Docket for Canvas",
-  "version": "0.2.65",
+  "version": "0.2.66",
   "minimum_chrome_version": "123",
   "description": "Everything due across your Canvas courses in one list, plus what's happening on Miami's campus this week.",
   "icons": { "128": "src/icon.png" },

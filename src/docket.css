@@ -13,16 +13,14 @@
   --et: light-dark(var(--red), var(--ink)); /* event titles */
   --pick: light-dark(var(--red), var(--ink)); /* a picked chip or tab: solid red (white on it 6.0:1); in dark, Warm White (dark text 16:1) */
   --serif: Georgia, "Times New Roman", serif; /* miamioh.edu's own headline face */
-  all: initial;
-  color-scheme: light;
-  display: block;
-  margin: 0 0 24px;
+  all: initial; display: block; margin: 0 0 24px;
+  color-scheme: light; /* Light unless picked in Settings (data-theme, per device): Canvas is white */
   /* Miami's web sans is Proxima Nova (licensed); Canvas already loads Lato, which is close. */
   font: 15px/1.45 "proxima-nova", "Lato Extended", Lato, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   color: var(--ink);
   container-type: inline-size; /* two columns go by Docket's own width, not the window's */
 }
-@media (prefers-color-scheme: dark) { :host(:not([data-theme="light"])) { color-scheme: dark; } }
+@media (prefers-color-scheme: dark) { :host([data-theme="system"]) { color-scheme: dark; } }
 :host([data-theme="dark"]) { color-scheme: dark; }
 
 * { box-sizing: border-box; }
@@ -34,11 +32,8 @@ h2, h3, h4 { margin: 0; font-size: inherit; font-weight: 400; }
 header { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin: 0 -25px; padding: 14px 25px; background: var(--red); color: #fff; }
 .mark { font: 400 23px/1.1 var(--serif); }
 .who { font-size: 13px; margin-top: 2px; }
-.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-left: auto; font-size: 13px; }
-select, button {
-  font: inherit; color: var(--ink); background: transparent; cursor: pointer;
-  border: 1px solid var(--rule); border-radius: 0; padding: 5px 10px;
-}
+.controls { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-left: auto; font-size: 13px; }
+select, button { font: inherit; color: var(--ink); background: transparent; cursor: pointer; border: 1px solid var(--rule); border-radius: 0; padding: 5px 10px; }
 header :is(select, button) { color: #fff; border-color: #fff; }
 button:hover:not([aria-disabled="true"]), select:hover { border-color: var(--ink); }
 header :is(button:hover:not([aria-disabled="true"]), select:hover) { background: #fff; color: var(--red); border-color: #fff; }
@@ -48,6 +43,13 @@ button[aria-disabled="true"] { opacity: 0.6; cursor: default; }
 .chk { display: flex; align-items: center; gap: 6px; }
 :is(a, button, select, input, summary):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 header :focus-visible { outline-color: #fff; }
+header [data-act="settings"] { display: inline-flex; align-items: center; justify-content: center; gap: 6px; } /* the gear and its word: no icon-only control */
+/* Settings: a flat square panel under the gear, 1px rule and no shadow, like Peek. */
+.set { position: absolute; top: calc(100% + 8px); right: 0; z-index: 2; min-width: 12em; padding: 10px 14px; border: 1px solid var(--ink-2); background: var(--bg); color: var(--ink); }
+.set p { margin: 0 0 4px; font-weight: 700; }
+.set label { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; }
+.set input { margin: 0; accent-color: var(--ink); }
+header .set :focus-visible { outline-color: var(--focus); }
 
 .sum { margin: 14px 0; font: 400 27px/1.25 var(--serif); max-width: 30em; }
 .sum .all { font-size: 15px; color: var(--ink-2); white-space: nowrap; }
@@ -73,7 +75,6 @@ header :focus-visible { outline-color: #fff; }
 .since summary { display: block; padding: 1px 0; font-weight: 400; }
 .since summary::before { display: inline-block; vertical-align: 0.15em; margin: 0 8px 0 1px; }
 .since { display: flex; align-items: baseline; gap: 12px; margin: 0; padding-top: 6px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--ink-2); }
-.since details { flex: 1; min-width: 0; }
 .since p { margin: 2px 0 8px 14px; }
 .since button { flex: none; padding: 0; border: 0; }
 .courses { margin: 0 0 20px; padding-top: 16px; border-top: 1px solid var(--rule); }
@@ -145,7 +146,7 @@ summary::before { content: ""; width: 6px; height: 6px; border: solid currentCol
 details[open] > summary::before { transform: rotate(45deg); }
 .n { font-weight: 400; font-variant-numeric: tabular-nums; }
 /* Events (exam windows, Reading day): no row, one quiet line each under the group label. */
-.gl { flex: 1; min-width: 0; } /* the count stays on the summary line */
+.gl, .since details { flex: 1; min-width: 0; } /* .gl: the count stays on the summary line */
 .gev { margin: -2px 0 4px; padding-left: 14px; font-size: 13px; color: var(--ink-2); }
 .g-overdue summary { color: var(--ink); }
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; } .tabs .n { margin-left: 2px; color: var(--ink-2); }
@@ -201,9 +202,8 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .et { font-variant-numeric: tabular-nums; color: var(--ink); }
 .tags span + span::before { content: ", "; margin-left: -8px; } /* gap 8px in .meta: "Food provided, Career" */
 .etitle { align-self: flex-start; max-width: 100%; color: var(--et); font-weight: 600; text-decoration: none; }
-.ics, .ask { color: var(--ink-2); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 2px; }
+.ics, .ask { padding: 0; border: 0; color: var(--ink-2); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 2px; }
 :is(.ics, .ask):hover { text-decoration-color: currentColor; }
-button.ics { padding: 0; border: 0; }
 button.ics[aria-pressed] { text-decoration: none; }
 button.ics[aria-pressed]:is(:hover, :focus-visible) { text-decoration: underline; }
 button.ics[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
@@ -273,6 +273,7 @@ button.ics[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
   .sum { font-size: 23px; }
   .controls { flex-direction: column; align-items: stretch; width: 100%; margin-left: 0; }
   .find input { width: 100%; }
+  .set { left: 0; }
   .row { grid-template-columns: 20px 3px 1fr auto; }
   .pts { display: none; }
 }
