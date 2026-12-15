@@ -42,7 +42,7 @@
     const badPh0 = C ? C.phSkip(phSeen(), phDay()) : new Set(); // not tried this load
     const phSave = (f) => { try { const s = f(phSeen()); if (s) localStorage.setItem('docket:badph', JSON.stringify(s)); } catch { /* storage full or off: this load only */ } };
     const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', at: 0, error: '', loading: true, saving: {}, saved: {},
-      cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', cq: '', cshow: localStorage.getItem('docket:canvas-side') === '1', remind: false, keep: new Set(), badPh: new Set(badPh0), okPh: new Set(), people: [], pat: 0, popen: {}, copied: '', target: D.target(localStorage.getItem('docket:target')), plans: {}, planKey: null, walk: null, weekAll: false, peek: null, view: 'all', skip: [], mday: '',
+      cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', cq: '', cshow: localStorage.getItem('docket:canvas-side') === '1', remind: false, keep: new Set(), badPh: new Set(badPh0), okPh: new Set(), people: [], pat: 0, popen: {}, copied: '', plans: {}, planKey: null, walk: null, weekAll: false, peek: null, view: 'all', skip: [], mday: '',
       cv: 'events', clq: '', cl: null, clerr: '', clload: false, ckind: '', cn: 30, copen: new Set(), gk: false, gkind: '', gsort: 'az', ch: null, cherr: '', chload: false,
       sp: false, st: 'club', sem: '', set: false }; // set: the Settings menu is open; cv: the campus column's Events | Clubs; cl: the club list; gk: Greek life on, ch: its chapters; sp: Sports on, st: its tab, sem: picked semester // skip: "Not now" ids this session, in the order skipped
     let det = new Map(); // Peek: item id -> null (loading), {d} or {err}; a new map on every load and sign-out
@@ -179,7 +179,6 @@
         D.isOwn(it) ? 'On this device' : TYPE[it.type],
         D.isExam(it) ? `<span><b class="tag">Exam</b>${it.done ? '' : ` ${esc(D.examCountdown(it, t))}`}</span>` : '',
         D.isExam(it) && D.examWhere(it) ? `<span>${esc(D.examWhere(it))}</span>` : '',
-        D.isExam(it) && !it.done && it.score != null && D.examCountdown(it, t) ? `<span>${esc(D.standing(it.score, it.grade, state.target, true))}</span>` : '',
         it.missing && !it.done ? '<b class="tag bad">Missing</b>' : '',
         D.closed(it, t) && !it.done ? '<b class="tag">Closed</b>' : '',
         it.late ? '<b class="tag">Late</b>' : '',
@@ -400,16 +399,20 @@
         return [prof.map((p) => p.name).join(', '), tas ? `${tas} TA${tas === 1 ? '' : 's'}` : ''].filter(Boolean).join(', '); };
       const fold = (c) => (c?.people.length ? `<details data-pc="${esc(c.id)}" ${state.popen[c.id] ? 'open' : ''}><summary data-k="${esc(`pc:${c.id}`)}"><span class="n">${esc(line(c))}</span></summary>
           <ul>${c.people.map((p) => person(c, p)).join('')}</ul></details>` : '');
-      return `<section class="courses" aria-labelledby="dk-courses"><div class="sec-head"><h3 id="dk-courses">Your courses</h3>
-        <label class="aim">Aim for <select data-act="target">${['A', 'B', 'C'].map((l) => `<option value="${l}" ${l === state.target ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+      return `<section class="courses" aria-labelledby="dk-courses"><div class="sec-head"><h3 id="dk-courses">Your courses</h3></div>
         <ul>${cs.map((c) => `<li class="crs" style="--c:${esc(c.color)}">
-          <p><b>${esc(c.code)}</b>${esc(D.gradeLine(c.score, c.grade, state.target))}</p>
+          <p><b>${esc(c.code)}</b></p>
           ${c.exam && !fin ? `<p class="cx">${examLine(c.exam, t)}</p>` : ''}
           ${c.first ? `<p class="cw">${esc(`${c.left} left${c.late ? ` incl. ${c.late} late` : ''}${c.points ? `, ${c.points} pts` : ''}${c.missing ? `, ${c.missing} missing` : ''}`)}</p>` : ''}
-          ${fold(byCourse.get(String(c.id)))}</li>`).join('')}</ul>
-        <p class="src">Current scores from Canvas, against plain 90/80/70 lines. Your course may draw them differently.</p></section>`;
+          ${fold(byCourse.get(String(c.id)))}</li>`).join('')}</ul></section>`;
     }
 
+    // Grades: a compact tile per course under the headline; a tile opens that course's grades in Canvas.
+    function gradesHtml(cs, t) {
+      const rows = D.gradeRows(cs.filter((c) => c.first), state.items, state.seen ? D.since(state.items.filter((i) => !D.isOwn(i)), state.seen, t).graded : []);
+      return rows.length ? `<section class="grades" aria-labelledby="dk-gr"><h3 id="dk-gr">Grades</h3><ul>${rows.map((r) => `<li style="--c:${esc(r.color)}"><a data-k="${esc(`gr:${r.id}`)}" href="${esc(`/courses/${encodeURIComponent(r.id)}/grades`)}">
+        <span class="gt"><span class="gc">${esc(r.code)}</span> <span>${r.grade || r.pct ? `<b>${esc(r.grade || '')}</b> ${esc(r.pct)}` : 'Not shown'}</span></span>${r.fresh || r.last ? `<span class="gx">${r.fresh ? `<span class="gn">+${r.fresh} new</span> ` : ''}${esc(r.last)}</span>` : ''}</a></li>`).join('')}</ul></section>` : '';
+    }
     const utilHtml = (t, status) => `<div class="remind"><p><span><span class="status">${esc(status && !status.endsWith('…') ? `${status}.` : status)}</span> <button type="button" data-act="refresh" ${state.loading ? 'aria-disabled="true"' : ''}>Refresh</button>${canvasSide && !(state.error && !state.items.length) ? ` <button type="button" data-act="cside">${state.cshow ? 'Hide' : 'Show'} Canvas sidebar</button>` : ''}</span></p>${remindHtml(t)}</div>`;
     function remindHtml(t) {
       if (!remind) return '';
@@ -488,7 +491,7 @@
       const key = shadow.activeElement && keyOf(shadow.activeElement); // only move focus that was already in the panel
       const top0 = shadow.querySelector('.side')?.scrollTop || 0; // the campus column keeps its scroll
       // The bar counts every course through finals' last exam day (else 7 days); a tick fills its segment at once.
-      const pc = listed ? D.perCourse(ticking(state.items), t, state.target, fall ? Math.max(7, fall.row.length) : 7, new Set([...state.keep, ...Object.keys(state.saving)])).map((c) => ({ ...c, code: labels.get(String(c.id)) ?? c.code })) : [], inList = new Set(pc.map((c) => String(c.id)));
+      const pc = listed ? D.perCourse(ticking(state.items), t, 'B', fall ? Math.max(7, fall.row.length) : 7, new Set([...state.keep, ...Object.keys(state.saving)])).map((c) => ({ ...c, code: labels.get(String(c.id)) ?? c.code })) : [], inList = new Set(pc.map((c) => String(c.id)));
       const cs = pc.concat(listed ? state.people.filter((c) => !inList.has(String(c.id))).map((c) => ({ id: c.id, code: labels.get(String(c.id)) ?? c.code, score: null })) : [])
         .map((c) => ({ ...c, color: colorOf(c.first || { courseId: c.id }) })); // instructors but nothing listed: a block with just the fold, no filter
       const card = top ? `<div class="now" role="group" aria-labelledby="dk-now"><p class="nt" id="dk-now">Do this now: <b>${esc(D.isExam(top) ? D.examName(top) : D.dropCode(top.title))}</b></p>
@@ -509,7 +512,7 @@
         </header>
         <div class="cols">${peekHtml(t)}<div class="work">
         ${state.error ? `<p class="error">${esc(state.error)}</p>` : ''}
-        ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>${listed ? todayHtml(dp, t) : ''}${card}${listed ? mapHtml(ds, t) : ''}${finHtml(cs, t, fall && D.dateOf(D.ymdDate(fall.row.at(-1).day)), plan)}
+        ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>${listed ? gradesHtml(cs, t) : ''}${listed ? todayHtml(dp, t) : ''}${card}${listed ? mapHtml(ds, t) : ''}${finHtml(cs, t, fall && D.dateOf(D.ymdDate(fall.row.at(-1).day)), plan)}
         ${walkHtml(t)}
         ${state.at ? tabHtml : ''}
         ${state.mpartial ? '<p class="note">Some overdue work couldn\'t load. Refresh to try again.</p>' : ''}`}
@@ -550,7 +553,6 @@
       if (el.name === 'theme') { host.dataset.theme = D.themeOf(el.value); try { localStorage.setItem('docket:theme', host.dataset.theme); } catch { /* storage blocked: this page only */ } return render(); }
       if (el.dataset.act === 'gsort') { state.gsort = el.value; state.cn = 30; render(); return sayCount(); }
       if (el.dataset.act === 'kind') { state.kind = el.value; state.cday = null; state.call = false; localStorage.setItem('docket:kind', state.kind); render(); return sayCount(); }
-      if (el.dataset.act === 'target') { state.target = D.target(el.value); localStorage.setItem('docket:target', state.target); render(); return say(`Your courses reordered for ${state.target === 'A' ? 'an' : 'a'} ${state.target}`); }
       if (el.dataset.plan != null) { savePlans(el.dataset.plan, el.value); render(); return say(el.value ? `Do on ${dayLabel(el.value, now())}` : 'Not planned'); } // no Canvas write
       if (el.dataset.act === 'remind') {
         const on = el.checked; state.remind = on; state.rerr = ''; // read once: a second click during the await can't change this outcome

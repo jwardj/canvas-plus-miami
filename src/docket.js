@@ -222,21 +222,10 @@
   const LINES = { A: 90, B: 80, C: 70, D: 60 };
   const target = (v) => (['A', 'B', 'C'].includes(v) ? v : 'B');
   const themeOf = (v) => (v === 'dark' || v === 'system' ? v : 'light'); // docket:theme, per device: anything else is Light, as Canvas is
-  // Below the line, never round toward it (pctUp, pctDown): 89.96 for an A is "Now 89.9%, 0.1 short", not "Now 90.0%" or "0.0 short".
-  const pct = (n, r = Math.round, e = 0) => (r(n * 10 + e) / 10).toFixed(1), pctUp = (n) => pct(n, Math.ceil, -1e-6), pctDown = (n) => pct(n, Math.floor, 1e-6);
-  // score null (no score, or the course hides totals) -> "Can't tell from Canvas". short: the row version, no "Now ...".
-  function standing(score, grade, aim, short = false) {
-    aim = target(aim);
-    if (score == null) return "Can't tell from Canvas";
-    const gap = score - LINES[aim], now = `Now ${scoreText(score, grade, aim)}`;
-    const lower = Object.keys(LINES)[Object.keys(LINES).indexOf(aim) + 1], an = aim === 'A' ? 'an' : 'a';
-    const rest = gap < -20 ? (short ? `${an} ${aim} is a long way off` : `${aim === 'A' ? 'An' : 'A'} ${aim} is a long way off from here; the ${lower} line is ${pct(LINES[lower] - score)} away`)
-      : gap >= 0 && gap < 0.05 ? `right on the ${aim} line` : gap > 0 ? `${pct(gap)} above ${an} ${aim}` : `${pctUp(-gap)} short of ${an} ${aim}`;
-    return short ? rest : gap < -20 ? `${now}. ${rest}` : `${now}, ${rest}`;
-  }
-  // "78.6% (C+)", never rounded up to the line; gradeLine adds the short standing: "78.6% (C+), 1.4 short of a B" ('' with no score).
-  const scoreText = (score, grade, aim) => `${score < LINES[target(aim)] ? pctDown(score) : pct(score)}%${grade ? ` (${grade})` : ''}`;
-  const gradeLine = (score, grade, aim) => (score == null ? '' : `${scoreText(score, grade, aim)}, ${standing(score, grade, aim, true)}`);
+  // Grades strip: Canvas's current grade per course, its latest graded item ("Problem set 12, 18/20") and how many were graded since the last visit.
+  const gradeRows = (cs, items, graded = []) => cs.map((c) => { const l = items.filter((i) => i.courseId === c.id && i.graded && i.got != null && i.points).sort((a, b) => (b.due || 0) - (a.due || 0))[0];
+    return { id: c.id, code: c.code, color: c.color, grade: c.grade, pct: c.score == null ? '' : `${(Math.round(c.score * 10) / 10).toFixed(1)}%`,
+      last: l ? `${dropCode(l.title)}, ${r2(l.got)}/${r2(l.points)}` : '', fresh: graded.filter((i) => i.courseId === c.id).length }; });
   function studyFirst(items, now = new Date(), aim = 'B') {
     const line = LINES[target(aim)], per = new Map();
     for (const e of live(items).filter((i) => !i.done && isExam(i) && !past(i, now) && examCountdown(i, now) && dayDiff(i.due, now, isEv(i)) < 14).sort(byDue)) {
@@ -523,7 +512,7 @@
     return out.join('');
   }
 
-  const api = { counted, dayPlan, blockTitle, span, ownParse, ownValid, ownItems, isOwn, studySlots, picks, reason, fullAt, titleHead, fill, nextExam, views, detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, board, runsUntil, dateOf, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, heaviest, dayIds, summary, headline, progress, examsOpen, dayAt, examName, standing, gradeLine, studyFirst, target, themeOf, courseMap, old, closed, stamp, clock, esc, statusText, r2, ptsOf, examWhere, search, neighbors, stale, overlay, json, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, remindValid, plain, reminders, nextReminder, dueText };
+  const api = { counted, dayPlan, blockTitle, span, ownParse, ownValid, ownItems, isOwn, studySlots, picks, reason, fullAt, titleHead, fill, nextExam, views, detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, board, runsUntil, dateOf, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, heaviest, dayIds, summary, headline, progress, examsOpen, dayAt, examName, gradeRows, studyFirst, target, themeOf, courseMap, old, closed, stamp, clock, esc, statusText, r2, ptsOf, examWhere, search, neighbors, stale, overlay, json, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, remindValid, plain, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

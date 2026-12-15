@@ -103,12 +103,14 @@ test('your courses: exam courses first in Study first order, then by code; what 
   assert.equal(D.perCourse(its, later, 'A')[0].code, 'ECE 345');
 });
 
-test('course grade line is short: score, then the short standing; nothing with no score', () => {
-  assert.equal(D.gradeLine(55, 'F', 'B'), '55.0% (F), a B is a long way off');
-  assert.equal(D.gradeLine(91.2, 'A-', 'B'), '91.2% (A-), 11.2 above a B');
-  assert.equal(D.gradeLine(78.6, 'C+', 'B'), '78.6% (C+), 1.4 short of a B');
-  assert.equal(D.gradeLine(89.96, null, 'A'), '89.9%, 0.1 short of an A'); // never rounded up onto the line
-  assert.equal(D.gradeLine(null, null, 'B'), '');
+test('gradeRows: Canvas grade per course, the latest graded item, and new grades since last visit', () => {
+  const its = [{ courseId: 1, graded: true, got: 18, points: 20, title: 'Problem set 12: DTFT', due: new Date(2026, 11, 10) },
+    { courseId: 1, graded: true, got: 7, points: 10, title: 'Quiz 8', due: new Date(2026, 11, 1) },
+    { courseId: 1, graded: true, got: null, points: 10, title: 'No score', due: new Date(2026, 11, 12) },
+    { courseId: 2, graded: false, got: null, points: 30, title: 'Open' }];
+  const [a, b] = D.gradeRows([{ id: 1, code: 'ECE 287', color: '#123', score: 78.64, grade: 'C+' }, { id: 2, code: 'ECE 306', score: null, grade: null }], its, [its[0]]);
+  assert.deepEqual([a.grade, a.pct, a.last, a.fresh], ['C+', '78.6%', 'Problem set 12: DTFT, 18/20', 1]);
+  assert.deepEqual([b.grade, b.pct, b.last, b.fresh], [null, '', '', 0]); // totals hidden: nothing made up
 });
 
 test('since: work in the old-or-closed fold is never new', () => {

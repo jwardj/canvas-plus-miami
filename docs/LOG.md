@@ -1110,3 +1110,23 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - QA's minor bugs were left for later: the menu stays open when you Tab out of it (closing it on focusout would fight `render()`, which rebuilds innerHTML), the outside-click listener uses bubbling, and the storage read at mount has no guard (that matches the existing reads).
   - The roles ran as general-purpose agents told to read their role files. Manifest 0.2.65 → 0.2.66.
 - Next candidates: Josh's queue item 11 (Grades you can see at a glance); item 12 (Course colours worth keeping).
+
+## Iteration 73: Grades you can see at a glance (2026-12-14 21:06)
+- Why: Josh's queue item 11, from his real-Canvas test: "Instead of having the aim for section, have a grade section, so that's just easy to view right there." The panel was skipped (N=73, queue item on top).
+- Shipped:
+  - A Grades strip sits right under the headline: one short tile per course, with its colour, code, Canvas's letter grade and %. Click a tile to open that course's grades in Canvas.
+  - A tile shows "+1 new" when something in that course was graded since your last visit, plus the latest graded item, like "Problem set 12: DTFT, 18/20".
+  - "Aim for" is gone, along with its "1.4 short of a B" lines in Your courses and on exam rows. Courses that hide totals in Canvas say "Not shown"; nothing is made up.
+- Checks:
+  - Tests 212/212 pass. `gradeRows` has a new test (grade, %, latest graded item, new count, a course with hidden totals). The `standing` and `gradeLine` tests went with that code.
+  - src 1999→1997 lines.
+  - ui-designer: checks 1 to 4 PASS, slop 2. Two fixes are done: tiles without a second line no longer take two lines, and "+N new" shows once, on the tile, not again in the heading. Its third fix (dead `.aim` CSS) was wrong: the campus Show and Sort controls still use it.
+  - qa-expert: checks 1 to 3 PASS. Check 4 failed because a course with instructors but no listed work showed "Not shown" even if Canvas has a grade. Fixed: only courses with listed work get a tile.
+  - a11y: the strip is a labelled section ("Grades" h3) with a plain link per tile, and the text sits in normal reading order. Not checked with a real keyboard or a screen reader.
+- Screens: docs/screens/iter-73-light.png, -dark.png, -narrow.png
+- Decided without Josh:
+  - Item 11 asks for "graded or total points so far". Canvas's courses API (already called) gives only the current score and grade, not points. Getting points would take another per-course request (assignment groups with submissions), so the tile shows the latest graded item and its points instead. Add the totals if Josh wants them.
+  - "Latest" means latest by due date. Docket doesn't capture Canvas's `graded_at`, so an old item graded today isn't the one shown (QA bug 2, left as is).
+  - The strip sits in the left column under the headline, as the item suggests. Tiles keep `perCourse`'s order (exam risk, then code). A target letter wasn't kept anywhere: the old `docket:target` value is no longer read in the UI, and Study first ranks against a B.
+  - The roles ran as general-purpose agents told to read their role files. One fix round, done directly. Manifest 0.2.66 → 0.2.67.
+- Next candidates: Josh's queue item 12 (Course colours worth keeping); item 13 (Miami's academic dates).

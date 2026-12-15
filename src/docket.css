@@ -78,6 +78,14 @@ header .set :focus-visible { outline-color: var(--focus); }
 .since p { margin: 2px 0 8px 14px; }
 .since button { flex: none; padding: 0; border: 0; }
 .courses { margin: 0 0 20px; padding-top: 16px; border-top: 1px solid var(--rule); }
+.grades { margin: -2px 0 16px; }
+.grades h3 { font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.grades ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 20px; margin: 6px 0 0; padding: 0; list-style: none; }
+.grades a { display: block; padding: 3px 0 3px 10px; border-left: 3px solid var(--c); color: var(--ink); text-decoration: none; font-size: 13px; font-variant-numeric: tabular-nums; }
+.grades a:hover .gc { text-decoration: underline; }
+.gt { display: flex; justify-content: space-between; gap: 8px; color: var(--ink-2); } .gt b, .gc { color: var(--ink); font-weight: 700; } .gx { color: var(--ink-2); }
+.gx { display: block; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gn { color: var(--bad); font-size: 12px; font-weight: 700; }
 .aim { display: inline-flex; align-items: baseline; gap: 6px; margin-top: 4px; font-size: 13px; color: var(--ink-2); }
 .aim select { padding: 2px 6px; color: var(--ink); background: var(--bg); border-color: var(--ink-2); }
 .courses > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px 24px; margin: 10px 0 0; }
@@ -89,7 +97,6 @@ header .set :focus-visible { outline-color: var(--focus); }
 .crs summary .n { color: var(--ink-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crs details ul { margin: 0 0 0 14px; }
 .crs details li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 3px 0; }
-.courses .src { margin: 8px 0 0; }
 .acts { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; }
 .error { margin: 14px 0 0; padding: 8px 12px; border-left: 3px solid var(--bad); font-size: 13px; }
 /* The finish line: a flat segment per course in its Canvas colour, filled by the share done. Pressed (course filter): a 2px ink underline (a border: it shows in forced colours). */

@@ -770,17 +770,7 @@ test('courseMap: Canvas current score and letter from the student enrollment, nu
   assert.equal(its.find((i) => i.title.startsWith('Midterm 2')).score, 91.2);
 });
 
-test('standing: gap to the target line in Canvas numbers, kind when far, "Can\'t tell" without a score', () => {
-  assert.equal(D.standing(78.6, 'C+', 'B'), 'Now 78.6% (C+), 1.4 short of a B');
-  assert.equal(D.standing(91.2, 'A-', 'B'), 'Now 91.2% (A-), 11.2 above a B');
-  assert.equal(D.standing(91.2, null, 'A', true), '1.2 above an A');
-  assert.equal(D.standing(60, null, 'A'), 'Now 60.0%. An A is a long way off from here; the B line is 20.0 away');
-  assert.equal(D.standing(78.6, 'C+', 'B', true), '1.4 short of a B');
-  assert.equal(D.standing(80, 'B-', 'B'), 'Now 80.0% (B-), right on the B line');
-  assert.equal(D.standing(55, null, 'B'), 'Now 55.0%. A B is a long way off from here; the C line is 15.0 away');
-  assert.equal(D.standing(55, 'F', 'B', true), 'a B is a long way off');
-  assert.equal(D.standing(null, null, 'B'), "Can't tell from Canvas");
-  assert.equal(D.standing(85, null, 'Z', true), '5.0 above a B'); // bad target falls back to B
+test('target: A, B or C, anything else is B', () => {
   assert.equal(D.target('C'), 'C'); assert.equal(D.target(null), 'B');
 });
 
@@ -836,10 +826,7 @@ test('iteration 33: personal exams stay separate and say Personal, never the stu
   assert.equal(D.normalize({ plannable_type: 'calendar_event', plannable_id: 1, context_type: 'Group', context_name: 'Study group', plannable: { title: 'Meet' } }).course, 'Study group');
 });
 
-test('iteration 33: standing never calls a shortfall on the line; cached unread and course are safe', () => {
-  assert.equal(D.standing(89.96, null, 'A', true), '0.1 short of an A');
-  assert.equal(D.standing(90.02, null, 'A', true), 'right on the A line');
-  assert.equal(D.standing(78.6, 'C+', 'B', true), '1.4 short of a B');
+test('iteration 33: cached unread and course are safe', () => {
   const raw = (x) => JSON.stringify({ uid: 1, at: 0, items: [{ id: 'a', title: 'T', ...x }] });
   for (const bad of ['<img onerror=x>', -2, 1.5, '3', null]) assert.equal(D.readCache(raw({ unread: bad }), 1).items[0].unread, 0, String(bad));
   assert.equal(D.readCache(raw({ unread: 3 }), 1).items[0].unread, 3);
@@ -855,9 +842,6 @@ test('iteration 33 fix round: same-exam rule, standing floor, all-day and no-end
   assert.deepEqual(D.studyFirst([mid, fin], now2).map((e) => e.id), ['calendar_event:1']);
   assert.deepEqual(D.studyFirst([mid, { ...fin, title: 'Midterm 1: chapters 1-4' }], now2).map((e) => e.id), ['quiz:2']); // same name
   assert.deepEqual(D.studyFirst([mid, { ...fin, title: 'Exam A', due: new Date(2026, 11, 12, 23, 59) }], now2).map((e) => e.id), ['quiz:2']); // same day
-  // B: below the line the Now figure never rounds up to it.
-  assert.equal(D.standing(89.96, null, 'A'), 'Now 89.9%, 0.1 short of an A');
-  assert.equal(D.standing(91.25, null, 'A'), 'Now 91.3%, 1.3 above an A');
   // C: an all-day event (due 23:59:59, no end) never leads as an exam starting soon.
   const allDay = { id: 'calendar_event:3', type: 'calendar_event', title: 'Final Exam', allDay: true, due: new Date(2026, 11, 11, 23, 59, 59, 999), end: null, courseId: 7 };
   assert.equal(D.picks([allDay], new Date(2026, 11, 11, 22, 30)).length, 0);
