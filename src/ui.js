@@ -30,7 +30,7 @@
   const ago = (ms, m = Math.round(ms / 6e4)) => (m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`);
 
   function mount(host, opts) {
-    const { load, setDone = async () => null, css, cacheKey = 'docket:v1', now = () => new Date(), campus = null, clubs = null, chapters = null, imrec = null, imice = null, user = null, remind = null, people = null, detail = null, canvasSide = null } = opts;
+    const { load, setDone = async () => null, css, cacheKey = 'docket:v1', now = () => new Date(), campus = null, clubs = null, clubs0 = null, sports = null, progreek = null, progress = null, chapters = null, imrec = null, imice = null, user = null, remind = null, people = null, detail = null, canvasSide = null } = opts;
     const shadow = host.attachShadow({ mode: 'open' });
     // link added once: no restyle flash per render. The status span lives outside .app so re-renders never replace it (and re-announce).
     shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><div class="app"></div><span class="sr" role="status" aria-live="polite"></span>`;
@@ -85,14 +85,19 @@
     }
 
     const LISTS = { cl: [clubs, "Miami Central's club list", 'Events still work.'], ch: [chapters, "Miami's chapter list", 'Business and professional frats still show.'],
-      imrec: [imrec, "Miami Rec's intramurals page", 'Ice leagues still show.'], imice: [imice, "Goggin Ice Center's intramurals page", 'Rec Center sports still show.'] };
+      imrec: [imrec, "Miami Rec's intramurals page", 'Ice leagues still show.'], imice: [imice, "Goggin Ice Center's intramurals page", 'Rec Center sports still show.'],
+      spl: [sports, "Miami Central's club sports", 'Intramurals still work.'],
+      pg: [progreek, "Miami Central's professional groups", 'Chapters still show.'] }; // spl, pg: quick pages, so Sports and Greek never wait on cl
     async function loadList(k) {
       const [get, what, still] = LISTS[k];
       if (!get || state[k] || state[`${k}load`]) return;
       state[`${k}load`] = true; state[`${k}err`] = ''; render();
+      if (k === 'cl' && clubs0 && !state.cl0) clubs0().then((l) => { state.cl0 = l; render(); }, () => {}); // the first 30 while the full list streams in
       try { state[k] = await get(); } catch (e) { say(state[`${k}err`] = `Couldn't load ${what} (${e.message}). ${still}`); }
       state[`${k}load`] = false; render(); if (state[k] && state.cv === 'clubs') sayCount();
     }
+    function clLine() { return `Loading every group${state.clp ? `, ${C.mbText(state.clp.got, state.clp.total)}` : ''}…`; }
+    progress?.((p) => { state.clp = p; const el = shadow.querySelector('.clp'); if (el && state.cl0) el.textContent = clLine(); }); // text only: no re-render per tick
 
     async function refreshPeople() {
       if (!people || !state.uid || (state.puid === state.uid && +now() - state.pat < 6 * 36e5)) return;
@@ -285,7 +290,7 @@
       const btns = (p, l, on) => l.map(([k, v = k]) => `<button type="button" data-act="${p}${k}" aria-pressed="${k === on}">${v}</button>`).join(''); // [key, label] chips
       const find = (label, ph, k = 'cq') => `<label class="cfind"><span class="sr">${label}</span><input type="search" data-act="${k}" value="${esc(state[k])}" placeholder="${ph}" autocomplete="off" spellcheck="false"></label>`;
       // Clubs and Greek life: loading or error line; a count, 30 cards at a time, or what matched nothing (none: [what, chip], or no line); More on long text.
-      const status = (k) => (state[`${k}load`] ? `<p class="note">Loading ${LISTS[k][1]}…</p>` : state[`${k}err`] ? `<p class="error">${esc(state[`${k}err`])}</p>` : '');
+      const status = (k) => (state[`${k}load`] ? `<p class="note${k === 'cl' ? ' clp' : ''}">${k === 'cl' && state.cl0 ? clLine() : `Loading ${LISTS[k][1]}…`}</p>` : state[`${k}err`] ? `<p class="error">${esc(state[`${k}err`])}</p>` : '');
       const cards = (hits, count, cls, cardOf, none, shown = hits.slice(0, state.cn), q = state.clq.trim()) => `${hits.length ? `<p class="note cnt">${count}</p><ul class="events${cls}">${shown.map(cardOf).join('')}</ul>`
         : none ? `<p class="note cnt">No ${none[0]} match${q ? ` "${esc(q)}"` : ''}${none[1] ? ` in ${none[1]}` : ''}.</p>` : ''}${hits.length > shown.length
           ? `<button type="button" class="more" data-act="cmore">Show ${Math.min(30, hits.length - shown.length)} more</button>` : ''}`;
@@ -316,7 +321,7 @@
       </section>`;
 
       function clubsHtml() {
-        const cl = state.cl || [], chips = C.CLUB_KINDS.filter((k) => k !== 'Greek' && k !== 'Sports' && cl.some((c) => c.kinds.includes(k))), hits = C.findClubs(cl, state.clq, state.ckind);
+        const cl = state.cl || state.cl0 || [], chips = C.CLUB_KINDS.filter((k) => k !== 'Greek' && k !== 'Sports' && cl.some((c) => c.kinds.includes(k))), hits = C.findClubs(cl, state.clq, state.ckind);
         const card = (c) => { const m = C.nextMeeting(c, state.cev, t); // c.sp: a club sport (Sports view)
           return shell(tile(c.name, img(c.logo)), c.name, `${meta(c.sp ? [c.sp.gender, c.sp.div].filter(Boolean).join(', ')
             : c.tag ? (c.tag === 'Business' ? 'Business frat' : c.tag === 'Professional' ? 'Professional frat' : `Professional frat, ${c.tag}`) : c.cats.join(', ') || c.type)}
@@ -326,15 +331,17 @@
         const chipRow = (sub) => `<div class="kinds" role="group" aria-label="Show only">${on ? `${btns('', [[on[0], `${on[1]}<span aria-hidden="true"> ×</span><span class="sr">, press for all clubs</span>`]], on[0])}${sub}`
           : `${btns('ck-', chips.map((k) => [k]), state.ckind)}${btns('', [['sports', 'Sports'], ['greek', 'Greek life']])}`}</div>`;
         if (state.sp) return sportsHtml(card, chipRow);
-        if (state.gk) return status('cl') + greekHtml(card, chipRow); // chapters still show when the club list failed
-        if (!state.cl) return status('cl') + chipRow('');
+        if (state.gk) return status('pg') + greekHtml(card, chipRow); // chapters still show when the professional list failed
+        if (!cl.length) return status('cl') + chipRow('');
         return `${find('Search clubs by name, category or mission', 'Search clubs by name, category, mission', 'clq')}
-          ${chipRow('')}
-          ${cards(hits, hits.length === cl.length ? `${hits.length} groups` : `${hits.length} of ${cl.length} groups`, '', card, ['clubs', state.ckind])}`;
+          ${chipRow('')}${status('cl')}
+          ${state.cl ? cards(hits, hits.length === cl.length ? `${hits.length} groups` : `${hits.length} of ${cl.length} groups`, '', card, ['clubs', state.ckind])
+            : hits.length ? cards(hits, hits.length === cl.length ? `First ${cl.length} groups` : `${hits.length} of the first ${cl.length} groups`, '', card) // only the quick page so far: never "no such club"
+            : `<p class="note cnt">None of the first ${cl.length} match${state.clq.trim() ? ` "${esc(state.clq.trim())}"` : ''}.${state.clload ? ' The full list is still loading.' : ''}</p>`}`;
       }
 
       function greekHtml(card, chipRow) {
-        const all = [...(state.ch || []), ...C.proGreek(state.cl, state.ch)], hits = C.findGreek(all, state.clq, state.gkind, state.gsort);
+        const all = [...(state.ch || []), ...C.proGreek(state.cl || state.pg, state.ch)], hits = C.findGreek(all, state.clq, state.gkind, state.gsort);
         const nc = hits.filter((c) => c.council).length, parts = [nc && `${nc} chapter${nc === 1 ? '' : 's'}`, hits.length - nc && `${hits.length - nc} professional`].filter(Boolean);
         const gcard = (c) => {
           const i = state.ch.indexOf(c);
@@ -360,14 +367,14 @@
             ${btns('sem-', [['Fall'], ['Spring']], sem)}</div>
             ${lists.map(status).join('')}${cards(hits, `${hits.length} intramurals, ${sem}`, ' im', imCard, !busy && ['intramurals'])}`;
         }
-        const cs = C.findClubs(state.cl || [], q).filter((c) => /^Club Sport/.test(c.type)).map((c) => ({ ...c, sp: C.sportTags(c.name) }))
+        const sl = state.cl || state.spl, cs = C.findClubs(sl || [], q).filter((c) => /^Club Sport/.test(c.type)).map((c) => ({ ...c, sp: C.sportTags(c.name) }))
           .sort((a, b) => a.sp.sport.localeCompare(b.sp.sport, undefined, { sensitivity: 'base' }) || a.name.localeCompare(b.name));
         const quiet = !cs.some((c) => C.nextMeeting(c, state.cev, t)), groups = [];
         for (const c of cs) { const g = groups.at(-1); if (g?.[0].toLowerCase() === c.sp.sport.toLowerCase()) g[1].push(c); else groups.push([c.sp.sport, [c]]); }
-        return `${head}${status('cl')}${!state.cl ? '' : !cs.length ? `<p class="note cnt">No club sports match${q ? ` "${esc(state.clq.trim())}"` : ''}.</p>`
+        return `${head}${status('spl')}${!sl ? '' : !cs.length ? `<p class="note cnt">No club sports match${q ? ` "${esc(state.clq.trim())}"` : ''}.</p>`
           : `<p class="note cnt">${cs.length} club sports${quiet ? '. None list a practice or game on Miami Central right now; most teams start again in January.' : ''}</p>`}
           ${groups.map(([name, l]) => `<h4 class="cday">${esc(name)}</h4><ul class="events">${l.map((c) => card({ ...c, quiet }).replace(/(<\/?)h4\b/g, '$1h5')).join('')}</ul>`).join('')}
-          ${state.cl ? `<p class="note">Don't see your sport? ${ext(C.CLUB_SPORTS, "See Miami Rec's club sports list")}</p>` : ''}`;
+          ${sl ? `<p class="note">Don't see your sport? ${ext(C.CLUB_SPORTS, "See Miami Rec's club sports list")}</p>` : ''}`;
       }
     }
     const COUNCIL = { IFC: 'Interfraternity Council', Panhellenic: 'Panhellenic Association', NPHC: 'National Pan-Hellenic Council', MGC: 'Multicultural Greek Council' };
@@ -634,9 +641,9 @@
       if (act === 'refresh') { state.weekAll = false; refresh(true); refreshCampus(true); }
       if (act.startsWith('cv-')) cview(act.slice(3));
       if (act.startsWith('ck-')) { const k = act.slice(3); state.ckind = state.ckind === k ? '' : k; state.gk = state.sp = false; state.cn = 30; render(); sayCount(); }
-      if (act === 'greek') { state.gk = !state.gk; state.sp = false; state.ckind = ''; state.cn = 30; render(); sayCount(); by('act', act)?.focus(); if (state.gk) { loadList('ch'); loadList('cl'); } }
+      if (act === 'greek') { state.gk = !state.gk; state.sp = false; state.ckind = ''; state.cn = 30; render(); sayCount(); by('act', act)?.focus(); if (state.gk) { loadList('ch'); if (!state.cl) loadList('pg'); } }
       if (act === 'sports' || act.startsWith('st-')) { if (act === 'sports') state.sp = !state.sp; else state.st = act.slice(3); state.gk = false; state.ckind = ''; state.cn = 30; render(); sayCount(); by('act', act)?.focus();
-        if (state.sp) loadList('cl'); if (state.sp && state.st === 'im') { loadList('imrec'); loadList('imice'); } }
+        if (state.sp && !state.cl) loadList('spl'); if (state.sp && state.st === 'im') { loadList('imrec'); loadList('imice'); } }
       if (act.startsWith('sem-')) { state.sem = act.slice(4); state.cn = 30; render(); sayCount(); by('act', act)?.focus(); }
       if (act.startsWith('gk-')) { const k = act.slice(3); state.gkind = state.gkind === k ? '' : k; state.cn = 30; render(); sayCount(); }
       if (act === 'cmore') { state.cn += 30; render(); shadow.querySelectorAll('.club')[state.cn - 30]?.querySelector('a, button')?.focus(); } // first newly shown card

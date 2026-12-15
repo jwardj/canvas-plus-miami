@@ -566,3 +566,13 @@ test('failed photos: retried once on a later day, then dropped for good; bad sto
   const r = C.phSeen(JSON.stringify(big));
   assert.equal(Object.keys(r).length, 300); assert.ok(!('u0' in r) && 'u309' in r, 'keeps the newest');
 });
+
+test('club directory: byId keeps the first copy; dirAge fresh under a day, stale under 7, then old; mbText', () => {
+  assert.deepEqual(C.byId([[{ id: '1', n: 'a' }, { id: '2' }], [{ id: '1', n: 'b' }, { id: '3' }]]).map((c) => c.n ?? c.id), ['a', '2', '3']);
+  const t = 100 * 864e5;
+  assert.deepEqual([t - 1, t - 864e5, t - 7 * 864e5 + 1, t - 7 * 864e5, t + 1, NaN, '5', -1].map((at) => C.dirAge(at, t)), ['fresh', 'stale', 'stale', 'old', 'none', 'none', 'none', 'none']);
+  assert.equal(C.mbText(1.34e6, 4e6), '1.3 of about 4 MB');
+  assert.equal(C.mbText(0, 3.97e6), '0.0 of about 4 MB');
+  assert.equal(C.mbText('x', NaN), '0.0 of about 4 MB'); // a bad stored value never shows NaN
+  assert.equal(C.mbText(3.9e6, 1e6), '3.9 of about 4 MB'); // gzip: never more read than the total
+});

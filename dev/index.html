@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Docket dev harness</title>
-<!-- Renders Docket with fixture data, no Canvas needed. ?theme=light|dark forces a theme; default follows the OS. ?view=clubs opens Clubs, ?view=greek its Greek life, ?view=sports its Sports, ?view=im Sports' Intramurals. -->
+<!-- Renders Docket with fixture data, no Canvas needed. ?theme=light|dark forces a theme; default follows the OS. ?view=clubs opens Clubs, ?view=greek its Greek life, ?view=sports its Sports, ?view=im Sports' Intramurals. ?clubs=slow shows Clubs' cold path (first 30, progress, then all). -->
 <style>body { margin: 0; padding: 32px; background: #fff; } body.dark { background: #12110f; } @media (max-width: 640px) { body { padding: 12px; } }
   /* A stand-in for Canvas's right sidebar (#right-side-wrapper), so hiding and "Show Canvas sidebar" can be checked. Synthetic. */
   body.with-right-side #not_right_side { margin-right: 300px; } #right-side-wrapper { position: absolute; top: 32px; right: 32px; width: 268px; padding: 12px; border: 1px dashed #999; font: 13px sans-serif; color: #666; }</style>
@@ -72,6 +72,7 @@
   const pushes = window.pushes = [];
   if (q.get('remind') === 'on') localStorage.setItem('docket:remind', '1');
   const remind = { get: async () => localStorage.getItem('docket:remind') === '1', set: async (on) => localStorage.setItem('docket:remind', on ? '1' : ''), push: (items) => pushes.push(items) };
+  let tick = null; const dirClubs = () => Campus.clubs(DocketFixture.clubPage()).map((c, i) => ({ ...c, logo: c.logo && pic(i) }));
   try { Docket.mount(host, {
     remind,
     canvasSide: Docket.canvasSide(), // ?side=1 starts with it shown (as if remembered)
@@ -86,8 +87,14 @@
       return { events: [...muEvents(f), ...Campus.fromIcs(f.ics, from, to)], dates: Campus.dates(Campus.fromLocalist(f.provost), t, Infinity), partial: '' };
     },
     // Club directory: the synthetic page through the real parser; its /upload/ logos point at local synthetic files. ?clubs=fail fails it.
+    // ?clubs=slow: the first 30 at once, then the full list after 10 s of progress ticks (the cold path). Sports and Greek use their own quick lists.
     clubs: q.get('campus') === 'off' ? null : async () => { await wait(q.get('loadMs')); if (q.get('clubs') === 'fail') throw new Error('HTTP 503');
-      return Campus.clubs(DocketFixture.clubPage()).map((c, i) => ({ ...c, logo: c.logo && pic(i) })); },
+      if (q.get('clubs') === 'slow') for (let got = 1e5; got <= 4e6; got += 1e5) { await wait(250); tick?.({ got, total: 4e6 }); }
+      return dirClubs(); },
+    clubs0: q.get('campus') === 'off' ? null : async () => { await wait(q.get('loadMs')); return dirClubs().slice(0, 30); },
+    sports: q.get('campus') === 'off' ? null : async () => { await wait(q.get('loadMs')); return dirClubs().filter((c) => /^Club Sport/.test(c.type)); },
+    progreek: q.get('campus') === 'off' ? null : async () => { await wait(q.get('loadMs')); return dirClubs(); }, // proGreek picks the professional ones
+    progress: (f) => { tick = f; },
     // Greek chapters: the synthetic chapters page through the real parser, photos swapped for local files. ?chapters=fail fails it.
     chapters: q.get('campus') === 'off' ? null : async () => { await wait(q.get('loadMs')); if (q.get('chapters') === 'fail') throw new Error('HTTP 503');
       return Campus.chapters(DocketFixture.chapterPage()).map((c, i) => ({ ...c, photo: c.photo && pic(i) })); },

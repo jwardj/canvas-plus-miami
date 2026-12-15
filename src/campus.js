@@ -214,8 +214,14 @@
 
   // A safe download name: no path or control characters, no half emoji, "event.ics" when nothing is left.
   const icsName = (title) => `${Array.from(String(title ?? '').replace(/[\\/:*?"<>|\s\p{C}]+/gu, '-')).slice(0, 60).join('').replace(/^[-.]+|[-.]+$/g, '') || 'event'}.ics`;
-  // Club finder: Miami Central's public directory (club_signup?view=all, ~4 MB), fetched daily by bg.js; searched on the device.
-  const MC = 'https://miamicentral.miamioh.edu', CLUBS = `${MC}/club_signup?view=all`;
+  // Club finder: Miami Central's public directory (club_signup?view=all, ~4 MB sent over ~45 s), kept 7 days by bg.js and refreshed daily; searched on the device.
+  // Quick pages (30 groups each, a second or two): the default page, club sports A to Z and Z to A, professional Greek's 3 categories both ways.
+  const MC = 'https://miamicentral.miamioh.edu', CLUBS = `${MC}/club_signup?view=all`, CLUBS0 = `${MC}/club_signup`, AZ = (q) => ['asc', 'desc'].map((o) => `${MC}/club_signup?${q}&order=name_${o}`);
+  const SPORTS = AZ('group_type=86658'), PRO_GREEK = [6551678, 6551662, 2178290].flatMap((id) => AZ(`category_tags=${id}&group_type=25437`));
+  const byId = (lists) => { const seen = new Set(); return lists.flat().filter((c) => !seen.has(c.id) && seen.add(c.id)); }; // first copy wins
+  const dirAge = (at, now) => (!Number.isFinite(at) || at < 0 || at > now ? 'none' : now - at < DAY ? 'fresh' : now - at < 7 * DAY ? 'stale' : 'old'); // stale: answer now, refresh behind
+  const mbText = (got, total) => { const g = Number.isFinite(got) && got > 0 ? got : 0, t = Math.max(Number.isFinite(total) && total > 0 ? total : 4e6, g); // gzip: content-length can be under the bytes read
+    return `${(g / 1e6).toFixed(1)} of about ${Math.max(1, Math.round(t / 1e6))} MB`; };
   const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
   const decode = (s) => s.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]+);/gi, (m, e) => {
     if (e[0] !== '#') return ENT[e.toLowerCase()] ?? m;
@@ -354,7 +360,7 @@
   };
 
   const api = { sportTags, IM_REC, IM_ICE, IML, CLUB_SPORTS, semOf, imOk: listOk(im), imRec, imIce, regOpen,
-    LOCALIST, DATES, MC, CLUBS, CLUB_KINDS: CLUB_KINDS.map(([k]) => k), clubs, clubsOk: listOk(club), findClubs, nextMeeting, CHAPTERS, GREEK, chapters, chaptersOk: listOk(chapter), proGreek, findGreek, dates, examWeek, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, thumb, match, standouts, phSeen, phSkip, phFail, notDates, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
+    LOCALIST, DATES, MC, CLUBS, CLUBS0, SPORTS, PRO_GREEK, byId, dirAge, mbText, CLUB_KINDS: CLUB_KINDS.map(([k]) => k), clubs, clubsOk: listOk(club), findClubs, nextMeeting, CHAPTERS, GREEK, chapters, chaptersOk: listOk(chapter), proGreek, findGreek, dates, examWeek, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, thumb, match, standouts, phSeen, phSkip, phFail, notDates, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Campus = api;
 })(typeof self !== 'undefined' ? self : globalThis);

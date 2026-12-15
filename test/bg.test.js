@@ -16,20 +16,20 @@ function worker(fetch = async () => { throw new Error('no network in tests'); })
     remove: async (k) => { for (const x of [].concat(k)) delete data[x]; },
   };
   const chrome = {
-    runtime: { id: 'me', onMessage: ev('msg') },
+    runtime: { id: 'me', onMessage: ev('msg'), onInstalled: ev('installed') },
     storage: { local: store, onChanged: ev('changed') },
     alarms: { get: async (n) => alarms[n], create: async (n, o) => { alarms[n] = o; }, clear: async (n) => { delete alarms[n]; }, onAlarm: ev('alarm') },
     notifications: { create: (k, o) => shown.push({ key: k, ...o }), clear: () => {}, onClicked: ev('click') },
     tabs: { create: (o) => opened.push(o.url) },
   };
-  const ctx = { chrome, Docket: D, Campus: require('../src/campus.js'), fetch, console, Date, URL, importScripts: () => {} };
+  const ctx = { chrome, Docket: D, Campus: require('../src/campus.js'), fetch, self: {}, console, Date, URL, TextDecoder, importScripts: () => {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/bg.js'), 'utf8'), ctx);
   const tick = () => new Promise((r) => setTimeout(r, 5));
   const push = async (items, uid) => { on.msg({ type: 'docket:remind', items, uid }, { id: 'me' }); await tick(); };
   const alarm = async () => { on.alarm({ name: 'docket:remind' }); await tick(); };
   const click = async (key) => { on.click(key); await tick(); };
   const ask = Object.assign((msg) => new Promise((r) => on.msg(msg, { id: 'me' }, r)), { raw: (msg, sender) => on.msg(msg, sender, () => {}) });
-  return { data, alarms, shown, opened, store, push, alarm, click, tick, ask };
+  return { data, alarms, shown, opened, store, push, alarm, click, tick, ask, on };
 }
 
 const H = 36e5;
@@ -138,10 +138,10 @@ test('bg: bad stored rsent / rlist never throws or repeats; pushes are capped an
   assert.deepEqual(w.data.rlist, [good]); // over 200: ignored
 });
 
-test('bg: club directory is fetched with no cookies, cached a day, refetched when stale or malformed; a stranger gets nothing', async () => {
+test('bg: club directory is fetched with no cookies, refetched when malformed, an old copy on failure; a stranger gets nothing', async () => {
   const calls = [], html = '<li class="list-group-item"><input id="cb_club_42" value="42"><h2 class="media-heading"><a href="#">Demo Club</a></h2></li>';
   let ok = true;
-  const w = worker(async (u, o) => { calls.push([u, o.credentials]); return ok ? { ok: true, text: async () => html } : { ok: false, status: 503 }; });
+  const w = worker(async (u, o) => { calls.push([u, o.credentials]); return ok ? new Response(html) : { ok: false, status: 503 }; });
   const names = (r) => r.clubs?.map((c) => c.name);
   assert.equal(w.ask.raw('docket:clubs', { id: 'evil' }), undefined); // another extension: no answer, no fetch
   assert.deepEqual(names(await w.ask('docket:clubs')), ['Demo Club']);
@@ -150,7 +150,7 @@ test('bg: club directory is fetched with no cookies, cached a day, refetched whe
   await w.store.set({ clubs: { at: Date.now() - H, list: [{ id: '7', name: 'Cached Club' }] } }); // fresh: no fetch
   assert.deepEqual(names(await w.ask('docket:clubs')), ['Cached Club']);
   assert.equal(calls.length, 1);
-  await w.store.set({ clubs: { at: Date.now() - 25 * H, list: [{ id: '7', name: 'Cached Club' }] } }); // stale: refetch
+  await w.store.set({ clubs: { at: Date.now() - 8 * 24 * H, list: [{ id: '7', name: 'Cached Club' }] } }); // over 7 days: refetch first
   assert.deepEqual(names(await w.ask('docket:clubs')), ['Demo Club']);
   assert.equal(calls.length, 2);
   for (const bad of [{ at: Date.now(), list: 'junk' }, { at: 'x', list: [{ id: '7', name: 'A' }] }, { at: Date.now() + 9e9, list: [{ id: '7', name: 'A' }] }, 'junk', { at: Date.now(), list: [{ id: 'x', name: 'A' }] }]) {
@@ -159,10 +159,54 @@ test('bg: club directory is fetched with no cookies, cached a day, refetched whe
   }
   assert.equal(calls.length, 7);
   ok = false; // Miami Central down: an old copy still answers; with none, the error comes back
-  await w.store.set({ clubs: { at: Date.now() - 30 * H, list: [{ id: '7', name: 'Old Club' }] } });
+  await w.store.set({ clubs: { at: Date.now() - 8 * 24 * H, list: [{ id: '7', name: 'Old Club' }] } });
   assert.deepEqual(names(await w.ask('docket:clubs')), ['Old Club']);
   await w.store.remove('clubs');
   assert.deepEqual(await w.ask('docket:clubs'), { error: 'HTTP 503' });
+});
+
+test('bg: directory over a day old answers at once and refreshes behind; one download shared; install and the daily alarm warm it; progress written', async () => {
+  const html = '<li class="list-group-item"><input id="cb_club_42" value="42"><h2 class="media-heading"><a href="#">New Club</a></h2></li>';
+  let calls = 0, release;
+  const gate = new Promise((r) => { release = r; });
+  const w = worker(async () => { calls++; await gate; return new Response(html); });
+  w.on.installed();
+  assert.deepEqual(w.alarms['docket:clubs'], { periodInMinutes: 1440 });
+  const a = w.ask('docket:clubs'), b = w.ask('docket:clubs'); // install, then two asks: one download
+  await w.tick();
+  assert.equal(calls, 1);
+  release(); assert.deepEqual([(await a).clubs[0].name, (await b).clubs[0].name], ['New Club', 'New Club']);
+  assert.deepEqual(w.data.clubsp, { got: html.length, total: 4e6 }); // no content-length: about 4 MB
+  await w.store.set({ clubs: { at: Date.now() - 3 * 24 * H, list: [{ id: '7', name: 'Kept Club' }] } }); // stale: kept copy now, new one behind
+  assert.deepEqual((await w.ask('docket:clubs')).clubs.map((c) => c.name), ['Kept Club']);
+  assert.deepEqual((await w.ask('docket:clubs0')).clubs0.map((c) => c.name), ['Kept Club']); // the quick ask answers with the kept directory too
+  await w.tick();
+  assert.equal(w.data.clubs.list[0].name, 'New Club');
+  const n = calls; w.on.alarm({ name: 'docket:clubs' }); await w.tick(); // daily alarm: refreshes even a fresh copy
+  assert.equal(calls, n + 1);
+});
+
+test('bg: off Miami nothing downloads; Miami\'s campus ask warms the directory; a kept copy is refreshed on install; one failed quick page keeps the rest', async () => {
+  const C = require('../src/campus.js'), li = (id) => `<li class="list-group-item"><input id="cb_club_${id}"><h2 class="media-heading">Club ${id}</h2></li>`, urls = [];
+  const w = worker(async (u) => { urls.push(u); if (/6551662/.test(u)) return { ok: false, status: 503 }; return new Response(/view=all/.test(u) ? li(9) : /desc/.test(u) ? li(2) : li(1)); });
+  w.on.installed(); w.on.alarm({ name: 'docket:clubs' }); await w.tick();
+  assert.deepEqual(urls, []); // a new install, or a school that isn't Miami: no 4 MB a day
+  await w.ask('docket:campus'); await w.tick();
+  assert.equal(urls.filter((u) => u === C.CLUBS).length, 1);
+  w.on.installed(); await w.tick(); // an update with a kept copy: refreshed
+  assert.equal(urls.filter((u) => u === C.CLUBS).length, 2);
+  assert.deepEqual((await w.ask('docket:progreek')).progreek.map((c) => c.id), ['1', '2']); // 2 of 6 pages 503: the other 4 still count
+});
+
+test('bg: quick club lists: the default page, club sports both ways and professional Greek both ways, merged by id, cached a day', async () => {
+  const C = require('../src/campus.js'), li = (id, name) => `<li class="list-group-item"><input id="cb_club_${id}"><h2 class="media-heading">${name}</h2></li>`, urls = [];
+  const w = worker(async (u, o) => { urls.push([u, o.credentials]); return { ok: true, text: async () => (/desc/.test(u) ? li(2, 'B') + li(3, 'C') : li(1, 'A') + li(2, 'B')) }; });
+  assert.deepEqual((await w.ask('docket:clubs0')).clubs0.map((c) => c.id), ['1', '2']);
+  assert.deepEqual((await w.ask('docket:sports')).sports.map((c) => c.id), ['1', '2', '3']);
+  assert.deepEqual((await w.ask('docket:progreek')).progreek.map((c) => c.id), ['1', '2', '3']);
+  await w.ask('docket:sports');
+  assert.deepEqual(urls.map(([u]) => u), [C.CLUBS0, ...C.SPORTS, ...C.PRO_GREEK]);
+  assert.ok(urls.every(([, c]) => c === 'omit') && C.PRO_GREEK.length === 6 && !urls.some(([u]) => u === C.CLUBS));
 });
 
 test('bg: Greek chapters page fetched with no cookies, cached a day, stored copy re-checked; a stranger gets nothing', async () => {

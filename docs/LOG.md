@@ -1057,3 +1057,35 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - The ui-designer and qa-expert after-review was skipped: the diff is only deleted comments plus CSS declarations that did nothing, and it renders pixel-identical. A reviewer has nothing to judge in it.
   - The roles ran as general-purpose agents told to read their role files. Manifest 0.2.63 → 0.2.64.
 - Next candidates: Josh's queue item 9 (Clubs opens fast); item 10 (Light, dark, and saying which).
+
+## Iteration 71: Clubs opens fast (2026-12-14 20:44)
+- Why: Josh's queue item 9, from his real-Canvas test: "The clubs thing took forever... literally a minute to load." The panel was skipped (N=71, queue item on top).
+- Shipped:
+  - The first time you open Clubs, the first 30 groups show in about a second. A line underneath says "Loading every group, 1.2 of about 4 MB…" and counts up as the full list downloads. When the full list lands it replaces the 30, and your search and chip stay put. While only the first 30 are in, the count says "First 30 groups". A search that finds nothing says "None of the first 30 match … The full list is still loading." It never says a club doesn't exist.
+  - After that first time you don't wait at all. The full list is kept on your laptop for 7 days, and Docket refreshes it once a day in the background: when the Canvas dashboard loads on Miami's Canvas, and on a daily alarm. A copy older than a day shows at once while a new one downloads behind it. If a refresh fails, the old copy stays.
+  - Greek life and Sports no longer wait on the big list. Club sports come from 2 small pages (A to Z and Z to A). Business and professional frats come from 6 small pages (3 categories, both orders). If one of those pages fails, the rest still show.
+- Measured (curl, no cookies, Dec 14):
+  - Before: the full directory is 3.97 MB, sent chunked with no length. First byte at 0.55 s, all of it at 44.2 s. On a cold cache, Clubs showed nothing for about 44 s.
+  - After, cold: the default page is 253 KB, 1.24 s in full, 30 groups. Club sports pages take 1.1 to 2.8 s and Greek category pages 1.6 to 2.9 s.
+  - Warm: the first card shows as soon as storage is read. A warm copy now lasts 7 days, not 1, and is refreshed in the background.
+  - Not measured in real Chrome on Canvas: there's no login here.
+- Checks:
+  - Tests 207→211, all pass. New tests cover:
+    - merging pages by id, and the 1-day/7-day freshness rule;
+    - progress text, including bad or gzip-skewed values;
+    - one shared download, a stale copy answered at once then refreshed, install and the alarm, progress written;
+    - the quick pages' exact URLs, with no cookies and never `view=all`;
+    - nothing downloaded off Miami, the campus ask warming the directory, an update refreshing a kept copy, and one failed quick page keeping the rest.
+  - ui-designer: checks 2, 3 and 4 PASS, slop 1. Check 1 was a partial fail ("30 groups" read as the whole directory) and is fixed.
+  - qa-expert: checks 1 to 3 PASS. Check 4 was partial (the `clubsp` progress value wasn't validated) and is fixed.
+  - One fix round, which I did directly because each fix was a line or two. It covered the partial-list count and no-match copy (designer 1 and 2, QA bug 1), warming only on Miami's Canvas (QA bug 2), `mbText` guarding NaN and gzip (QA bug 3), and `allSettled` for the multi-page lists (QA bug 4). I re-verified with tests and screenshots, not by sending it back to the reviewers.
+  - a11y: the progress line is plain text in the existing `.note` style. Ticks update its text in place, without a re-render, so focus never moves.
+- Screens: docs/screens/iter-71-light.png. Cold Clubs: docs/screens/iter-71-clubs-cold-light.png, -dark.png, -narrow.png (500x6000, Clubs near the bottom) and -nomatch.png. Sports without the directory: docs/screens/iter-71-sports-light.png.
+- Decided without Josh:
+  - Item 9 says to warm the cache "on install". I warm on install only when a copy is already kept, which means an update for a Miami student. A new install warms the first time Docket loads on Miami's Canvas dashboard: only Miami's Canvas asks for campus data, so that's when the download starts, before Clubs is opened. Students at other schools never download the 4 MB page.
+  - The loading line says "every group", not "all 615": the real total isn't known until the list arrives.
+  - Visible-difference test: the default view is unchanged. The change shows in the state Josh hit, a cold Clubs view, so it shipped on that basis, as in iter 69.
+  - Club sports from the A to Z and Z to A pages top out at 60. There are 47 today. Once the full directory is kept, Sports uses it instead.
+  - The dev page's 500px Clubs screenshot comes out blank at 1500px high, at HEAD too: the scroll-into-view lands below the capture. Shot at 6000px high instead.
+  - src is 2016 lines, 16 over the ~2000 cap, so the next run is a simplification pass under the hard rule. Queue items 10 to 17 follow it. Manifest 0.2.64 → 0.2.65.
+- Next candidates: Simplification pass (src over the cap); then Josh's queue item 10 (Light, dark, and saying which).
