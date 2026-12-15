@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Docket dev harness</title>
-<!-- Renders Docket with fixture data, no Canvas needed. ?theme=light|dark|system forces a theme over the saved one (Settings, docket:theme); default Light. ?settings=1 opens the Settings menu. ?colors=1 opens a Grades colour picker. ?view=clubs opens Clubs, ?view=greek its Greek life, ?view=sports its Sports, ?view=im Sports' Intramurals. ?clubs=slow shows Clubs' cold path (first 30, progress, then all). ?now=2026-12-14 shows break mode. -->
+<!-- Renders Docket with fixture data, no Canvas needed. ?theme=light|dark|system forces a theme over the saved one (Settings, docket:theme); default Light. ?settings=1 opens the Settings menu. ?colors=1 opens a Grades colour picker. ?view=clubs opens Clubs, ?view=greek its Greek life, ?view=sports its Sports, ?view=im Sports' Intramurals. ?clubs=slow shows Clubs' cold path (first 30, progress, then all). ?now=2026-12-14 shows break mode. ?demo=1 turns on "Preview a busy week" (the sample week, src/sample.js) after mount. -->
 <style>body { margin: 0; padding: 32px; background: #fff; } body:has(#host[data-theme="dark"]) { background: #12110f; } @media (prefers-color-scheme: dark) { body:has(#host[data-theme="system"]) { background: #12110f; } } /* follows Docket's theme */ @media (max-width: 640px) { body { padding: 12px; } }
   /* A stand-in for Canvas's right sidebar (#right-side-wrapper), so hiding and "Show Canvas sidebar" can be checked. Synthetic. */
   body.with-right-side #not_right_side { margin-right: 300px; } #right-side-wrapper { position: absolute; top: 32px; right: 32px; width: 268px; padding: 12px; border: 1px dashed #999; font: 13px sans-serif; color: #666; }</style>
@@ -13,6 +13,7 @@
 <script src="../src/docket.js"></script>
 <script src="../src/campus.js"></script>
 <script src="../src/ui.js"></script>
+<script src="../src/sample.js"></script>
 <script src="fixtures.js"></script>
 <script>
   const q = new URLSearchParams(location.search);
@@ -105,8 +106,8 @@
     imice: q.get('campus') === 'off' ? null : async () => { await wait(q.get('loadMs')); if (q.get('im') === 'fail') throw new Error('HTTP 503'); return Campus.imIce(DocketFixture.imIcePage(new Date(Date.now() + skew))); },
     // Miami's academic calendar: the synthetic year page through the real parser. ?acad=fail fails it (the block then doesn't show).
     acad: q.get('campus') === 'off' ? null : async () => { await wait(q.get('loadMs')); if (q.get('acad') === 'fail') throw new Error('HTTP 503'); return Campus.acad(DocketFixture.acadPage()); },
-    people: async () => { await wait(q.get('loadMs')); if (q.get('people') === 'fail') throw new Error('HTTP 500');
-      return Object.entries(DocketFixture.users).map(([id, us]) => ({ id: +id, code: DocketFixture.courses[id].code, section: DocketFixture.courses[id].section || 'A', people: Docket.people(us, DocketFixture.syllabi[id]) })); },
+    people: async () => { await wait(q.get('loadMs')); if (q.get('people') === 'fail') throw new Error('HTTP 500'); return Docket.sampleSource(DocketFixture).people(); },
+    sample: Docket.sampleSource(DocketSample), // "Preview a busy week", as content.js passes it
     // Peek details from DocketFixture.details, never the network. ?detail=fail fails them (the plain "Couldn't load" line).
     detail: async (it) => { await wait(q.get('loadMs')); if (q.get('detail') === 'fail') throw new Error('HTTP 500'); return DocketFixture.details[it.title] || {}; },
     setDone: async (it, done) => { saves.push({ id: it.id, done, overrideId: it.overrideId ?? null }); await wait(q.get('saveMs')); return it.overrideId || Date.now(); },
@@ -125,6 +126,7 @@
   if (q.get('club')) (function cl() { const b = host.shadowRoot?.querySelector('[data-club]'); if (b) b.click(); else setTimeout(cl, 50); })();
   // ?cq=pizza types into the campus events search once the events are in (for screenshots).
   if (q.get('cq')) (function cq() { const b = host.shadowRoot?.querySelector(`[data-act="${q.get('view') ? 'clq' : 'cq'}"]`); if (!b) return setTimeout(cq, 50); b.value = q.get('cq'); b.dispatchEvent(new Event('input', { bubbles: true })); })();
+  if (q.get('demo')) tap('[data-act="demo"]'); // ?demo=1: Preview a busy week
   if (q.get('settings')) host.shadowRoot?.querySelector('[data-act="settings"]')?.click();
   // ?colors=1 opens the first Grades tile's colour picker; ?colors=2 also picks its Magenta (dropped on the next load without ?keep).
   if (q.get('colors')) tap('[data-sw]', () => q.get('colors') === '2' && tap('[data-cp][data-col="#C2378F"]', () => tap('[data-sw]')));

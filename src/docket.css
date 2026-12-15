@@ -49,6 +49,13 @@ header [data-act="settings"] { display: inline-flex; align-items: center; justif
 .set p { margin: 0 0 4px; font-weight: 700; }
 .set label, .acad .chk { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; }
 header .set :focus-visible { outline-color: var(--focus); }
+.set p + label ~ p { margin-top: 10px; }
+header .set button { color: var(--ink); background: var(--bg); border-color: var(--ink-2); }
+header .set button:hover:not([aria-disabled="true"]) { color: var(--ink); background: var(--bg); border-color: var(--ink); }
+/* "Preview a busy week": a Light Tan band under the red one says the list is made up. */
+.demo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 -24px; padding: 12px 24px; background: var(--band); border-bottom: 1px solid var(--rule); color: var(--ink); }
+.demo p { flex: 1 1 24em; margin: 0; }
+.demo button, .brk button { background: var(--bg); border-color: var(--ink-2); }
 
 .sum { margin: 14px 0; font: 400 27px/1.25 var(--serif); max-width: 30em; }
 /* Break mode: the headline's Georgia, the next terms in the finish line's serif, then the Miami dates before then; a rule sets it off from the work. */

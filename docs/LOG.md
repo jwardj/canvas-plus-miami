@@ -1214,3 +1214,26 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - In August the bg fetch also reads last year's page. CLAUDE.md's network rule is updated, and store/privacy.html's "academic calendar pages" wording still holds.
   - The roles ran as general-purpose agents told to read their role files. The builder's first pass turned 3 files to CRLF, which I fixed back to LF. Manifest 0.2.69 → 0.2.70.
 - Next candidates: Josh's queue item 15 (See it busy: a sample week); item 16 (First-run tour).
+
+## Iteration 78: See it busy, a sample week (2026-12-15 01:46)
+- Why: Josh's queue item 15 ("It's hard for me to see what this would actually look like because the semester isn't going."). Panel skipped (N=78, queue item on top).
+- Shipped:
+  - "Preview a busy week" in Settings (under Theme) and at the end of the break card. It shows Docket with a made-up busy finals week: 6 courses, grades, the Today strip, the 14-day map and 33 items. A Light Tan band under the red header reads "Sample data, nothing here is yours. A made-up busy week. Ticks and plans here aren't saved or sent to Canvas." and has a "Back to my Canvas" button. The Settings button reads "Back to my Canvas" too while it's on.
+  - Nothing is saved or sent. Ticks are in memory only (the real Canvas write is never called). There's no Canvas user id, so plans, own to-dos, the "since" snapshot, colours and Miami-date ticks are never read or written. The item cache, reminders and the course filter aren't written either. "Back to my Canvas" re-reads the real cached list and refreshes from Canvas. The preview lasts until you turn it off or reload.
+  - The sample data is the dev fixtures' Canvas half, moved to `src/sample.js` (pure data, no network or storage). `dev/fixtures.js` re-exports it, so the dev page, the tests and the preview share one source. Dev: `?demo=1`.
+- Checks:
+  - Tests 226/226 (224 before). New `test/sample.test.js`: the sample loads through `Docket.sampleSource` with `fetch` stubbed to throw (33 items, 6 courses, graded work, grades, instructors, details), and `sample.js` has no fetch/chrome/storage/document.
+  - ui-designer: A PASS, B PASS, slop 2→2, none added. Both fixes done: one-line band copy, and the CSS rules split one per line.
+  - qa-expert: D and E PASS. C FAIL at first: turning the preview on while a real refresh was still waiting on `user()` let the stale refresh set the real user id inside the preview, and "+ Add" wrote `docket:own:<uid>`. Fixed in the one fix round with a generation token: each refresh and each toggle bumps it, an older refresh stops after every await, and `refreshPeople` drops a stale answer. A real tick still saving when the preview turns on no longer lands in the sample. The live message now says "Back to my Canvas". The builder re-ran the race on a headless page (`user()` delayed 900 ms, toggled at 250 ms): storage was byte-for-byte unchanged, with no swatches or "+ Add". There's no node test for this race because the logic lives in the DOM code.
+  - a11y: the band is a labelled section. Focus moves to "Back to my Canvas" on entering and back to Settings on leaving, and both changes are announced. Not checked with a real screen reader.
+  - src: 2105 → 2133 lines of code, plus 109 lines of sample data in `src/sample.js`.
+- Screens: docs/screens/iter-78-light.png, -dark.png, -narrow.png (`?now=2026-12-14&demo=1`, the preview over a break day); iter-78-break-light.png (the break card's new button); iter-78-menu-light.png (Settings).
+- Decided without Josh:
+  - The sample data ships inside the extension (about 9 KB, loaded with the content script) so the preview works on real Canvas. I count it apart from the ~2000-line code cap because it is data. It's synthetic, and its personal events carry a made-up name.
+  - In the preview there's no Canvas user id, so per-user features don't show: no plans, no "Do on" pickers, no "+ Add", no colour picker, no "since" line. Showing them would need in-memory versions; add those if Josh wants planning in the preview.
+  - The sample's links point at made-up `/courses/...` paths, so "Open" on real Canvas lands on a Canvas 404. Peek works.
+  - The campus column and Miami dates stay real in the preview (public, not the student's data). Global UI prefs (theme, folds, event filter) still save as usual.
+  - Refresh is hidden in the preview, so it never says "List updated from Canvas".
+  - `src/ui.js`, `dev/fixtures.js` and `dev/index.html` were CRLF in git and are LF now. Use `git diff --ignore-cr-at-eol` to see the real change.
+  - Roles ran as general-purpose agents given their role files. No ride-along `## Next` items: the race fix took the fix round. Manifest 0.2.70 → 0.2.71.
+- Next candidates: Josh's queue item 16 (First-run tour); item 17 ("For you" by major).

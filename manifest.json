@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Docket for Canvas",
-  "version": "0.2.70",
+  "version": "0.2.71",
   "minimum_chrome_version": "123",
   "description": "Everything due across your Canvas courses in one list, plus what's happening on Miami's campus this week.",
   "icons": { "128": "src/icon.png" },
@@ -12,7 +12,7 @@
   "content_scripts": [
     {
       "matches": ["https://*.instructure.com/", "https://*.instructure.com/?*"],
-      "js": ["src/docket.js", "src/campus.js", "src/ui.js", "src/content.js"],
+      "js": ["src/docket.js", "src/campus.js", "src/sample.js", "src/ui.js", "src/content.js"],
       "run_at": "document_idle"
     }
   ],

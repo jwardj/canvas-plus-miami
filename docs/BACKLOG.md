@@ -25,6 +25,7 @@ Owned by product-manager. Keep it under 40 lines. Ordered by value; S/M/L = size
 - [ ] Campus column: finals fold "On campus: 3 today" vs his always-on feed; 16:9 standout banners vs square (ui63, ui64 #3; ui65 #1: three banners take ~900px at the 364px column, 1 banner or card shape when narrow); multi-day .ics. "Ask TA" mailto off origin, not in CLAUDE.md (review40 #4). Narrow `*.campusgroups.com` to the exact redirect host (review64 #6, CLAUDE.md change). Gradescope sync (L, new host). What you need on each final (grade calculators are a non-goal). Store listing leads with "no account, no AI, Canvas only" (ux67 #8); a muted "you're at 88%" per exam box, near the grade non-goal (ux67 #7); finals-week campus fold also has ux67 #6 and ui67 #1 behind it; custom domains; snooze
 
 ## Shipped
+- [x] Iter 78: Preview a busy week (sample data band, nothing saved). Iter 69-77: Josh's queue items 7-14
 - [x] Iter 68: simplification pass (src 2018→1999 lines, 204,933→203,532 bytes, no visible change); group heads leave saved blocks out of counts; undated study notes no longer hide the Study chip
 - [x] Iter 67: Today by the clock: 8 AM-midnight strip with auto-placed work blocks and "Save N blocks as to-dos"; own to-dos never count as Canvas work, parse "Fri at 3 PM"/"weds"/"tonight 1 am", live in Canvas-origin localStorage; adds clear a course filter; Ask links in Peek
 - [x] Iter 66: simplification pass (src 2030→1990 lines, 204→201 KB, no visible change); to-dos read "noon", "midnight", "10.30 pm"

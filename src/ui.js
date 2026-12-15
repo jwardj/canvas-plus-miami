@@ -31,7 +31,8 @@
   const ago = (ms, m = Math.round(ms / 6e4)) => (m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`);
 
   function mount(host, opts) {
-    const { load, setDone = async () => null, css, cacheKey = 'docket:v1', now = () => new Date(), campus = null, clubs = null, clubs0 = null, sports = null, progreek = null, progress = null, chapters = null, imrec = null, imice = null, acad = null, user = null, remind = null, people = null, detail = null, canvasSide = null } = opts;
+    let { load, setDone = async () => null, user = null, detail = null } = opts; // swapped while the sample week shows (demo)
+    const { css, cacheKey = 'docket:v1', now = () => new Date(), campus = null, clubs = null, clubs0 = null, sports = null, progreek = null, progress = null, chapters = null, imrec = null, imice = null, acad = null, remind = null, people = null, canvasSide = null, sample = null } = opts;
     host.dataset.theme = D.themeOf(host.dataset.theme || localStorage.getItem('docket:theme')); // Light unless picked in Settings (the dev page's ?theme= wins)
     const shadow = host.attachShadow({ mode: 'open' });
     // link added once: no restyle flash per render. The status span lives outside .app so re-renders never replace it (and re-announce).
@@ -54,7 +55,7 @@
 
     localStorage.removeItem('docket:v1'); // the item cache used to live here; it now ends with the tab
     // Stale-while-revalidate, but only for the same Canvas user: the cache waits for user() and is dropped on any mismatch.
-    const raw = sessionStorage.getItem(cacheKey), praw = people && sessionStorage.getItem('docket:people');
+    function readCache() { const raw = sessionStorage.getItem(cacheKey), praw = people && sessionStorage.getItem('docket:people');
     if (raw || praw) (user ? user().catch(() => null) : Promise.resolve(null)).then((id) => {
       const pc = !state.pat && praw && D.readCache(praw, id, +now(), D.fixCourse); // instructors: same per-user rule as the work list
       if (pc) { state.people = pc.items; state.pat = pc.at; state.puid = id; render(); }
@@ -64,10 +65,11 @@
       state.uid = id; state.items = c.items; state.at = c.at; state.mpartial = c.partial; loadPlans();
       if (state.loadErr) say(state.error = D.loadError(state.loadErr, true)); // the load failed first: now a saved list is on screen
       render();
-    });
+    }); }
+    readCache();
     // Course labels as listed ("ECE 306 L" on a shared code). Reminders: only remindList records, with the Canvas user id, once turned on.
     const courseLabels = () => new Map(D.courseOpts(state.items.concat(state.people.map((c) => ({ courseId: c.id, course: c.code, section: c.section ?? null })))).map((c) => [c.key, c.label]));
-    const pushRemind = () => { if (!remind || !state.remind || !state.uid) return; const l = courseLabels();
+    const pushRemind = () => { if (state.demo || !remind || !state.remind || !state.uid) return; const l = courseLabels();
       remind.push(D.remindList(state.items, now(), location.origin, (i) => l.get(D.courseKey(i)) ?? i.course), state.uid); };
     remind?.get().then((on) => { state.remind = !!on; render(); }, () => {});
     state.sev = C ? C.fromSaved(localStorage.getItem('docket:saved-ev'), now()) : []; // saved campus events, pruned on load
@@ -105,7 +107,8 @@
     async function refreshPeople() {
       if (!people || !state.uid || (state.puid === state.uid && +now() - state.pat < 6 * 36e5)) return;
       try {
-        state.people = await people(); state.pat = +now(); state.puid = state.uid;
+        const uid = state.uid, l = await people(); if (state.demo || state.uid !== uid) return; // demo or another login since: drop it
+        state.people = l; state.pat = +now(); state.puid = uid;
         sessionStorage.setItem('docket:people', JSON.stringify({ uid: state.uid, at: state.pat, items: state.people }));
         render();
       } catch { /* quiet: the work list never depends on this */ }
@@ -116,29 +119,43 @@
     const withOwn = () => { state.items = state.items.filter((i) => !D.isOwn(i)).concat(ownKey() ? D.ownItems(ownList()) : []); };
     const ownEdit = (f) => { localStorage.setItem(ownKey(), JSON.stringify(f(ownList()).slice(-100))); withOwn(); loadPlans(); saveCache(); pushRemind(); render(); };
     const addText = (o, t) => `+ Add "${o.title}", ${D.dayDiff(o.due, t) === 0 ? 'today ' : ''}${D.dayAt(o.due, t)}`; // + Add "Call advisor", Fri 3 PM
-    const addOwn = (l, msg = `Added ${l[0].title}, ${D.fullAt(l[0].due)}`) => { try { if (state.course) { state.course = ''; localStorage.removeItem('docket:course'); }
+    const addOwn = (l, msg = `Added ${l[0].title}, ${D.fullAt(l[0].due)}`) => { try { if (state.course) setCourse('');
       ownEdit((x) => x.concat(l.map((o, i) => ({ ...o, id: `own-${Date.now()}${i}`, due: +o.due })))); say(msg); } catch (e) { say(`Couldn't save that to-do (${e?.message ?? e}).`); } };
-    const saveCache = () => sessionStorage.setItem(cacheKey, JSON.stringify({ uid: state.uid, at: state.at, items: state.items, partial: state.mpartial }));
+    const setCourse = (v) => { state.course = v; if (!state.demo) localStorage.setItem('docket:course', v); }; // the sample week never touches the real filter
+    const saveCache = () => state.demo || sessionStorage.setItem(cacheKey, JSON.stringify({ uid: state.uid, at: state.at, items: state.items, partial: state.mpartial }));
+    let gen = 0; // each refresh (and each demo toggle) bumps it; an older refresh stops at its next await
     async function refresh(asked = false) { // asked: the student pressed Refresh, so say when it's done
-      state.loading = true; state.error = ''; state.loadErr = null; render();
+      const g = ++gen; state.loading = true; state.error = ''; state.loadErr = null; render();
       try {
         const started = Date.now();
-        const got = await load(now()); det = new Map(); // Peek re-reads details from the fresh load
+        const got = await load(now()); if (g !== gen) return; // a newer refresh or a demo toggle wins
+        det = new Map(); // Peek re-reads details from the fresh load
         for (const id of state.keep) if (!(state.saved[id]?.at >= started)) state.keep.delete(id); // a tick saved mid-load stays struck through
         state.spans = got.spans; state.items = D.overlay(got, state.saved, started); state.saved = {}; state.mpartial = !!got.partial;
         state.at = +now(); // same clock as render, so "Updated N min ago" and staleness agree
         const pk = state.peek && state.items.find((i) => i.id === state.peek); if (pk) fetchDet(pk); // the open Peek reads again
-        state.uid = user ? await user().catch(() => null) : null; // read every load: another login in this tab gets its own cache
+        const uid = user ? await user().catch(() => null) : null; if (g !== gen) return;
+        state.uid = uid; // read every load: another login in this tab gets its own cache
         withOwn(); loadPlans();
         saveCache();
-        await seenBaseline().catch(() => {}); // storage full or blocked: just no "since" line
+        await seenBaseline().catch(() => {}); if (g !== gen) return; // storage full or blocked: just no "since" line
         pushRemind();
         refreshPeople();
       } catch (e) {
+        if (g !== gen) return;
         if (e.status === 401) { det = new Map(); sessionStorage.removeItem(cacheKey); sessionStorage.removeItem('docket:people'); state.people = []; state.pat = 0; state.items = []; state.at = 0; state.uid = null; state.spans = null; loadPlans(); if (state.remind) remind?.push([], null); } // signed out: drop the old login's list and reminders
         state.loadErr = e; state.error = D.loadError(e, state.items.length > 0);
       }
       state.loading = false; render(); if (state.error || asked) say(state.error || 'List updated from Canvas');
+    }
+    // "Preview a busy week": the sample week in memory only. Canvas is never read or written, nothing is saved (no user id: no per-user keys), a reload ends it.
+    const real = { load, setDone, user, detail };
+    function demoMode(on) {
+      ({ load, setDone, user, detail } = on ? { load: sample.load, setDone: async (it) => it.overrideId || Date.now(), user: async () => null, detail: sample.detail } : real);
+      gen++; det = new Map(); Object.assign(state, { demo: on, set: false, items: [], at: 0, uid: null, error: '', loadErr: null, saved: {}, saving: {}, keep: new Set(), peek: null, walk: null, mday: null,
+        seen: null, seenKey: null, plans: {}, planKey: null, spans: null, mpartial: false, course: on ? '' : localStorage.getItem('docket:course') || '', people: on ? sample.people() : [], pat: 0, puid: null });
+      if (!on) readCache();
+      refresh(); say(on ? 'Showing sample data' : 'Back to my Canvas'); by('act', on ? 'demo-off' : 'settings')?.focus();
     }
     // Baseline: written on the first ever load (or when unreadable), then advanced only by Dismiss; per Canvas user id, read every load.
     async function seenBaseline() {
@@ -431,9 +448,9 @@
       return rows.length ? `<section class="grades" aria-labelledby="dk-gr"><h3 id="dk-gr">Grades</h3><ul>${rows.map((r) => `<li style="--c:${esc(r.color)}"><a data-k="${esc(`gr:${r.id}`)}" href="${esc(`/courses/${encodeURIComponent(r.id)}/grades`)}">
         <span class="gt"><span class="gc">${esc(r.code)}</span> <span>${r.grade || r.pct ? `<b>${esc(r.grade || '')}</b> ${esc(r.pct)}` : 'Not shown'}</span></span>${r.fresh || r.last ? `<span class="gx">${r.fresh ? `<span class="gn">+${r.fresh} new</span> ` : ''}${esc(r.last)}</span>` : ''}</a>${userKey('colors') ? swatch(r) : ''}</li>`).join('')}</ul></section>` : '';
     }
-    const utilHtml = (t, status) => `<div class="remind"><p><span><span class="status">${esc(status && !status.endsWith('…') ? `${status}.` : status)}</span> <button type="button" data-act="refresh" ${state.loading ? 'aria-disabled="true"' : ''}>Refresh</button>${canvasSide && !(state.error && !state.items.length) ? ` <button type="button" data-act="cside">${state.cshow ? 'Hide' : 'Show'} Canvas sidebar</button>` : ''}</span></p>${remindHtml(t)}</div>`;
+    const utilHtml = (t, status) => `<div class="remind"><p><span><span class="status">${esc(status && !status.endsWith('…') ? `${status}.` : status)}</span>${state.demo ? '' : ` <button type="button" data-act="refresh" ${state.loading ? 'aria-disabled="true"' : ''}>Refresh</button>`}${canvasSide && !(state.error && !state.items.length) ? ` <button type="button" data-act="cside">${state.cshow ? 'Hide' : 'Show'} Canvas sidebar</button>` : ''}</span></p>${remindHtml(t)}</div>`;
     function remindHtml(t) {
-      if (!remind) return '';
+      if (!remind || state.demo) return '';
       const rl = D.remindList(state.items, +t, location.origin), n = state.remind && !state.rerr && D.nextReminder(rl, +t), at = n && new Date(n.at);
       const dd = at && D.dayDiff(at, t, true), day = dd < 2 ? dayName(at, dd) : at && md(at); // no dueDay shift
       const msg = state.rerr || (!state.remind || !state.at ? '' : n ? `Next: ${day} ${clock(at)}, ${n.r.title}` : rl.length ? 'No more reminders scheduled' : 'Nothing due in the next 8 days');
@@ -467,7 +484,7 @@
       const courses = D.courseOpts(state.items); labels = courseLabels();
       state.cc = D.courseColors(state.items.filter((i) => i.courseId != null).map((i) => i.courseId).concat(state.people.map((c) => c.id)), Object.fromEntries(state.items.map((i) => [i.courseId, i.color])), picks());
       // A saved course that's gone (or blank, or an old short-code string) is All courses. Wait for a list before judging, so loading doesn't wipe it.
-      if (state.course && (state.at || !state.course.trim()) && D.courseFilter(state.course, courses.map((c) => c.key)) !== state.course) { state.course = ''; localStorage.removeItem('docket:course'); }
+      if (state.course && (state.at || !state.course.trim()) && D.courseFilter(state.course, courses.map((c) => c.key)) !== state.course) setCourse('');
       const items = state.course ? state.items.filter((i) => D.courseKey(i) === state.course) : state.items;
       plans = D.prunePlans(state.plans, state.items, t); // a plan for a day now past reads as unplanned again
       walkIds = D.unplanned(items, plans, t).map((i) => i.id);
@@ -496,7 +513,7 @@
         : state.loading && !state.at ? 'Loading your Canvas work…' : D.headline(s, where)) + (state.course ? ` <span class="all">${all !== s.week ? `(${all} in all courses) ` : ''}<button type="button" data-act="all">Show all</button></span>` : '');
       byCourse = new Map(state.people.map((c) => [String(c.id), c]));
       const plan = state.planKey && (walkIds.length || state.walk) ? `<button type="button" data-act="plan" aria-controls="dk-walkbox" aria-expanded="${!!state.walk}">Plan the rest (${walkIds.length})</button>` : '';
-      const status = state.loading ? 'Updating…' : state.at ? `Updated ${ago(t - state.at)}` : '';
+      const status = state.demo ? 'Sample data' : state.loading ? 'Updating…' : state.at ? `Updated ${ago(t - state.at)}` : '';
       const groupHtml = (g, i, t, n = D.counted(g.items).length) => (quiet(g) ? quietLine(gs, i, t) : `<details class="group g-${g.key}" data-key="${g.key}" ${state.q.trim() || (state.open[g.key] ?? !['later', 'undated'].includes(g.key)) ? 'open' : ''}>
           <summary data-k="${esc(`g:${g.key}`)}"><span class="gl">${esc(g.day ? dayHead(g, t) : g.label)}</span>${n ? `<span class="n">${n}</span>` : ''}</summary>
           ${g.evs.map((e) => `<p class="gev">${esc(`${e.title} (${when(e, g.key)})`)}</p>`).join('')}
@@ -518,7 +535,7 @@
       const br = listed && C && state.acad?.length ? C.brk(state.acad, t, spans0(), !!fall) : null;
       const ad = C && state.acad?.length ? C.acadDays(state.acad, acadOn(), t).filter((e) => !br?.terms.includes(e.term) || !/^(classes begin|first possible day of classes)$/i.test(e.text)) : [], bd = br ? ad.filter((e) => e.d < br.till && br.terms.includes(e.term)).slice(0, 3) : [];
       const brkHtml = br ? `<section class="brk" aria-labelledby="dk-brk"><h3 class="sum" id="dk-brk">${esc(br.head)}</h3><ul class="nx">${br.next.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
-        ${bd.length ? `<h4>Miami dates before then</h4><ul>${bd.map((e) => acadLi(e, t)).join('')}</ul>` : ''}</section>` : '';
+        ${bd.length ? `<h4>Miami dates before then</h4><ul>${bd.map((e) => acadLi(e, t)).join('')}</ul>` : ''}${sample ? '<p><button type="button" data-act="demo">Preview a busy week</button></p>' : ''}</section>` : '';
       const card = top ? `<div class="now" role="group" aria-labelledby="dk-now"><p class="nt" id="dk-now">Do this now: <b>${esc(D.isExam(top) ? D.examName(top) : D.dropCode(top.title))}</b></p>
         <p class="nw">${esc(`${lab(top)}${top.points ? `, ${+top.points} pts` : ''}. ${D.reason(top, t, ps.exam.get(top))}.`)}</p>
         <p class="na">${top.url ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(top.url)}">Open<span class="sr"> ${esc(top.title)}</span></a></span>` : ''}
@@ -532,9 +549,10 @@
           <div class="controls">
             <label class="find"><span class="sr">Search title or course</span><input type="search" data-act="q" value="${esc(state.q)}" placeholder="Search title or course" autocomplete="off" spellcheck="false"></label>
             <button type="button" data-act="settings" aria-expanded="${state.set}" aria-controls="dk-set">${GEAR}Settings</button>
-            <div class="set" id="dk-set" role="group" aria-labelledby="dk-set-h"${state.set ? '' : ' hidden'}><p id="dk-set-h">Theme</p>${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']].map(([k, l]) => `<label><input type="radio" name="theme" value="${k}" data-k="theme:${k}"${host.dataset.theme === k ? ' checked' : ''}> ${l}</label>`).join('')}</div>
+            <div class="set" id="dk-set" role="group" aria-label="Settings"${state.set ? '' : ' hidden'}><p id="dk-set-h">Theme</p>${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']].map(([k, l]) => `<label><input type="radio" name="theme" value="${k}" data-k="theme:${k}"${host.dataset.theme === k ? ' checked' : ''}> ${l}</label>`).join('')}${sample ? `<p>Preview</p><button type="button" data-act="demo">${state.demo ? 'Back to my Canvas' : 'Preview a busy week'}</button>` : ''}</div>
           </div>
         </header>
+        ${state.demo ? '<section class="demo" aria-label="Sample data"><p><b>Sample data, nothing here is yours.</b> A made-up busy week. Ticks and plans here aren\'t saved or sent to Canvas.</p><button type="button" data-act="demo-off">Back to my Canvas</button></section>' : ''}
         <div class="cols">${peekHtml(t)}<div class="work">
         ${state.error ? `<p class="error">${esc(state.error)}</p>` : ''}
         ${state.error && !state.items.length ? '' : `${brkHtml}${br && !state.course && !ol.length ? '' : `<p class="sum">${sentence}</p>`}${listed ? gradesHtml(cs, t) : ''}${listed ? todayHtml(dp, t) : ''}${card}${listed ? mapHtml(ds, t) : ''}${finHtml(cs, t, fall && D.dateOf(D.ymdDate(fall.row.at(-1).day)), plan)}
@@ -593,7 +611,8 @@
       state.saving[id] = want; el.setAttribute('aria-disabled', 'true'); // one save per item at a time; the click guard blocks re-toggles
       render(); // the row strikes through and its week segments fill now; render() restores focus to this checkbox
       try {
-        const overrideId = await setDone(it, want), cur = state.items.find((i) => i.id === id) || it; // refresh() may have swapped state.items mid-save
+        const d0 = state.demo, overrideId = await setDone(it, want); if (d0 !== state.demo) return; // demo toggled mid-save: that list is gone
+        const cur = state.items.find((i) => i.id === id) || it; // refresh() may have swapped state.items mid-save
         cur.overrideId = overrideId; cur.done = want; state.keep.add(id); // ticked or unticked: the row stays, struck through, until the next load
         delete state.saving[id]; state.saved[id] = { done: want, overrideId, at: Date.now() }; // so a load already in flight can't undo it
         saveCache(); pushRemind(); render(); // ticked done: no reminder for it
@@ -666,6 +685,7 @@
       if (act === 'peek-close') closePeek();
       if (act.startsWith('view-')) view(act.slice(5));
       if (act === 'cside') { state.cshow = !state.cshow; try { localStorage.setItem('docket:canvas-side', state.cshow ? '1' : ''); } catch { /* storage blocked: this page only */ } render(); }
+      if (act.startsWith('demo')) demoMode(!state.demo);
       if (act === 'refresh') { state.weekAll = false; refresh(true); refreshCampus(true); }
       if (act.startsWith('cv-')) cview(act.slice(3));
       if (act.startsWith('ck-')) { const k = act.slice(3); state.ckind = state.ckind === k ? '' : k; state.gk = state.sp = false; state.cn = 30; render(); sayCount(); }
@@ -680,14 +700,14 @@
       const club = e.target.closest?.('[data-club]')?.dataset.club;
       if (club) { state.clq = club; state.ckind = ''; state.gk = state.sp = false; cview('clubs'); }
       if (act.startsWith('cday-')) { state.cday = +act.slice(5); state.call = false; render(); }
-      if (act === 'all') { state.course = ''; state.weekAll = false; localStorage.removeItem('docket:course'); render(); shadow.querySelector('.fb [tabindex="0"]')?.focus(); }
+      if (act === 'all') { setCourse(''); state.weekAll = false; render(); shadow.querySelector('.fb [tabindex="0"]')?.focus(); }
       if (act === 'week-all') { state.weekAll = true; render(); const r = shadow.querySelectorAll('.g-week > ul > .row')[5]; (r?.querySelector('a.title') || r?.querySelector('input'))?.focus(); }
       if (act === 'call') { state.call = true; render(); shadow.querySelectorAll('.events .ev')[10]?.querySelector('a, button')?.focus(); } // first newly shown event: its title, else its first link
       const sw = e.target.closest?.('[data-sw]')?.dataset.sw, pc = e.target.closest?.('[data-cp]'); // a Grades swatch toggles its picker; a colour is kept per Canvas user
       if (sw != null) { state.cpk = state.cpk === sw ? null : sw; render(); }
       if (pc) { const id = pc.dataset.cp, p = { ...picks(), [id]: pc.dataset.col || undefined }; try { localStorage.setItem(userKey('colors'), JSON.stringify(p)); } catch { /* storage full: unchanged */ } state.cpk = null; render(); by('sw', id)?.focus(); }
       const cf = e.target.closest?.('[data-cf]')?.dataset.cf; // a segment of the bar: filter to its course, again for all courses
-      if (cf != null) { state.course = state.course === cf ? '' : cf; state.weekAll = false; localStorage.setItem('docket:course', state.course); render(); say(state.course ? `Showing ${labels.get(cf) ?? 'one course'} only` : 'Showing all courses'); }
+      if (cf != null) { setCourse(state.course === cf ? '' : cf); state.weekAll = false; render(); say(state.course ? `Showing ${labels.get(cf) ?? 'one course'} only` : 'Showing all courses'); }
       const cp = e.target.closest?.('[data-copy]');
       if (cp) {
         const k = `${cp.dataset.k.slice(5)}|`, show = (w) => { state.copied = k + w; render(); setTimeout(() => { if (state.copied === k + w) { state.copied = ''; render(); } }, 2500); };
