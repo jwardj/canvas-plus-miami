@@ -58,6 +58,10 @@ Before step 4, load it unpacked once (chrome://extensions > Developer mode > Loa
 - **Data usage:** tick **Personally identifiable information** (instructor names and emails shown from Canvas; the Canvas user id kept on the device) and **Website content** (assignment titles, due dates and grades read from Canvas). All of it is handled on the device and never sent to the developer. Canvas's private calendar feed address is read from the student's Canvas profile and is never fetched by Canvas+ for Miami; it goes to Google Calendar, Outlook or another calendar only when the student clicks to subscribe there (or copies it).
 - **Certify all three:** not sold or transferred to third parties; not used for purposes unrelated to the single purpose; not used for creditworthiness or lending.
 
+## Test instructions (the dashboard's Test instructions tab, for the reviewer)
+
+> Canvas+ for Miami runs on a Canvas dashboard (any *.instructure.com school; a free account at canvas.instructure.com works). No account with us is needed. To see it with work in it, click Settings in the red header, then "Preview a busy week": it fills the page with a sample week and never reads or changes Canvas. Reload the page to end the preview. The campus column (events, clubs, Greek life, sports, Miami dates) loads Miami University's public pages and works without any login.
+
 ## Remaking the images
 
 - Screens 1, 3, 4, 5: `node scripts/shot.js store/screen-1.png theme=light 1280 800` (3: `theme=light&peek=9`, 4: `theme=dark`, 5: `theme=light&cq=pizza`).
