@@ -54,6 +54,16 @@ Before step 4, load it unpacked once (chrome://extensions > Developer mode > Loa
   - Host `miamioh.edu/life-at-miami/student-involvement/fraternity-sorority-life/*` (that path only, not the rest of miamioh.edu): downloads Miami's public Fraternity and Sorority Life chapters page (one page, at most once a day, no cookies) for the Greek life finder; chapter photos load from the same path with no referrer. Only chapter facts are kept (name, council, address, members, GPAs, philanthropy, Instagram, About); officer and advisor names and emails are never read or stored.
   - Hosts `miamioh.edu/athletics-recreation/recreation/programs/intramural-sports/*` and `miamioh.edu/athletics-recreation/goggin-ice-center/intramural-sports/*` (those paths only): download Miami Rec's two public intramurals pages (at most once a day each, no cookies) for the sports finder's list of intramural sports, ice leagues and registration dates. IMLeagues, where students sign up, is only linked, never contacted.
   - Host `miamioh.edu/academic-programs/academic-calendar/*` (that path only): download Miami's public academic calendar year pages (at most once a week, no cookies) for the Miami dates block: term dates and the add, drop and withdraw deadlines for each part of term (Q, T, U, V, W). Matching parts of term to the student's courses uses their Canvas course dates on the device only.
+- **Host permission justification (the dashboard's single box, 1,000 characters max; this is 826):**
+
+  > *.instructure.com (dashboard page only): Canvas schools live there; the extension reads the student's own courses and assignments from that Canvas site with their existing login.
+  > All other hosts are Miami University's public pages, read without cookies, cached on the device, and used only to show campus info beside the work list:
+  > - events.miamioh.edu: public event calendar.
+  > - miamicentral.miamioh.edu: public club directory, calendar and club logos.
+  > - *.campusgroups.com: Miami Central's calendar file redirects there.
+  > - miamioh.edu, only these paths: Fraternity and Sorority Life chapters page, the two intramural sports pages, and the academic calendar (term dates and add/drop deadlines).
+  > No other part of miamioh.edu is requested. Searches run on the device, and nothing about the student is sent to any of these hosts.
+
 - **Remote code:** No. All code is in the package, and the manifest's content security policy only lets extension pages run the extension's own scripts.
 - **Data usage:** tick **Personally identifiable information** (instructor names and emails shown from Canvas; the Canvas user id kept on the device) and **Website content** (assignment titles, due dates and grades read from Canvas). All of it is handled on the device and never sent to the developer. Canvas's private calendar feed address is read from the student's Canvas profile and is never fetched by Canvas+ for Miami; it goes to Google Calendar, Outlook or another calendar only when the student clicks to subscribe there (or copies it).
 - **Certify all three:** not sold or transferred to third parties; not used for purposes unrelated to the single purpose; not used for creditworthiness or lending.
