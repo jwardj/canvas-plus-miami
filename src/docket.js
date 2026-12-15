@@ -59,7 +59,7 @@
       newFeedback: sub.has_feedback === true && p.new_activity === true, // new_activity clears once the student views it
       unread: Number.isInteger(pl.unread_count) && pl.unread_count > 0 ? pl.unread_count : 0,
       done, overrideId: override?.id ?? null,
-      score: courses[p.course_id]?.score ?? null, grade: courses[p.course_id]?.grade ?? null, // the course's current score in Canvas, for Study first
+      score: courses[p.course_id]?.score ?? null, grade: courses[p.course_id]?.grade ?? null, span: courses[p.course_id]?.span ?? null, // span: its Canvas start and end (ticks Miami's part of term); the course's current score in Canvas, for Study first
     };
   }
   // Planner items plus missing_submissions (all time), one row per assignment, the planner's winning; entries without a type or id dropped.
@@ -398,7 +398,7 @@
   const courseMap = (courses) => Object.fromEntries((Array.isArray(courses) ? courses : []).filter((c) => isObj(c) && c.id != null).map((c) => {
     const ens = (Array.isArray(c.enrollments) ? c.enrollments : []).filter((e) => isObj(e) && /^student/i.test(e.type || ''));
     const en = ens.find((e) => scoreOf(e.computed_current_score) != null) || ens[0] || {}; // cross-listed: the section with a score
-    return [c.id, { code: shortCode(c.course_code || c.name), section: section(c.course_code), score: scoreOf(en.computed_current_score), grade: gradeOf(en.computed_current_grade) }];
+    return [c.id, { code: shortCode(c.course_code || c.name), section: section(c.course_code), score: scoreOf(en.computed_current_score), grade: gradeOf(en.computed_current_grade), span: typeof c.start_at === 'string' && typeof c.end_at === 'string' ? [c.start_at, c.end_at] : null }];
   }));
   // A cache's "at": a real time, not in the future (a forged or skewed one would never look stale).
   const okAt = (at, t = Date.now()) => Number.isFinite(at) && at >= 0 && at <= +t;

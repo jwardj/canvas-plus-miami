@@ -236,3 +236,20 @@ test('bg: both intramurals pages fetched with no cookies and cached; an unknown 
   assert.deepEqual(calls, [['https://miamioh.edu/athletics-recreation/recreation/programs/intramural-sports/', 'omit'], ['https://miamioh.edu/athletics-recreation/goggin-ice-center/intramural-sports/', 'omit']]);
   for (const m of ['docket:constructor', 'docket:toString', 'docket:', { type: 'docket:clubs' }]) assert.equal(w.ask.raw(m, { id: 'me' }), undefined);
 });
+
+test('bg: academic calendar year pages fetched with no cookies, merged, cached 7 days, old copy on failure, re-checked on read', async () => {
+  const C = require('../src/campus.js'), F = require('../dev/fixtures.js'), calls = [];
+  let up = true;
+  const w = worker(async (u, o) => { calls.push([u, o.credentials]); return up && u === C.acadUrls(new Date())[0] ? { ok: true, text: async () => F.acadPage() } : { ok: false, status: 404 }; });
+  const r = await w.ask('docket:acad');
+  assert.deepEqual(r.acad.map((t) => t.id), ['Fall 2026', 'Winter 2027', 'Spring 2027']);
+  assert.deepEqual(calls, C.acadUrls(new Date()).map((u) => [u, 'omit']));
+  await w.ask('docket:acad'); // kept copy, under 7 days
+  assert.equal(calls.length, 3);
+  up = false; w.data.acad.at -= 8 * D.DAY;
+  assert.deepEqual((await w.ask('docket:acad')).acad.map((t) => t.id), ['Fall 2026', 'Winter 2027', 'Spring 2027']); // every page failed: the old copy
+  assert.equal(calls.length, 6);
+  await w.store.set({ acad: { at: Date.now(), list: [{ id: 'Spring 2027', kind: 'Spring', keys: [{ d: ['2027-01-25', null], text: 'Classes begin', at: '<img>' }], parts: [] }, { id: 'x' }] } });
+  assert.deepEqual((await w.ask('docket:acad')).acad, [{ id: 'Spring 2027', kind: 'Spring', keys: [{ d: ['2027-01-25', null], text: 'Classes begin', at: '' }], parts: [] }]);
+  assert.equal(w.ask.raw('docket:acad', { id: 'evil' }), undefined);
+});

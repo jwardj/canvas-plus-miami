@@ -755,8 +755,9 @@ test('isExam ignores breaks, "no exam" notices, sign-ups and room assignments', 
 
 test('courseMap: Canvas current score and letter from the student enrollment, null when hidden, junk skipped', () => {
   const m = D.courseMap(F.rawCourses);
-  assert.deepEqual(m[101], { code: 'ECE 287', section: 'A', score: 78.6, grade: 'C+' });
-  assert.deepEqual(m[103], { code: 'ECE 306', section: 'A', score: null, grade: null }); // hides totals: no score fields
+  assert.deepEqual(m[101], { code: 'ECE 287', section: 'A', score: 78.6, grade: 'C+', span: null }); // no Canvas start/end
+  assert.deepEqual(m[103], { code: 'ECE 306', section: 'A', score: null, grade: null, span: null }); // hides totals: no score fields
+  assert.deepEqual(m[105].span, ['2026-10-21T04:00:00Z', '2026-12-11T04:59:00Z']); // its Canvas dates, for Miami's part of term
   assert.equal(m[106].section, 'L');
   assert.equal(Object.keys(m).length, 6);
   assert.deepEqual(D.courseMap([{ id: 9, course_code: 'X 100', enrollments: [{ type: 'teacher', computed_current_score: 99 }] }])[9].score, null);

@@ -359,7 +359,78 @@
     return d[0] <= end && end <= six && d[0] <= now && now < end;
   };
 
-  const api = { sportTags, IM_REC, IM_ICE, IML, CLUB_SPORTS, semOf, imOk: listOk(im), imRec, imIce, regOpen,
+  // Miami's academic calendar (public year pages): each term's key dates and its part-of-term deadlines table. Dates are Oxford days, 'yyyy-mm-dd'.
+  const ACAD = 'https://miamioh.edu/academic-programs/academic-calendar/';
+  const acadUrls = (now) => { const y = now.getFullYear() - (now.getMonth() < 7); return [`${ACAD}${y}-${y + 1}.html`, `${ACAD}${y + 1}-${y + 2}.html`, `${ACAD}future-calendars/${y + 1}-${y + 2}.html`]; }; // this year (from August: summer is on the old year's page) and the next, wherever Miami keeps it
+  const COLS = [['begin', /classes begin/i], ['add', /web register/i], ['drop', /without a grade/i], ['w', /with\s*"?w"?/i], ['last', /last possible day/i], ['exams', /final exam/i]];
+  const ymdOf = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  // "Mon<br/>Jan 25", "Mon–Fri<br/>May 10–14", "Tue–Mon<br/>Oct 27–Nov 2" -> [from, to]; "See syllabus" -> null. yr(month): the year that month falls in.
+  const dayCell = (s, yr) => { const m = plainText(s, 80).match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:\s*[–-]\s*(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+)?(\d{1,2}))?/i);
+    if (!m) return null; const a = MON.indexOf(m[1].toLowerCase()), b = m[3] ? MON.indexOf(m[3].toLowerCase()) : a;
+    return [ymdOf(yr(a), a, +m[2]), m[4] ? ymdOf(yr(b), b, +m[4]) : null]; };
+  function acad(html) {
+    const out = new Map(), tables = [...String(html ?? '').matchAll(/<table\b[^>]*>\s*<caption>([\s\S]*?)<\/caption>([\s\S]*?)<\/table>/g)];
+    for (const [, cap, body] of tables) {
+      const c = plainText(cap, 120).match(/^(Fall|Winter|Spring|Summer)\b.*?\b(20\d\d)\b/i);
+      if (!c) continue;
+      const kind = c[1][0].toUpperCase() + c[1].slice(1).toLowerCase(), y = +c[2], id = `${kind} ${y}`;
+      const yr = (m) => (kind === 'Fall' && m < 6 ? y + 1 : (kind === 'Winter' || kind === 'Spring') && m > 7 ? y - 1 : y);
+      const t = out.get(id) || out.set(id, { id, kind, keys: [], parts: [] }).get(id), rows = [...body.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g)].map((r) => r[1]);
+      if (/dates and deadlines/i.test(cap)) {
+        const head = [...(rows[0] || '').matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)].map((h) => plainText(h[1], 300)).slice(1);
+        for (const r of rows.slice(1)) {
+          const th = r.match(/<th\b[^>]*>([\s\S]*?)<\/th>/), tds = [...r.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map((d) => d[1]);
+          if (!th || !tds.length) continue;
+          const name = plainText(th[1], 60), code = /^full/i.test(name) ? '' : (name.match(/\b([A-Z])$/) || [])[1];
+          if (code == null) continue; // a row Miami doesn't label with a code: not guessed
+          const p = { code, span: code ? name.slice(0, -1).trim() : 'Full term' };
+          for (const [k, re] of COLS) { const i = head.findIndex((h) => re.test(h)), d = i >= 0 && tds[i] ? dayCell(tds[i], yr) : null; if (d) p[k] = d; }
+          if (p.begin) t.parts.push(p);
+        }
+      } else {
+        let mon = -1;
+        for (const r of rows) {
+          const th = r.match(/<th\b[^>]*>([\s\S]*?)<\/th>/), m = th ? MON.indexOf(plainText(th[1], 20).slice(0, 3).toLowerCase()) : -1, tds = [...r.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map((d) => d[1]);
+          if (m >= 0) mon = m;
+          const day = tds.length === 3 && mon >= 0 && plainText(tds[0], 20).match(/^(\d{1,2})(?:\s*[–-]\s*(\d{1,2}))?$/);
+          if (!day) continue;
+          for (const line of tds[2].split(/<br\s*\/?>/i)) { // "Classes resume<br/>Fall registration time tickets available online": two dates
+            const raw = plainText(line, 200), at = (raw.match(/\((\d{1,2}(?::\d\d)?)\s*([ap])\.?m\.?\s*ET\)/i) || []).slice(1), text = raw.replace(/\s*\([^)]*\bET\)/i, '').replace(/^Deadline to /i, 'Last day to ');
+            if (text && !/faculty|grade submission/i.test(text)) t.keys.push({ d: [ymdOf(yr(mon), mon, +day[1]), day[2] ? ymdOf(yr(mon), mon, +day[2]) : null], text, at: at.length ? `${at[0]} ${at[1].toUpperCase()}M` : '' });
+          }
+        }
+      }
+    }
+    return [...out.values()].filter((t) => t.keys.length || t.parts.length);
+  }
+  // A kept copy (chrome.storage.local) re-checked: shapes and day strings, or the term is dropped.
+  const isDay = (d) => typeof d === 'string' && /^20\d\d-\d\d-\d\d$/.test(d) && String(new Date(`${d}T12:00Z`).toJSON()).startsWith(d), span = (v) => Array.isArray(v) && isDay(v[0]) && (v[1] == null || isDay(v[1])) ? [v[0], v[1] ?? null] : null;
+  const term = (t) => (t && typeof t.id === 'string' && /^(Fall|Winter|Spring|Summer)$/.test(t.kind) && new RegExp(`^${t.kind} 20\\d\\d$`).test(t.id) && Array.isArray(t.keys) && Array.isArray(t.parts) ? { id: t.id, kind: t.kind,
+    keys: t.keys.filter((k) => k && span(k.d) && typeof k.text === 'string').map((k) => ({ d: span(k.d), text: k.text.slice(0, 200), at: /^\d{1,2}(:\d\d)? [AP]M$/.test(k.at) ? k.at : '' })),
+    parts: t.parts.filter((p) => p && /^[A-Z]?$/.test(p.code) && typeof p.span === 'string' && span(p.begin)).map((p) => ({ code: p.code, span: p.span.slice(0, 40), ...Object.fromEntries(COLS.map(([k]) => [k, span(p[k])]).filter(([, v]) => v)) })) } : null);
+  // The dates that matter from today on, soonest first: key dates (full-term ones only with Full term ticked) and each ticked part's deadlines, in sentences.
+  const PART_LINES = { begin: 'classes begin', add: 'Last day to add or drop a % class online', drop: 'Last day to drop a % class without a W, or switch to credit/no credit', w: 'Last day to drop a % class with a W', last: 'Last day of % classes', exams: 'Final exams for % classes' };
+  const oxDay = (now) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(now); // today in Oxford, 'yyyy-mm-dd': deadlines are ET
+  function acadDays(terms, on, now) {
+    const today = oxDay(now), seen = new Set(), out = [];
+    let t; // the term each line belongs to (Winter 2027), for lines that don't name it
+    const add = (d, text, at = '', code = '') => { const k = `${d[0]}|${text.toLowerCase()}`; if ((d[1] || d[0]) >= today && !seen.has(k)) { seen.add(k); out.push({ d: d[0], to: d[1], text, at, code, term: t.id }); } };
+    for (t of terms || []) {
+      const full = t.kind === 'Fall' || t.kind === 'Spring' ? 'full-semester' : 'full-term';
+      for (const k of t.keys) if (on.has('') || !/full-(semester|term)/i.test(k.text)) add(k.d, k.text, k.at);
+      for (const p of t.parts) if (on.has(p.code)) for (const k of Object.keys(PART_LINES)) {
+        if (!p[k] || (!p.code && (k === 'begin' || k === 'last' || k === 'exams'))) continue; // the key dates already say these for the full term
+        const what = p.code ? `${p.code}-term` : full, line = PART_LINES[k].replace('%', what);
+        add(p[k], line[0] === 'c' ? `${what[0].toUpperCase()}${what.slice(1)} ${line}` : line, k === 'add' || k === 'drop' || k === 'w' ? '11:59 PM' : '', p.code);
+      }
+    }
+    return out.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+  }
+  // Parts of term a course's Canvas dates match (start within 3 days of the part's first class, end within 3 days before to 14 after its last): ticked for the student.
+  const acadAuto = (terms, spans, now) => { const today = now ? oxDay(now) : ''; const day = (s) => +new Date(`${String(s).slice(0, 10)}T12:00`), near = (a, b, lo, hi) => a - b >= lo * DAY && a - b <= hi * DAY;
+    return new Set((terms || []).flatMap((t) => t.parts.filter((p) => p.code && p.last && (p.last[1] || p.last[0]) >= today && (spans || []).some(([s, e]) => near(day(s), day(p.begin[0]), -3, 3) && near(day(e), day(p.last[0]), -3, 14))).map((p) => p.code))); };
+
+  const api = { ACAD, acadUrls, acad, acadOk: listOk(term), acadDays, acadAuto, sportTags, IM_REC, IM_ICE, IML, CLUB_SPORTS, semOf, imOk: listOk(im), imRec, imIce, regOpen,
     LOCALIST, DATES, MC, CLUBS, CLUBS0, SPORTS, PRO_GREEK, byId, dirAge, mbText, CLUB_KINDS: CLUB_KINDS.map(([k]) => k), clubs, clubsOk: listOk(club), findClubs, nextMeeting, CHAPTERS, GREEK, chapters, chaptersOk: listOk(chapter), proGreek, findGreek, dates, examWeek, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, thumb, match, standouts, phSeen, phSkip, phFail, notDates, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Campus = api;

@@ -31,7 +31,7 @@
   const ago = (ms, m = Math.round(ms / 6e4)) => (m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`);
 
   function mount(host, opts) {
-    const { load, setDone = async () => null, css, cacheKey = 'docket:v1', now = () => new Date(), campus = null, clubs = null, clubs0 = null, sports = null, progreek = null, progress = null, chapters = null, imrec = null, imice = null, user = null, remind = null, people = null, detail = null, canvasSide = null } = opts;
+    const { load, setDone = async () => null, css, cacheKey = 'docket:v1', now = () => new Date(), campus = null, clubs = null, clubs0 = null, sports = null, progreek = null, progress = null, chapters = null, imrec = null, imice = null, acad = null, user = null, remind = null, people = null, detail = null, canvasSide = null } = opts;
     host.dataset.theme = D.themeOf(host.dataset.theme || localStorage.getItem('docket:theme')); // Light unless picked in Settings (the dev page's ?theme= wins)
     const shadow = host.attachShadow({ mode: 'open' });
     // link added once: no restyle flash per render. The status span lives outside .app so re-renders never replace it (and re-announce).
@@ -44,7 +44,7 @@
     const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', at: 0, error: '', loading: true, saving: {}, saved: {},
       cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', cq: '', cshow: localStorage.getItem('docket:canvas-side') === '1', remind: false, keep: new Set(), badPh: new Set(badPh0), okPh: new Set(), people: [], pat: 0, popen: {}, copied: '', plans: {}, planKey: null, walk: null, weekAll: false, peek: null, view: 'all', skip: [], mday: '',
       cv: 'events', clq: '', cl: null, clerr: '', clload: false, ckind: '', cn: 30, copen: new Set(), gk: false, gkind: '', gsort: 'az', ch: null, cherr: '', chload: false,
-      sp: false, st: 'club', sem: '', set: false, cc: {}, cpk: null }; // set: the Settings menu is open; cc: course id -> colour (D.courseColors), cpk: the course whose colour picker is open; cv: the campus column's Events | Clubs; cl: the club list; gk: Greek life on, ch: its chapters; sp: Sports on, st: its tab, sem: picked semester // skip: "Not now" ids this session, in the order skipped
+      acad: null, acadPick: null, sp: false, st: 'club', sem: '', set: false, cc: {}, cpk: null }; // set: the Settings menu is open; cc: course id -> colour (D.courseColors), cpk: the course whose colour picker is open; cv: the campus column's Events | Clubs; cl: the club list; gk: Greek life on, ch: its chapters; sp: Sports on, st: its tab, sem: picked semester // skip: "Not now" ids this session, in the order skipped
     let det = new Map(); // Peek: item id -> null (loading), {d} or {err}; a new map on every load and sign-out
     // Reads one item's details into the map current when it starts, so an answer that lands after a refresh never fills the new map.
     const fetchDet = (it) => { const m = det; if (!detail || !D.detailUrl(it) || m.has(it.id)) return;
@@ -252,9 +252,28 @@
         ${n && ownKey() ? `<p class="lock"><button type="button" data-act="lock">Save ${n} block${n === 1 ? '' : 's'} as to-dos</button></p>` : ''}</div>`;
     }
 
+    // Miami dates (Miami's calendar page, via bg.js): the next 3 that matter in sentences, then which parts of term count. Ticks are kept per Canvas user on this device;
+    // until the student changes them: Full term plus the parts their courses' Canvas dates match (compared here, on the device).
+    function acadOn() {
+      const s = D.json(userKey('acad') && localStorage.getItem(userKey('acad')), null) ?? state.acadPick;
+      return new Set(Array.isArray(s) ? s.filter((c) => typeof c === 'string') : ['', ...C.acadAuto(state.acad, state.items.map((i) => i.span).filter(Boolean), now())]);
+    }
+    function acadHtml(t) {
+      if (!C || !state.acad?.length) return '';
+      const on = acadOn(), parts = new Map(state.acad.flatMap((x) => x.parts.map((p) => [p.code, p.span])).reverse()); // code -> "First 6 weeks", the first term's wording
+      const what = (c, sp) => (c ? `${c}: ${/^(first|last|second)\b/i.test(sp) ? `classes in the ${sp.toLowerCase()}` : sp}` : 'Full term: classes that run the whole term');
+      const li = C.acadDays(state.acad, on, t).slice(0, 3).map((e) => { const a = D.ymdDate(e.d), n = D.dayDiff(a, t, true);
+        const text = new RegExp(`\\b${e.term.split(' ')[0]}\\b|-(term|semester)\\b`, 'i').test(e.text) ? e.text : `${e.term}: ${e.text.charAt(0).toLowerCase()}${e.text.slice(1)}`; // "Winter 2027: classes end"
+        return `<li><span class="at">${esc(text)}</span><span class="meta">${esc(`${md(a)}${e.to ? ` – ${md(D.ymdDate(e.to))}` : ''}${e.at ? `, ${e.at}` : ''} (${n < 0 ? 'now' : n === 0 ? 'today' : n === 1 ? 'tomorrow' : `${n} days`})`)}</span></li>`; }).join('');
+      return `<section class="acad" aria-labelledby="dk-acad"><h3 id="dk-acad">Miami dates</h3>
+        ${li ? `<ul>${li}</ul>` : '<p class="note">Nothing coming up for the parts of term ticked below.</p>'}
+        <fieldset><legend>Also show deadlines for:</legend>${[...parts].sort(([a], [b]) => (a < b ? -1 : 1)).map(([c, sp]) => `<label class="chk"><input type="checkbox" data-acad="${esc(c)}" data-k="${esc(`acad:${c}`)}"${on.has(c) ? ' checked' : ''}> ${esc(what(c, sp))}</label>`).join('')}</fieldset>
+      </section>`;
+    }
+
     function campusHtml(t) {
       if (!campus || !C) return '';
-      const ds = C.dates(state.cdates, t); // shown as Miami dates, so not again as the day's events
+      const ds = C.dates(state.cdates, t); // Miami's own dates (exam week, breaks), not shown again as the day's events
       const all = C.list(C.notDates(C.withSaved(state.cev, state.sev), ds), t, 7), keys = new Set(state.sev.map((e) => e.key)), saved = (e) => keys.has(C.savedKey(e));
       const evs = (state.kind === 'saved' ? all.filter(saved) : state.kind ? all.filter((e) => e.kinds.includes(state.kind)) : all).filter((e) => C.match(e, state.cq));
       // Banners as picked before this load's photo failures; a failed one's slot refills only with a photo already shown, else stays empty.
@@ -279,9 +298,6 @@
       const ban = (e) => `<li class="ban">${day(e, img(e.photo))}${title(e)}<span class="meta">${esc(`${md(e.start)}, ${at(e)}`)}${e.more ? ` (${e.more + 1} days)` : ''}</span>${e.place ? `<span class="meta">${esc(e.place)}</span>` : ''}${acts(e)}</li>`;
       const ev = (e) => `<li class="ev">${sq(e)}<span class="main">${title(e)}
           <span class="meta"><span class="et">${esc(at(e))}</span>${e.org || e.place ? `<span>${where(e)}</span>` : ''}${e.more ? ` <span>(${e.more + 1} days)</span>` : ''}</span>${e.kinds.length ? `<span class="meta tags">${tags(e)}</span>` : ''}${acts(e)}</span></li>`;
-      // Miami's academic dates (exam week, breaks): "Mon, Dec 14", "Mon, Dec 14 – Mon, Jan 4", "Fri, Dec 11, 3:00 PM".
-      const mdates = ds.map((e) => `<li><span class="md">${esc(e.allDay ? md(e.start) + (e.end ? ` – ${md(e.end)}` : '') : `${md(e.start)}, ${clock(new Date(e.start))}`)}</span>
-          ${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.title)}</a>` : esc(e.title)}</li>`).join('');
       const cv = !!clubs && state.cv === 'clubs';
       const opts = (l, on) => l.map(([k, v]) => `<option value="${k}"${k === on ? ' selected' : ''}>${v}</option>`).join('');
       const btns = (p, l, on) => l.map(([k, v = k]) => `<button type="button" data-act="${p}${k}" aria-pressed="${k === on}">${v}</button>`).join(''); // [key, label] chips
@@ -314,7 +330,6 @@
         <h4 class="cday">${esc(long)}</h4>
         ${today.length ? `<ul class="events">${shown.map(ev).join('')}</ul>` : `<p class="note">${`Nothing${bans.some(at0(days[pick])) ? ' else' : ''}${state.kind === 'saved' ? ' saved' : `${state.kind ? ' like that' : ''} listed`} for this day.`}</p>`}
         ${today.length > shown.length ? `<button type="button" class="more" data-act="call">Show all ${today.length} events</button>` : ''}`}`}`}
-        ${mdates ? `<div class="mdates"><h4 id="dk-mdates">Miami dates</h4><ul aria-labelledby="dk-mdates">${mdates}</ul></div>` : ''}
       </section>`;
 
       function clubsHtml() {
@@ -503,7 +518,7 @@
         <p class="na">${top.url ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(top.url)}">Open<span class="sr"> ${esc(top.title)}</span></a></span>` : ''}
         ${top.type === 'calendar_event' ? '' : `<label class="chk"><input type="checkbox" data-pd="${esc(top.id)}" data-k="${esc(`now-done:${top.id}`)}" ${top.id in state.saving ? 'checked aria-disabled="true"' : ''}> Mark done</label>`}
         ${then ? `<button type="button" data-act="skip" data-skip="${esc(top.id)}">Not now</button>` : ''}</p></div>` : '';
-      const side = campusHtml(t);
+      const side = acadHtml(t) + campusHtml(t);
       canvasSide?.(!state.cshow && !(state.error && !state.items.length)); // Canvas's own sidebar: back when the student asks, or when Docket has nothing to show (then no toggle)
       app.innerHTML = `<section class="docket" aria-label="Docket: everything due">
         <header>
@@ -557,6 +572,8 @@
       if (el.name === 'theme') { host.dataset.theme = D.themeOf(el.value); try { localStorage.setItem('docket:theme', host.dataset.theme); } catch { /* storage blocked: this page only */ } return render(); }
       if (el.dataset.act === 'gsort') { state.gsort = el.value; state.cn = 30; render(); return sayCount(); }
       if (el.dataset.act === 'kind') { state.kind = el.value; state.cday = null; state.call = false; localStorage.setItem('docket:kind', state.kind); render(); return sayCount(); }
+      if (el.dataset.acad != null) { const s = acadOn(); s[el.checked ? 'add' : 'delete'](el.dataset.acad); state.acadPick = [...s]; // once changed, the student's ticks win over the guess
+        try { if (userKey('acad')) localStorage.setItem(userKey('acad'), JSON.stringify(state.acadPick)); } catch { /* storage full: this page only */ } return render(); }
       if (el.dataset.plan != null) { savePlans(el.dataset.plan, el.value); render(); return say(el.value ? `Do on ${dayLabel(el.value, now())}` : 'Not planned'); } // no Canvas write
       if (el.dataset.act === 'remind') {
         const on = el.checked; state.remind = on; state.rerr = ''; // read once: a second click during the await can't change this outcome
@@ -690,6 +707,7 @@
     setInterval(() => shadow.activeElement?.tagName === 'SELECT' || render(), 60e3); // don't close an open select (Do on, Aim for)
     document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (D.stale(state.at, now()) && !state.loading) refresh(); else render(); refreshCampus(); });
     render(); refresh(); refreshCampus();
+    acad?.().then((l) => { state.acad = l; render(); }, () => {}); // the calendar failing shows nothing: the rest of the column is unaffected
     return { refresh };
   }
 

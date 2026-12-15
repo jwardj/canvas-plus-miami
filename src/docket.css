@@ -48,7 +48,6 @@ header [data-act="settings"] { display: inline-flex; align-items: center; justif
 .set { position: absolute; top: calc(100% + 8px); right: 0; z-index: 2; min-width: 12em; padding: 10px 14px; border: 1px solid var(--ink-2); background: var(--bg); color: var(--ink); }
 .set p { margin: 0 0 4px; font-weight: 700; }
 .set label { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; }
-.set input { margin: 0; accent-color: var(--ink); }
 header .set :focus-visible { outline-color: var(--focus); }
 
 .sum { margin: 14px 0; font: 400 27px/1.25 var(--serif); max-width: 30em; }
@@ -69,9 +68,9 @@ header .set :focus-visible { outline-color: var(--focus); }
 .nt { margin: 0; font: 400 20px/1.3 var(--serif); }
 .nw { margin: 2px 0 12px; font-size: 14px; color: var(--ink-2); }
 .na { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin: 0; font-size: 14px; }
-:is(.na, .remind, .pk-acts) input { margin: 0; accent-color: var(--ink); }
-.since a, .cx a, .mdates a, .fl button, .remind button, .since button, .morerows { color: var(--ink); font-weight: 600; text-decoration: none; text-underline-offset: 2px; }
-:is(.since, .cx, .mdates) a:is(:hover, :focus-visible), :is(.fl button, .remind button, .since button, .morerows):is(:hover, :focus-visible), a.etitle:is(:hover, :focus-visible) { text-decoration: underline; }
+:is(.set, .na, .remind, .pk-acts, .acad) input { margin: 0; accent-color: var(--ink); }
+.since a, .cx a, .fl button, .remind button, .since button, .morerows { color: var(--ink); font-weight: 600; text-decoration: none; text-underline-offset: 2px; }
+:is(.since, .cx) a:is(:hover, :focus-visible), :is(.fl button, .remind button, .since button, .morerows):is(:hover, :focus-visible), a.etitle:is(:hover, :focus-visible) { text-decoration: underline; }
 .since summary { display: block; padding: 1px 0; font-weight: 400; }
 .since summary::before { display: inline-block; vertical-align: 0.15em; margin: 0 8px 0 1px; }
 .since { display: flex; align-items: baseline; gap: 12px; margin: 0; padding-top: 6px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--ink-2); }
@@ -93,7 +92,7 @@ header .set :focus-visible { outline-color: var(--focus); }
 .crs { padding: 8px 0 8px 10px; border-left: 3px solid var(--c); font-size: 13px; }
 .crs p { margin: 0 0 2px; font-variant-numeric: tabular-nums; }
 .crs b { margin-right: 6px; }
-.cx, .cw, .role { color: var(--ink-2); }
+.cx, .cw, .role, .cdays .n { color: var(--ink-2); }
 .crs summary { padding: 4px 0 0; color: var(--ink); font-weight: 400; }
 .crs summary .n { color: var(--ink-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crs details ul { margin: 0 0 0 14px; }
@@ -111,7 +110,6 @@ header .set :focus-visible { outline-color: var(--focus); }
 .fl button, .remind button { padding: 0; border: 0; } .remind [data-act="cside"] { margin-left: 14px; font-weight: 400; color: var(--ink-2); }
 .walk { margin: -2px 0 14px; padding: 8px 0 10px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); font-size: 13px; }
 .walk p { margin: 0 0 6px; color: var(--ink-2); }
-.walk .wi { color: var(--ink); font-weight: 700; }
 .wb { display: flex; flex-wrap: wrap; gap: 6px; }
 .wb [data-act="walk-done"] { margin-left: auto; }
 .note { margin: 8px 0; font-size: 13px; color: var(--ink-2); }
@@ -156,7 +154,6 @@ details[open] > summary::before { transform: rotate(45deg); }
 /* Events (exam windows, Reading day): no row, one quiet line each under the group label. */
 .gl, .since details { flex: 1; min-width: 0; } /* .gl: the count stays on the summary line */
 .gev { margin: -2px 0 4px; padding-left: 14px; font-size: 13px; color: var(--ink-2); }
-.g-overdue summary { color: var(--ink); }
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; } .tabs .n { margin-left: 2px; color: var(--ink-2); }
 ul, .today ol { list-style: none; margin: 0 0 10px; padding: 0; }
 
@@ -180,23 +177,27 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .free { margin: 0; padding: 9px 0 9px 14px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--ink-2); }
 .remind { margin: 14px 0; font-size: 13px; color: var(--ink-2); }
 .remind p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 0; }
-.remind p + p { margin-top: 6px; }
+.remind p + p, .club .main > a.ics { margin-top: 6px; }
 .side { margin: 8px -24px 0; padding: 22px 24px 20px; background: var(--band); border-top: 1px solid var(--rule); }
 /* Do on: clipped (still tabbable and read) until the row is hovered or holds focus; touch shows it. Once a day is picked, "Do Tue" stays, in ink. */
 @media (hover: hover), (pointer: fine) { .row:not(:hover, :focus-within) .plan:not(.on) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
-.peek .ask, .plan.on { color: var(--ink); }
+.peek .ask, .plan.on, .g-overdue summary, .cview button:hover, .org:hover { color: var(--ink); }
 .plan select { font: inherit; color: inherit; background: var(--bg); border: 0; padding: 0; field-sizing: content; }
-.sec-head h3, .pk-head h3 { font: 400 23px/1.2 var(--serif); }
+.sec-head h3, .pk-head h3, .acad h3 { font: 400 23px/1.2 var(--serif); }
+.acad h3 { margin: 0 0 8px; }
 .src { margin: 4px 0 14px; font-size: 13px; color: var(--ink-2); max-width: 46em; }
-.mdates { margin: 0 0 14px; font-size: 13px; }
-.mdates ul, .events { margin: 0; }
-.mdates li { padding: 2px 0; }
-.mdates .md { margin-right: 10px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+/* Miami dates: the next 3 as sentences (date line in gray), then the part-of-term ticks; a rule sets it off from the events below. */
+.events { margin: 0; }
+.acad { margin: 0 0 20px; padding-bottom: 16px; border-bottom: 1px solid var(--rule); }
+.acad li { padding: 4px 0; }
+.acad .at { display: block; font-weight: 600; }
+.acad fieldset { margin: 8px 0 0; padding: 0; border: 0; font-size: 13px; }
+.acad legend { padding: 0 0 4px; font-weight: 700; color: var(--ink-2); }
+.acad .chk { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
 .kinds, .cdays { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 /* Chip rows (view tabs, campus filters and days, Plan the rest); the picked one is solid Miami Red (white on red 6.0:1). */
 :is(.tabs, .kinds, .cdays, .wb, .sem) button { font-size: 13px; padding: 4px 10px; background: var(--bg); }
 .cdays button { display: flex; gap: 6px; align-items: baseline; }
-.cdays .n { color: var(--ink-2); }
 .tabs [aria-selected="true"], .tabs [aria-selected="true"]:hover, :is(.kinds, .cdays, .sem) button[aria-pressed="true"], :is(.kinds, .cdays, .sem) button[aria-pressed="true"]:hover {
   background: var(--pick); border-color: var(--pick); color: var(--bg); font-weight: 700; }
 .tabs [aria-selected="true"] .n, .cdays [aria-pressed="true"] .n { color: var(--bg); }
@@ -223,13 +224,11 @@ button.ics[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
 /* Club finder: Events | Clubs as underlined tabs, so the switch doesn't read as one more filter chip. Club cards reuse .ev. */
 .cview { display: flex; gap: 20px; margin: 0 0 12px; border-bottom: 1px solid var(--rule); }
 .cview button { margin-bottom: -1px; padding: 0 0 5px; border: 0; border-bottom: 3px solid transparent; font-size: 15px; color: var(--ink-2); }
-.cview button:hover, .org:hover { color: var(--ink); }
 .cview button[aria-pressed="true"] { border-bottom-color: var(--ink); color: var(--ink); font-weight: 700; }
 .cname { margin: 0; font-size: 15px; font-weight: 700; color: var(--et); overflow-wrap: anywhere; }
 .mis { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 4px 0 2px; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .club .main > :is(.mtog, a.ics) { align-self: flex-start; font-size: 13px; }
-.club .main > a.ics { margin-top: 6px; }
-.gsort { margin: 0 0 10px; } .sem { display: flex; align-items: center; } .reg { color: var(--ink); font-weight: 700; }
+.gsort { margin: 0 0 10px; } .sem { display: flex; align-items: center; } .reg, .walk .wi { color: var(--ink); font-weight: 700; }
 .cnt { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; } .cnt .aim, .kind { margin: 0 0 10px; }
 .org { padding: 0; border: 0; color: inherit; text-decoration: underline; text-decoration-color: var(--ink-2); text-underline-offset: 2px; }
 .bans { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px 20px; margin: 4px 0 18px; }
@@ -265,7 +264,7 @@ button.ics[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
 .pk-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin: 0 0 16px; font-size: 13px; }
 .pk-open { padding: 6px 14px; border: 1px solid var(--ink-2); color: var(--ink); background: var(--bg); font-weight: 700; text-decoration: none; }
 .pk-open:hover { border-color: var(--ink); text-decoration: underline; }
-.peek h4, .mdates h4, .grades h3 { margin: 0 0 4px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.peek h4, .grades h3 { margin: 0 0 4px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
 .ins { margin: 0 0 16px; overflow-wrap: anywhere; }
 .ins :is(p, ul, ol) { margin: 0 0 8px; } .ins ul { list-style: disc; padding-left: 20px; } .ins ol { list-style: decimal; padding-left: 20px; }
 .ins :is(h3, h4, h5, h6) { margin: 12px 0 4px; font-size: 15px; font-weight: 700; color: var(--ink); }

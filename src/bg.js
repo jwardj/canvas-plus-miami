@@ -20,15 +20,16 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   }
 });
 
-// Club, chapter and intramurals pages: fetched at most daily, kept parsed in chrome.storage.local (re-checked on read; an older copy on failure). Several urls: merged by id.
+// Club, chapter, intramurals and academic calendar pages: fetched at most daily (the calendar weekly), kept parsed in chrome.storage.local (re-checked on read; an older copy on failure). Several urls: merged by id, the first's copy winning.
 const LISTS = { clubs0: [Campus.CLUBS0, Campus.clubs, Campus.clubsOk], sports: [Campus.SPORTS, Campus.clubs, Campus.clubsOk], progreek: [Campus.PRO_GREEK, Campus.clubs, Campus.clubsOk],
   chapters: [Campus.CHAPTERS, Campus.chapters, Campus.chaptersOk],
-  imrec: [Campus.IM_REC, Campus.imRec, Campus.imOk], imice: [Campus.IM_ICE, Campus.imIce, Campus.imOk] };
-async function cached(key, url, parse, ok) {
+  imrec: [Campus.IM_REC, Campus.imRec, Campus.imOk], imice: [Campus.IM_ICE, Campus.imIce, Campus.imOk],
+  acad: [Campus.acadUrls, Campus.acad, Campus.acadOk, 7] }; // this academic year's page and next year's, wherever Miami keeps it
+async function cached(key, url, parse, ok, days = 1) {
   const now = Date.now(), { [key]: c } = await store.get(key), list = c && Docket.okAt(c.at, now) ? ok(c.list) : null;
-  if (list?.length && now - c.at < Docket.DAY) return { [key]: list };
+  if (list?.length && now - c.at < days * Docket.DAY) return { [key]: list };
   try {
-    const all = await Promise.allSettled([].concat(url).map(async (u) => parse(await (await get(u)).text()))), pages = all.filter((x) => x.status === 'fulfilled').map((x) => x.value);
+    const all = await Promise.allSettled([].concat(typeof url === 'function' ? url(new Date(now)) : url).map(async (u) => parse(await (await get(u)).text()))), pages = all.filter((x) => x.status === 'fulfilled').map((x) => x.value);
     if (!pages.length) throw all[0].reason; // one page failing keeps the others
     const got = Campus.byId(pages);
     if (!got.length) throw new Error('nothing listed on the page');

@@ -18,7 +18,7 @@
   const q = new URLSearchParams(location.search);
   const host = document.getElementById('host');
   if (q.get('theme')) host.dataset.theme = q.get('theme');
-  if (!q.has('keep')) { sessionStorage.removeItem('docket:v1'); sessionStorage.removeItem('docket:campus2'); sessionStorage.removeItem('docket:people'); localStorage.removeItem('docket:colors:dev'); } // ?keep reuses the last lists, like a real page load
+  if (!q.has('keep')) { sessionStorage.removeItem('docket:v1'); sessionStorage.removeItem('docket:campus2'); sessionStorage.removeItem('docket:people'); localStorage.removeItem('docket:colors:dev'); localStorage.removeItem('docket:acad:dev'); } // ?keep reuses the last lists, like a real page load
   // ?campus=fail fails the campus calendars; ?campus=off hides the section (a non-Miami Canvas).
   // ?missing=fail loads the planner but not missing_submissions (the "Some overdue work couldn't load" note).
   // ?fail=401 makes the load fail as if Canvas signed you out.
@@ -100,6 +100,8 @@
     // Intramurals: the synthetic Rec and ice pages through the real parsers. ?im=fail fails both.
     imrec: q.get('campus') === 'off' ? null : async () => { await wait(q.get('loadMs')); if (q.get('im') === 'fail') throw new Error('HTTP 503'); return Campus.imRec(DocketFixture.imRecPage()); },
     imice: q.get('campus') === 'off' ? null : async () => { await wait(q.get('loadMs')); if (q.get('im') === 'fail') throw new Error('HTTP 503'); return Campus.imIce(DocketFixture.imIcePage(new Date(Date.now() + skew))); },
+    // Miami's academic calendar: the synthetic year page through the real parser. ?acad=fail fails it (the block then doesn't show).
+    acad: q.get('campus') === 'off' ? null : async () => { await wait(q.get('loadMs')); if (q.get('acad') === 'fail') throw new Error('HTTP 503'); return Campus.acad(DocketFixture.acadPage()); },
     people: async () => { await wait(q.get('loadMs')); if (q.get('people') === 'fail') throw new Error('HTTP 500');
       return Object.entries(DocketFixture.users).map(([id, us]) => ({ id: +id, code: DocketFixture.courses[id].code, section: DocketFixture.courses[id].section || 'A', people: Docket.people(us, DocketFixture.syllabi[id]) })); },
     // Peek details from DocketFixture.details, never the network. ?detail=fail fails them (the plain "Couldn't load" line).

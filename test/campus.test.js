@@ -576,3 +576,63 @@ test('club directory: byId keeps the first copy; dirAge fresh under a day, stale
   assert.equal(C.mbText('x', NaN), '0.0 of about 4 MB'); // a bad stored value never shows NaN
   assert.equal(C.mbText(3.9e6, 1e6), '3.9 of about 4 MB'); // gzip: never more read than the total
 });
+
+// Miami's academic calendar (synthetic page in dev/fixtures.js, same table shapes as Miami's year pages).
+test('acad: key dates and part-of-term deadlines per term; a row without a code is skipped', () => {
+  const terms = C.acad(F.acadPage()), by = (id) => terms.find((t) => t.id === id);
+  assert.deepEqual(terms.map((t) => [t.id, t.kind]), [['Fall 2026', 'Fall'], ['Winter 2027', 'Winter'], ['Spring 2027', 'Spring']]);
+  const w = by('Winter 2027'), s = by('Spring 2027');
+  assert.deepEqual(w.keys.find((k) => k.text === 'Classes end').d, ['2027-01-22', null]);
+  assert.deepEqual(w.keys.find((k) => /refund/.test(k.text)), { d: ['2027-01-06', null], text: 'Last day to drop a full-term class with a full refund', at: '11:59 PM' });
+  assert.equal(w.parts[0].exams, undefined); // "See syllabus"
+  assert.deepEqual(s.keys.find((k) => /^Spring Break/.test(k.text)).d, ['2027-03-22', '2027-03-28']);
+  assert.deepEqual(s.keys.filter((k) => k.d[0] === '2027-03-29').map((k) => k.text), ['Classes resume', 'Fall registration time tickets available online']);
+  assert.equal(s.keys.find((k) => /withdraw/.test(k.text)).at, '5 PM');
+  assert.ok(!by('Fall 2026').keys.some((k) => /faculty/i.test(k.text)));
+  assert.deepEqual(s.parts.map((p) => p.code), ['', 'Q', 'T', 'U', 'V', 'W']);
+  assert.deepEqual(s.parts.find((p) => p.code === 'T'), { code: 'T', span: 'First 6 weeks', begin: ['2027-02-01', null], add: ['2027-02-02', null], drop: ['2027-02-08', null],
+    w: ['2027-02-24', null], last: ['2027-03-12', null], exams: ['2027-03-13', '2027-03-19'] });
+  assert.deepEqual(by('Fall 2026').parts[0].exams, ['2026-12-07', '2026-12-11']);
+  assert.deepEqual(C.acad('<p>moved</p>'), []);
+});
+
+test('acadDays: from today on, soonest first, each with its term; Full term and parts as ticked', () => {
+  const terms = C.acad(F.acadPage()), jan20 = new Date(2027, 0, 20);
+  const full = C.acadDays(terms, new Set(['']), jan20);
+  assert.deepEqual(full[0], { d: '2027-01-22', to: null, text: 'Classes end', at: '', code: '', term: 'Winter 2027' });
+  assert.ok(full.every((e) => (e.to || e.d) >= '2027-01-20'));
+  assert.ok(full.some((e) => e.text === 'Last day to drop a full-semester class with a full refund' && e.d === '2027-01-29' && e.term === 'Spring 2027'));
+  assert.ok(!full.some((e) => e.code));
+  const off = C.acadDays(terms, new Set(), jan20);
+  assert.ok(!off.some((e) => /full-(semester|term)/.test(e.text)) && off.some((e) => e.text === 'Classes end'));
+  const t = C.acadDays(terms, new Set(['T']), jan20).filter((e) => e.code === 'T');
+  assert.deepEqual(t.map((e) => [e.d, e.text, e.at]), [['2027-02-01', 'T-term classes begin', ''], ['2027-02-02', 'Last day to add or drop a T-term class online', '11:59 PM'],
+    ['2027-02-08', 'Last day to drop a T-term class without a W, or switch to credit/no credit', '11:59 PM'], ['2027-02-24', 'Last day to drop a T-term class with a W', '11:59 PM'],
+    ['2027-03-12', 'Last day of T-term classes', ''], ['2027-03-13', 'Final exams for T-term classes', '']]);
+  assert.ok(t.every((e) => e.term === 'Spring 2027'));
+  assert.deepEqual(C.acadDays(terms, new Set(['T']), new Date(2027, 2, 15)).filter((e) => e.code === 'T').map((e) => [e.d, e.to]), [['2027-03-13', '2027-03-19']]); // past dropped, exam week still on
+});
+
+test('acadAuto: a course whose Canvas dates match a part of term ticks it; acadOk drops junk; acadUrls: this year and next', () => {
+  const terms = C.acad(F.acadPage()), D = require('../src/docket.js');
+  assert.deepEqual([...C.acadAuto(terms, Object.values(D.courseMap(F.rawCourses)).map((c) => c.span).filter(Boolean))], ['U']); // course 105
+  assert.deepEqual([...C.acadAuto(terms, [['2026-08-24T04:00:00Z', '2026-12-12T04:59:00Z']])], []); // a full-semester course: Full term is already on
+  assert.deepEqual([...C.acadAuto(terms, [])], []);
+  assert.deepEqual(C.acadOk(terms), terms);
+  assert.equal(C.acadOk('junk'), null);
+  assert.deepEqual(C.acadOk([{ id: 'X', kind: 'Autumn', keys: [], parts: [] }, 'junk', null, { id: 'Spring 2027', kind: 'Spring',
+    keys: [{ d: ['2027-1-5'], text: 'bad day' }, { d: ['2027-01-05'], text: 'Kept', at: '<b>' }],
+    parts: [{ code: 'TT', span: 'x', begin: ['2027-02-01'] }, { code: 'T', span: 'First 6 weeks', begin: ['2027-02-01', null], w: 'bad' }] }]),
+  [{ id: 'Spring 2027', kind: 'Spring', keys: [{ d: ['2027-01-05', null], text: 'Kept', at: '' }], parts: [{ code: 'T', span: 'First 6 weeks', begin: ['2027-02-01', null] }] }]);
+  const u = (y) => [`${C.ACAD}${y}-${y + 1}.html`, `${C.ACAD}${y + 1}-${y + 2}.html`, `${C.ACAD}future-calendars/${y + 1}-${y + 2}.html`];
+  assert.deepEqual(C.acadUrls(new Date(2026, 11, 15)), u(2026));
+  assert.deepEqual(C.acadUrls(new Date(2027, 2, 1)), u(2026));
+  assert.deepEqual(C.acadUrls(new Date(2027, 6, 1)), u(2026)); // July: Summer 2027 is still on the old year's page
+  assert.deepEqual(C.acadUrls(new Date(2027, 7, 1)), u(2027));
+  // qa76: a forged term id or an impossible day is dropped; a part already over never auto-ticks; today is Oxford's day, not the device's
+  assert.deepEqual(C.acadOk([{ id: '(Fall 2026', kind: 'Fall', keys: [], parts: [] }, { id: 'Spring 2027', kind: 'Spring', keys: [{ d: ['2027-13-99'], text: 'x' }], parts: [] }]), [{ id: 'Spring 2027', kind: 'Spring', keys: [], parts: [] }]);
+  const s105 = Object.values(D.courseMap(F.rawCourses)).map((c) => c.span).filter(Boolean);
+  assert.deepEqual([...C.acadAuto(terms, s105, new Date(2026, 11, 1))], ['U']);
+  assert.deepEqual([...C.acadAuto(terms, s105, new Date(2026, 11, 15))], []); // Fall U ended Dec 4: Spring's U deadlines aren't this student's
+  assert.ok(C.acadDays(terms, new Set(['']), new Date('2027-01-06T18:00:00Z')).some((e) => e.d === '2027-01-06')); // 1 PM ET Jan 6 is Jan 7 in UTC+8: still open
+});

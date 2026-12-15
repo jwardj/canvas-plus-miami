@@ -132,7 +132,7 @@
   // ECE 304 well above it, ECE 306 hides totals (no score fields), ECE 345 is far below. The null and junk entries must be skipped.
   const en = (score, grade) => [{ type: 'student', enrollment_state: 'active', ...(score === undefined ? {} : { computed_current_score: score, computed_current_grade: grade }) }];
   const scores = { 101: en(78.6, 'C+'), 102: en(91.2, 'A-'), 103: en(), 104: en(55, 'F'), 105: en(86.4, 'B') };
-  const rawCourses = [...Object.entries(courses).map(([id, c]) => ({ id: +id, course_code: `${c.code} ${c.section || 'A'} FS26`, name: c.code, enrollments: scores[id] })), null, 'junk'];
+  const rawCourses = [...Object.entries(courses).map(([id, c]) => ({ id: +id, course_code: `${c.code} ${c.section || 'A'} FS26`, name: c.code, enrollments: scores[id], ...(id === '105' ? { start_at: '2026-10-21T04:00:00Z', end_at: '2026-12-11T04:59:00Z' } : {}) })), null, 'junk'];
   // Peek: GET /api/v1/courses/:c/assignments/:id?include[]=submission (or the quiz / discussion topic), by title. Made-up text in Canvas's
   // own HTML (an image, an inline style and a script the cleaner must drop); anything not listed answers with no instructions.
   const crit = (description, points) => ({ id: `_${points}${description.length}`, description, long_description: '', points, ratings: [] });
@@ -237,6 +237,26 @@
       <h2>Registration Dates for the ${y}&#8211;${y + 1} Academic Year</h2><ul><li><strong>Fall:</strong> ${f(new Date(y, 7, 24))} &#8211; ${f(new Date(y + 1, 8, 4))}</li>
       <li><strong>Spring:</strong> ${f(new Date(+t - 28 * 864e5))} &#8211; ${f(new Date(+t + 46 * 864e5))}</li></ul></body></html>`;
   }
-  const api = Object.assign(fixture, { courses, rawCourses, colors, campus, missing, users, syllabi, details, clubPage, chapterPage, imRecPage, imIcePage });
+  // Miami's academic calendar page, synthetic (made-up rows, same table shapes): a key-dates table and a part-of-term deadlines table per term.
+  const acadPage = () => {
+    const key = (cap, rows) => `<table><caption>${cap}</caption><thead><tr><th colspan="3" scope="colgroup">Date</th><th scope="col">Description</th></tr></thead><tbody>${rows.map(([m, d, w, t]) => `<tr>${m ? `<th scope="row">${m}</th>` : ''}<td>${d}</td><td>${w}</td><td>${t}</td></tr>`).join('')}</tbody></table>`;
+    const dl = (cap, rows) => `<table><caption>${cap} Dates and Deadlines</caption><thead><tr><th scope="col">Class Duration</th><th scope="col">Classes Begin</th><th scope="col">Last Day to Web Register (Add/Drop) (11:59 p.m. ET)</th><th scope="col">Last Day for Departments to Add Students</th><th scope="col">Last Day to Drop a Class Without a Grade (11:59 p.m. ET)<br/><hr/>Credit/No Credit Change Deadline</th><th scope="col"><p>Last Day to Drop from a Course with "W" (11:59 p.m. ET)</p></th><th scope="col">Last Possible Day of Classes</th><th scope="col">Final Exam Week</th><th scope="col">Submit Grades by Noon</th><th scope="col">Grades Viewable to Students</th></tr></thead><tbody>${rows.map(([n, ...c]) => `<tr><th scope="row">${n}</th>${c.map((x) => `<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    return `<html><body><h1>Academic Calendar (synthetic)</h1>
+      ${key('Fall Semester 2026 (202710)', [['August', 24, 'Mon', 'Classes begin'], ['December', 4, 'Fri', 'Classes end'], ['', '7-11', 'Mon-Fri', 'Final examination week'], ['', 15, 'Tue', 'Faculty grade submission deadline (noon ET)']])}
+      ${dl('Fall Semester 2026', [['Full-Term', 'Mon<br/>Aug 24', 'Wed<br/>Aug 26', 'Fri<br/>Aug 28', 'Fri<br/>Sep 11', 'Mon<br/>Oct 26', 'Fri<br/>Dec 4', 'Mon&#8211;Fri<br/>Dec 7&#8211;11', 'Tue<br/>Dec 15', 'Thu<br/>Dec 17'],
+        ['Last 6 weeks<br/>U', 'Wed<br/>Oct 21', 'Thu<br/>Oct 22', 'Thu<br/>Oct 22', 'Wed<br/>Oct 28', 'Fri<br/>Nov 13', 'Fri<br/>Dec 4', 'Mon&#8211;Fri<br/>Dec 7&#8211;11', 'Tue<br/>Dec 15', 'Thu<br/>Dec 17']])}
+      ${key('Winter Term 2027 (202715)', [['January', 2, 'Sat', 'First possible day of classes'], ['', 6, 'Wed', 'Deadline to drop a full-term class with a full refund (11:59 p.m. ET)'], ['', 7, 'Thu', 'Winter Term invoice due'], ['', 22, 'Fri', 'Classes end']])}
+      ${dl('Winter Term 2027', [['Full-Term', 'Sat<br/>Jan 2', 'Mon<br/>Jan 4', 'Mon<br/>Jan 4', 'Wed<br/>Jan 6', 'Wed<br/>Jan 13', 'Fri<br/>Jan 22', 'See syllabus', 'Tue<br/>Jan 26', 'Thu<br/>Jan 28']])}
+      ${key('Spring Semester 2027 (202720)', [['January', 7, 'Thu', 'Spring Semester invoice due'], ['', 25, 'Mon', 'Classes begin'], ['', 29, 'Fri', 'Deadline to drop a full-semester class with a full refund (11:59 p.m. ET)'],
+        ['March', '22-28', 'Mon-Sun', 'Spring Break (no classes; campuses open)'], ['', 29, 'Mon', 'Classes resume<br/>Fall registration time tickets available online'], ['April', 19, 'Mon', 'Last day to withdraw from the University (5 p.m. ET)'], ['May', 7, 'Fri', 'Classes end'], ['', '10-14', 'Mon-Fri', 'Final examination week']])}
+      ${dl('Spring Semester 2027', [['Full-Term', 'Mon<br/>Jan 25', 'Wed<br/>Jan 27', 'Fri<br/>Jan 29', 'Thu<br/>Feb 11', 'Mon<br/>Apr 5', 'Fri<br/>May 7', 'Mon&#8211;Fri<br/>May 10&#8211;14', 'Tue<br/>May 18', 'Thu<br/>May 20'],
+        ['Last 12 weeks<br/>Q', 'Mon<br/>Feb 8', 'Tue<br/>Feb 9', 'Tue<br/>Feb 9', 'Tue<br/>Feb 23', 'Mon<br/>Apr 5', 'Fri<br/>May 7', 'Mon&#8211;Fri<br/>May 10&#8211;14', 'Tue<br/>May 18', 'Thu<br/>May 20'],
+        ['First 6 weeks<br/>T', 'Mon<br/>Feb 1', 'Tue<br/>Feb 2', 'Tue<br/>Feb 2', 'Mon<br/>Feb 8', 'Wed<br/>Feb 24', 'Fri<br/>Mar 12', 'Sat&#8211;Fri<br/>Mar 13&#8211;19', 'Tue<br/>Mar 23', 'Wed<br/>Mar 24'],
+        ['Last 6 weeks<br/>U', 'Mon<br/>Mar 29', 'Tue<br/>Mar 30', 'Tue<br/>Mar 30', 'Mon<br/>Apr 5', 'Wed<br/>Apr 21', 'Fri<br/>May 7', 'Mon&#8211;Fri<br/>May 10&#8211;14', 'Tue<br/>May 18', 'Thu<br/>May 20'],
+        ['First 8 weeks<br/>V', 'Mon<br/>Feb 1', 'Tue<br/>Feb 2', 'Tue<br/>Feb 2', 'Wed<br/>Feb 10', 'Thu<br/>Mar 4', 'Fri<br/>Apr 2', 'Sat&#8211;Fri<br/>Apr 3&#8211;9', 'Tue<br/>Apr 13', 'Thu<br/>Apr 15'],
+        ['Last 8 weeks<br/>W', 'Mon<br/>Mar 8', 'Tue<br/>Mar 9', 'Tue<br/>Mar 9', 'Wed<br/>Mar 17', 'Thu<br/>Apr 15', 'Fri<br/>May 7', 'Mon&#8211;Fri<br/>May 10&#8211;14', 'Tue<br/>May 18', 'Thu<br/>May 20'],
+        ['Some other row', 'Mon<br/>Feb 1', '', '', '', '', '', '', '', '']])}</body></html>`;
+  };
+  const api = Object.assign(fixture, { acadPage, courses, rawCourses, colors, campus, missing, users, syllabi, details, clubPage, chapterPage, imRecPage, imIcePage });
   if (typeof module !== 'undefined') module.exports = api; else root.DocketFixture = api;
 })(typeof window !== 'undefined' ? window : globalThis);

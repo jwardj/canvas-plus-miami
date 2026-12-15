@@ -30,5 +30,5 @@ test('manifest: extension pages run only packaged scripts', () => {
 
 test('manifest: Miami hosts only the paths Docket reads', () => {
   assert.deepStrictEqual(m.host_permissions, ['https://events.miamioh.edu/*', 'https://miamicentral.miamioh.edu/*', 'https://miamioh.edu/life-at-miami/student-involvement/fraternity-sorority-life/*',
-    'https://miamioh.edu/athletics-recreation/recreation/programs/intramural-sports/*', 'https://miamioh.edu/athletics-recreation/goggin-ice-center/intramural-sports/*', 'https://*.campusgroups.com/*']);
+    'https://miamioh.edu/athletics-recreation/recreation/programs/intramural-sports/*', 'https://miamioh.edu/athletics-recreation/goggin-ice-center/intramural-sports/*', 'https://miamioh.edu/academic-programs/academic-calendar/*', 'https://*.campusgroups.com/*']);
 });

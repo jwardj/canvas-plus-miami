@@ -1159,3 +1159,31 @@ Newest at the bottom. One entry per run, written by the orchestrator.
 - Checks: tests on the clean tree pass.
 - Decided without Josh: year pages are computed from the date (this year, then next year at both the top level and future-calendars/) instead of reading the index page, which saves a fetch.
 - Next candidates: finish item 13 from the stash (`git stash pop`); item 14 (Break mode).
+
+## Iteration 76: Miami's academic dates, readable, with part-of-term deadlines (2026-12-15 00:59)
+- Why: Josh's queue item 13 ("shouldn't just be a small ticker somewhere... a little tick box that says T term"). Finished from iter 75's stash (`git stash pop`). Panel skipped (queue item on top).
+- Shipped:
+  - A "Miami dates" block at the top of the campus column. The next 3 dates that matter are full sentences, with the day, time and a count: "Last day to add or drop a full-term class online / Mon, Jan 4, 11:59 PM (20 days)". Lines that don't name their term get it: "Winter 2027: first possible day of classes".
+  - "Also show deadlines for:" has checkboxes for Full term (on) and each part of term Miami's page lists, each with its plain meaning ("T: classes in the first 6 weeks"). A part is pre-ticked when one of your Canvas courses' start and end dates match it, compared on the device. Your own ticks are kept per Canvas user (`docket:acad:<uid>`) and win over the guess.
+  - The old 3-line Miami dates ticker is gone. Read from Miami's public year pages through bg.js, no cookies, cached 7 days and checked on read. Only `https://miamioh.edu/academic-programs/academic-calendar/*` was added to host_permissions. CLAUDE.md, store/README.md and store/privacy.html are updated.
+- Checks:
+  - Tests 221/221 (217 before). They cover parsing (Winter "Classes end" Jan 22, the Spring T row, the uncoded row skipped), sentences, auto-ticks, the bg fetch with no cookies, and the read check.
+  - src 2017→2106 lines, over the ~2000 cap. The builder found no dead code to cut honestly, and nothing was packed.
+  - Parser fixes before the build: a key-dates row with no month cell (`null >= 0` is true) was dated January, which was iter 75's "Jan 22 as Jan 4" bug. A `,,` syntax error in docket.js was also fixed.
+  - ui-designer: checks 1 to 4 PASS, slop 1. Both fixes are done: checkbox rows are now ≥24px tall, and the h3 margin is split from Peek's rule.
+  - qa-expert: checks 1, 3 and 4 PASS; 2 PASS on the data but weak on UX. All 5 bugs it found are fixed, each with a test:
+    - A forged term id in storage crashed render through a RegExp. Ids must now be "<Kind> 20yy".
+    - From July 1 the current year's page (Summer) stopped being fetched. The switch is now August.
+    - A part auto-ticked for one term also showed another term's deadlines. Auto-ticks now skip parts that are already over.
+    - Impossible days like 2027-13-99 passed the read check. They are now dropped.
+    - "Today" came from the device clock. It is now Oxford's day (America/New_York).
+  - a11y: native checkboxes in a labelled list, and the dates are plain text in reading order. Not checked with a real keyboard or a screen reader.
+- Screens: docs/screens/iter-76-light.png, -dark.png, -narrow.png; `?acad=fail` hides the block.
+- Decided without Josh:
+  - The block sits at the top of the right column, not under Grades, so the work list doesn't move.
+  - Year pages are worked out from the date (this year, next year, and next year under future-calendars/) instead of read from the index page's link. That saves a fetch, but a URL change on Miami's side would break it.
+  - Each date has its own gray line instead of following a colon.
+  - On the dev page (Dec 15), no part is pre-ticked: fixture course 105's U part ended Dec 4, so by the new rule it doesn't tick. The test covers the pre-tick on Dec 1.
+  - QA's UX note is left for later: on Dec 15, ticking T changes nothing visible, because the 3 Winter dates fill the list.
+  - The roles ran as general-purpose agents told to read their role files. I did the fix round directly. Manifest 0.2.68 → 0.2.69.
+- Next candidates: Josh's queue item 14 (Break mode); item 15 (See it busy: a sample week). src is over the cap: fold a cut into the next run.
