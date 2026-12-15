@@ -5,7 +5,8 @@ const D = require('../src/docket.js');
 
 test('tour: stops in order, plain copy', () => {
   assert.deepStrictEqual(D.TOUR.map(([[s]]) => s), ['.brk', '.now', '.map', '#dk-view', '#dk-view .row', '.grades:has(.sw)', '.acad', '.campus', '[data-act="settings"]']);
-  for (const [, t] of D.TOUR.flat()) assert.ok(/^[^!.]+\.$/.test(t) && !/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]|for you/iu.test(t), t); // one plain sentence each
+  for (const [, t] of D.TOUR.flat()) assert.ok(/^[^!.]+\.$/.test(t) && !/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(t), t); // one plain sentence each
+  assert.ok(D.TOUR.flat().some(([s, t]) => s === '.campus' && /For you/.test(t))); // the campus stop names For you
 });
 
 test('tour: skips stops not on screen, both ways, and counts only those shown', () => {

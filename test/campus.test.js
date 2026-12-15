@@ -632,3 +632,39 @@ test('acadAuto: a course whose Canvas dates match a part of term ticks it; acadO
   assert.deepEqual([...C.acadAuto(terms, s105, new Date(2026, 11, 15))], []); // Fall U ended Dec 4: Spring's U deadlines aren't this student's
   assert.ok(C.acadDays(terms, new Set(['']), new Date('2027-01-06T18:00:00Z')).some((e) => e.d === '2027-01-06')); // 1 PM ET Jan 6 is Jan 7 in UTC+8: still open
 });
+
+test('For you: areaOf guesses an area from course codes, on the device', () => {
+  assert.strictEqual(C.areaOf(['ECE 287', 'CSE 174', 'ENG 313', 'MTH 251']), 'Engineering & Computing');
+  assert.strictEqual(C.areaOf(['ACC 221', 'FIN 301 A']), 'Business');
+  assert.strictEqual(C.areaOf(['XYZ 100', 'MTH 151', 'STA 261', 'Personal']), 'Undecided'); // MTH and STA count for no area
+  assert.strictEqual(C.areaOf([]), 'Undecided');
+  assert.strictEqual(C.areaOf(['PSY 111', 'BIO 115']), 'Health & Sciences'); // a tie goes to the earlier area in the list
+  assert.deepStrictEqual(C.AREAS, ['Engineering & Computing', 'Business', 'Health & Sciences', 'Arts & Humanities', 'Social Sciences', 'Education', 'Undecided']);
+});
+
+test('For you: forYou says why a club or event fits, or nothing', () => {
+  const club = { name: 'Robotics Club', type: 'Registered Student Organization', cats: ['Academic', 'Engineering and Technology Career Cluster'], mission: '' };
+  assert.strictEqual(C.forYou(club, 'Engineering & Computing'), 'Engineering and Technology'); // the category, before name words
+  assert.strictEqual(C.forYou(club, 'Business'), '');
+  assert.strictEqual(C.forYou({ name: 'Society of Women in Computing', type: '', cats: ['Career/Professional'] }, 'Engineering & Computing'), 'mentions computing');
+  assert.strictEqual(C.forYou({ name: 'Quiet Hours', type: '', cats: ['Health and Wellness'] }, 'Health & Sciences'), ''); // wellness isn't science
+  assert.strictEqual(C.forYou({ title: 'Recital', type: 'Lectures', tags: ['Lectures', 'Performing arts'], org: '' }, 'Arts & Humanities'), 'Performing arts');
+  assert.strictEqual(C.forYou({ title: 'Engineering Research Talk', type: '', tags: [], org: '' }, 'Engineering & Computing'), 'mentions engineering');
+  assert.strictEqual(C.forYou({ title: 'Start the semester strong', type: '', tags: [], org: '' }, 'Arts & Humanities'), ''); // "art" in "start": whole words only
+  assert.strictEqual(C.forYou({ title: 'Open studio: art night', type: '', tags: [], org: '' }, 'Arts & Humanities'), 'mentions art');
+  assert.strictEqual(C.forYou({ title: 'Info Session', type: '', tags: [], org: 'Center for Career Exploration' }, 'Undecided'), 'mentions career exploration');
+  assert.strictEqual(C.forYou({ title: 'Engineering Research Talk', tags: [] }, 'Nope'), '');
+  const [e] = C.fromLocalist({ events: [{ event: { id: 1, title: 'Design Showcase', status: 'live', filters: { departments: [{ name: 'College of Engineering and Computing' }] },
+    event_instances: [{ event_instance: { id: 2, start: '2026-12-15T15:00:00-05:00' } }] } }] });
+  assert.strictEqual(C.forYou(e, 'Engineering & Computing'), 'Engineering and Computing'); // Localist departments count for For you
+  assert.ok(!e.tags.includes('College of Engineering and Computing')); // but never as tags (kind chips)
+});
+
+test('For you: department names do not mislead, odd inputs do not throw', () => {
+  const ev = (d) => ({ title: 'Talk', type: '', tags: [], depts: [d], org: '' });
+  assert.strictEqual(C.forYou(ev('College of Arts and Science'), 'Arts & Humanities'), '');
+  assert.strictEqual(C.forYou(ev('Information Technology Services'), 'Engineering & Computing'), '');
+  assert.strictEqual(C.forYou(ev('Farmer School of Business'), 'Business'), 'Farmer School of Business');
+  assert.strictEqual(C.areaOf('ECE 287'), 'Undecided');
+  assert.deepStrictEqual(C.fromCache([{ title: 'x', start: '2026-12-15', depts: [1] }])[0].depts, ['1']);
+});

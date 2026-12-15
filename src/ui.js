@@ -75,7 +75,7 @@
     state.sev = C ? C.fromSaved(localStorage.getItem('docket:saved-ev'), now()) : []; // saved campus events, pruned on load
     const keepSaved = () => localStorage.setItem('docket:saved-ev', JSON.stringify(state.sev));
     if (C) keepSaved();
-    if (state.kind === 'saved' ? !state.sev.length : !C?.KINDS.some((k) => k.k === state.kind)) state.kind = ''; // nothing saved, or a filter since removed: all events
+    if (state.kind === 'saved' ? !state.sev.length : state.kind !== 'fy' && !C?.KINDS.some((k) => k.k === state.kind)) state.kind = ''; // nothing saved, or a filter since removed: all events
     const cc = D.json(sessionStorage.getItem('docket:campus2'), null), cevs = C?.fromCache(cc?.events); if (cevs && D.okAt(cc.at, +now())) Object.assign(state, { cev: cevs, cat: cc.at, cpartial: cc.partial });
 
     async function refreshCampus(force) {
@@ -275,6 +275,8 @@
       const s = D.json(userKey('acad') && localStorage.getItem(userKey('acad')), null) ?? state.acadPick;
       return new Set(Array.isArray(s) ? s.filter((c) => typeof c === 'string') : ['', ...C.acadAuto(state.acad, spans0(), now())]);
     }
+    // For you's area: the student's pick (this device, per Canvas user; the preview's in memory), else guessed here from their course codes.
+    const fyArea = (k = userKey('area'), s = k ? localStorage.getItem(k) : state.area) => (C.AREAS.includes(s) ? s : C.areaOf(D.courseOpts(state.items).map((c) => c.label)));
     const spans0 = () => (state.spans?.length ? state.spans : state.items.map((i) => i.span).filter(Boolean)); // Canvas course dates: the load's, else a cached list's
     // One date as a sentence (C.acadDays' label: "Winter 2027: classes end") over its gray date line; Miami dates and the break card both list them.
     const acadLi = (e, t) => { const a = D.ymdDate(e.d), n = D.dayDiff(a, t, true);
@@ -293,7 +295,8 @@
     function campusHtml(t) {
       if (!campus || !C) return '';
       const all = C.list(C.withSaved(state.cev, state.sev), t, 7), keys = new Set(state.sev.map((e) => e.key)), saved = (e) => keys.has(C.savedKey(e));
-      const evs = (state.kind === 'saved' ? all.filter(saved) : state.kind ? all.filter((e) => e.kinds.includes(state.kind)) : all).filter((e) => C.match(e, state.cq));
+      const a = fyArea(), fy = state.kind === 'fy', why = (x) => meta(`For you: ${C.forYou(x, a)}`); // For you: the area and each card's reason (campus data: meta escapes)
+      const evs = (state.kind === 'saved' ? all.filter(saved) : fy ? all.filter((e) => C.forYou(e, a)) : state.kind ? all.filter((e) => e.kinds.includes(state.kind)) : all).filter((e) => C.match(e, state.cq));
       // Banners as picked before this load's photo failures; a failed one's slot refills only with a photo already shown, else stays empty.
       const b0 = C.standouts(evs, 3, badPh0), ok = (e) => !state.badPh.has(e.photo);
       const bans = [...b0.filter(ok), ...C.standouts(evs, 9, state.badPh).filter((e) => !b0.includes(e) && state.okPh.has(e.photo))].slice(0, 3);
@@ -313,9 +316,9 @@
       const org = (o) => (clubs ? `<button type="button" class="org" data-club="${esc(o)}">${esc(o)}<span class="sr">, find this club</span></button>` : esc(o));
       const at = (e) => (e.allDay ? 'All day' : clock(new Date(e.start))), where = (e) => [e.org && org(e.org), e.place && esc(e.place)].filter(Boolean).join(', ');
       const kl = new Map(C.KINDS.map((k) => [k.k, k.label])), tags = (e) => e.kinds.map((k) => `<span>${esc(kl.get(k))}</span>`).join('');
-      const ban = (e) => `<li class="ban">${day(e, img(e.photo))}${title(e)}<span class="meta">${esc(`${md(e.start)}, ${at(e)}`)}${e.more ? ` (${e.more + 1} days)` : ''}</span>${e.place ? `<span class="meta">${esc(e.place)}</span>` : ''}${acts(e)}</li>`;
+      const ban = (e) => `<li class="ban">${day(e, img(e.photo))}${title(e)}<span class="meta">${esc(`${md(e.start)}, ${at(e)}`)}${e.more ? ` (${e.more + 1} days)` : ''}</span>${e.place ? `<span class="meta">${esc(e.place)}</span>` : ''}${fy ? why(e) : ''}${acts(e)}</li>`;
       const ev = (e) => `<li class="ev">${sq(e)}<span class="main">${title(e)}
-          <span class="meta"><span class="et">${esc(at(e))}</span>${e.org || e.place ? `<span>${where(e)}</span>` : ''}${e.more ? ` <span>(${e.more + 1} days)</span>` : ''}</span>${e.kinds.length ? `<span class="meta tags">${tags(e)}</span>` : ''}${acts(e)}</span></li>`;
+          <span class="meta"><span class="et">${esc(at(e))}</span>${e.org || e.place ? `<span>${where(e)}</span>` : ''}${e.more ? ` <span>(${e.more + 1} days)</span>` : ''}</span>${e.kinds.length ? `<span class="meta tags">${tags(e)}</span>` : ''}${fy ? why(e) : ''}${acts(e)}</span></li>`;
       const cv = !!clubs && state.cv === 'clubs';
       const opts = (l, on) => l.map(([k, v]) => `<option value="${k}"${k === on ? ' selected' : ''}>${v}</option>`).join('');
       const btns = (p, l, on) => l.map(([k, v = k]) => `<button type="button" data-act="${p}${k}" aria-pressed="${k === on}">${v}</button>`).join(''); // [key, label] chips
@@ -328,6 +331,7 @@
       // Club, chapter and intramural cards: picture or name tile, name, then lines; meta(s): one escaped line, none when empty; ext: a link off Canvas.
       const shell = (pic, name, body, cls = 'ev club') => `<li class="${cls}">${pic}<div class="main"><h4 class="cname">${esc(name)}</h4>${body}</div></li>`;
       const meta = (s) => (s ? `<span class="meta">${esc(s)}</span>` : '');
+      const areaSel = `<label class="aim kind fy">For you: <select data-act="area">${opts(C.AREAS.map((x) => [esc(x), esc(x)]), esc(a))}</select></label>`, none = `Nothing for ${esc(a)}`;
       const ext = (url, text, name, k) => `<a class="ics"${k ? ` data-k="${esc(k)}"` : ''} href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text}${name ? `<span class="sr">: ${esc(name)}</span>` : ''}</a>`;
       const more = (text, k, name, open = state.copen.has(k), mid = `dk-mis-${esc(k)}`) => (!text ? '' : `<p class="mis${open ? ' open' : ''}" id="${mid}">${esc(text)}</p>${text.length > 150
         ? `<button type="button" class="ics mtog" data-k="mis:${esc(k)}" aria-expanded="${open}" aria-controls="${mid}">${open ? 'Less' : 'More'}<span class="sr"> about ${esc(name)}</span></button>` : ''}`);
@@ -341,8 +345,8 @@
         ${state.cpartial ? `<p class="note">${esc(state.cpartial)} didn't answer, so some events are missing.</p>` : ''}
         ${!state.cat && state.cloading ? '<p class="note">Loading campus events…</p>' : !state.cat ? '' : `
         ${find('Search events by name, club or place', 'Search events, clubs, places')}
-        <label class="aim kind">Show <select data-act="kind">${opts([['', 'All events'], ...C.KINDS.map((k) => [k.k, k.label]), ['saved', 'Saved']], state.kind)}</select></label>
-        ${state.cq.trim() && !evs.length ? `<p class="note cnt">No events match "${esc(state.cq.trim())}".</p>` : `
+        <label class="aim kind">Show <select data-act="kind">${opts([['', 'All events'], ['fy', 'For you'], ...C.KINDS.map((k) => [k.k, k.label]), ['saved', 'Saved']], state.kind)}</select></label>${fy ? areaSel : ''}
+        ${state.cq.trim() && !evs.length ? `<p class="note cnt">No events match "${esc(state.cq.trim())}".</p>` : fy && !evs.length ? `<p class="note cnt">${none} this week. Try another area.</p>` : `
         ${bans.length ? `<ul class="bans" aria-label="Standout events">${bans.map(ban).join('')}</ul>` : ''}
         <div class="cdays" role="group" aria-label="Day">${days.map((d, i) => `<button type="button" data-act="cday-${i}" aria-pressed="${i === pick}"><span>${esc(dayName(d, i))}</span><span class="n">${evs.filter(at0(d)).length}</span></button>`).join('')}</div>
         <h4 class="cday">${esc(long)}</h4>
@@ -351,21 +355,22 @@
       </section>`;
 
       function clubsHtml() {
-        const cl = state.cl || state.cl0 || [], chips = C.CLUB_KINDS.filter((k) => k !== 'Greek' && k !== 'Sports' && cl.some((c) => c.kinds.includes(k))), hits = C.findClubs(cl, state.clq, state.ckind);
+        const cl = state.cl || state.cl0 || [], chips = C.CLUB_KINDS.filter((k) => k !== 'Greek' && k !== 'Sports' && cl.some((c) => c.kinds.includes(k))), fyc = state.ckind === 'fy', hits = C.findClubs(cl, state.clq, fyc ? '' : state.ckind).filter((c) => !fyc || C.forYou(c, a));
         const card = (c) => { const m = C.nextMeeting(c, state.cev, t); // c.sp: a club sport (Sports view)
           return shell(tile(c.name, img(c.logo)), c.name, `${meta(c.sp ? [c.sp.gender, c.sp.div].filter(Boolean).join(', ')
             : c.tag ? (c.tag === 'Business' ? 'Business frat' : c.tag === 'Professional' ? 'Professional frat' : `Professional frat, ${c.tag}`) : c.cats.join(', ') || c.type)}
             ${meta(m ? `${c.sp ? 'Next practice or game' : 'Next meeting'}: ${md(m.start)}, ${at(m)}${m.place ? `, ${m.place}` : ''}` : !c.quiet && 'No upcoming events listed')}
-            ${more(c.mission, c.id, c.name)}${ext(`${C.MC}/student_community?club_id=${c.id}`, 'Open on Miami Central', c.name, `cl:${c.id}`)}`); };
+            ${fyc ? why(c) : ''}${more(c.mission, c.id, c.name)}${ext(`${C.MC}/student_community?club_id=${c.id}`, 'Open on Miami Central', c.name, `cl:${c.id}`)}`); };
         const on = state.sp ? ['sports', 'Sports'] : state.gk && ['greek', 'Greek life'];
         const chipRow = (sub) => `<div class="kinds" role="group" aria-label="Show only">${on ? `${btns('', [[on[0], `${on[1]}<span aria-hidden="true"> ×</span><span class="sr">, press for all clubs</span>`]], on[0])}${sub}`
-          : `${btns('ck-', chips.map((k) => [k]), state.ckind)}${btns('', [['sports', 'Sports'], ['greek', 'Greek life']])}`}</div>`;
+          : `${btns('ck-', [['fy', 'For you'], ...chips.map((k) => [k])], state.ckind)}${btns('', [['sports', 'Sports'], ['greek', 'Greek life']])}`}</div>`;
         if (state.sp) return sportsHtml(card, chipRow);
         if (state.gk) return status('pg') + greekHtml(card, chipRow); // chapters still show when the professional list failed
         if (!cl.length) return status('cl') + chipRow('');
         return `${find('Search clubs by name, category or mission', 'Search clubs by name, category, mission', 'clq')}
-          ${chipRow('')}${status('cl')}
-          ${state.cl ? cards(hits, hits.length === cl.length ? `${hits.length} groups` : `${hits.length} of ${cl.length} groups`, '', card, ['clubs', state.ckind])
+          ${chipRow('')}${fyc ? areaSel : ''}${status('cl')}
+          ${state.cl && fyc && !hits.length ? `<p class="note cnt">${none} in the club list${state.clq.trim() ? ` matching "${esc(state.clq.trim())}"` : ''}. Try another area.</p>`
+            : state.cl ? cards(hits, hits.length === cl.length ? `${hits.length} groups` : `${hits.length} of ${cl.length} groups`, '', card, ['clubs', state.ckind])
             : hits.length ? cards(hits, hits.length === cl.length ? `First ${cl.length} groups` : `${hits.length} of the first ${cl.length} groups`, '', card) // only the quick page so far: never "no such club"
             : `<p class="note cnt">None of the first ${cl.length} match${state.clq.trim() ? ` "${esc(state.clq.trim())}"` : ''}.${state.clload ? ' The full list is still loading.' : ''}</p>`}`;
       }
@@ -622,6 +627,7 @@
     shadow.addEventListener('change', async (e) => {
       const el = e.target;
       if (el.name === 'theme') { host.dataset.theme = D.themeOf(el.value); try { localStorage.setItem('docket:theme', host.dataset.theme); } catch { /* storage blocked: this page only */ } return render(); }
+      if (el.dataset.act === 'area') { const k = userKey('area'); if (k) localStorage.setItem(k, el.value); else state.area = el.value; state.cday = null; render(); return sayCount(); }
       if (el.dataset.act === 'gsort') { state.gsort = el.value; state.cn = 30; render(); return sayCount(); }
       if (el.dataset.act === 'kind') { state.kind = el.value; state.cday = null; state.call = false; localStorage.setItem('docket:kind', state.kind); render(); return sayCount(); }
       if (el.dataset.acad != null) { const s = acadOn(); s[el.checked ? 'add' : 'delete'](el.dataset.acad); state.acadPick = [...s]; // once changed, the student's ticks win over the guess

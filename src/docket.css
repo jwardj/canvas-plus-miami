@@ -239,6 +239,7 @@ button.ics[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
 .club .main > :is(.mtog, a.ics) { align-self: flex-start; font-size: 13px; }
 .gsort { margin: 0 0 10px; } .sem { display: flex; align-items: center; } .reg, .walk .wi { color: var(--ink); font-weight: 700; }
 .cnt { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; } .cnt .aim, .kind { margin: 0 0 10px; }
+.fy { display: flex; width: fit-content; } /* For you's area: its own line under the filter */
 .org { padding: 0; border: 0; color: inherit; text-decoration: underline; text-decoration-color: var(--ink-2); text-underline-offset: 2px; }
 .bans { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px 20px; margin: 4px 0 18px; }
 .ban { display: flex; flex-direction: column; gap: 2px; }

@@ -20,6 +20,7 @@
       lo("Women's Basketball vs. Ball State", t(3, 19), 120, 'Millett Hall', 'Athletics'),
       lo('Mindful Monday Yoga', t(4, 12, 10), 30, 'Rec Center Studio B', 'Health & Wellness'),
       lo('Engineering Research Talk: Low-Power Sensors', t(5, 16), 60, 'Benton Hall 102', 'Lectures & Presentations'),
+      lo('Senior Design Showcase', t(2, 13), 120, 'McVey Data Science Building', 'Exhibits', { filters: { event_types: [{ name: 'Exhibits' }], departments: [{ name: 'College of Engineering and Computing' }] } }),
     ] };
     const ve = (uid, title, start, mins, org, place, type, tags) => ['BEGIN:VEVENT', `ORGANIZER;CN="${org}":mailto:noreply@example.edu`,
       'CATEGORIES;X-CG-CATEGORY=club_acronym:DEMO', `CATEGORIES;X-CG-CATEGORY=event_type:${type}`, `CATEGORIES;X-CG-CATEGORY=event_tags:${tags}`,

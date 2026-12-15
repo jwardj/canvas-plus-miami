@@ -41,7 +41,7 @@
     for (const { event: e } of json?.events || []) {
       if (!e || e.private || e.status !== 'live') continue;
       const type = e.filters?.event_types?.[0]?.name || '';
-      const tags = [...(e.filters?.event_types || []).map((t) => t.name), ...(e.tags || []), ...(e.keywords || [])].map(String);
+      const tags = [...(e.filters?.event_types || []).map((t) => t.name), ...(e.tags || []), ...(e.keywords || [])].map(String), depts = (e.filters?.departments || []).map((t) => String(t.name)); // depts: For you only, never kind chips
       for (const { event_instance: i } of e.event_instances || []) {
         if (!i) continue;
         // All-day dates keep their Oxford wall date ("2026-12-12T00:00:00-05:00" is Dec 12 in any laptop zone).
@@ -51,7 +51,7 @@
         };
         out.push({
           id: `mu:${i.id}`, title: String(e.title || '').trim(), start: day(i.start), end: day(i.end) || null, allDay: !!i.all_day,
-          place: [e.location_name, e.room_number].filter(Boolean).join(', '), org: '', type, tags, url: https(e.localist_url), photo: photo(e.photo_url), src: 'mu',
+          place: [e.location_name, e.room_number].filter(Boolean).join(', '), org: '', type, tags, depts, url: https(e.localist_url), photo: photo(e.photo_url), src: 'mu',
         });
       }
     }
@@ -150,7 +150,7 @@
 
   // Cached events (sessionStorage, page-writable): not an array -> null; no string title and start: dropped; links re-checked; tags strings.
   const fromCache = (evs) => (Array.isArray(evs) ? evs.filter((e) => e && typeof e.title === 'string' && typeof e.start === 'string')
-    .map((e) => ({ ...e, url: https(e.url), photo: photo(e.photo), tags: Array.isArray(e.tags) ? e.tags.map(String) : [] })) : null);
+    .map((e) => ({ ...e, url: https(e.url), photo: photo(e.photo), tags: Array.isArray(e.tags) ? e.tags.map(String) : [], depts: Array.isArray(e.depts) ? e.depts.map(String) : [] })) : null);
   // Saved events (localStorage, page-writable): bad JSON or shapes dropped, links re-checked, anything over before today pruned.
   const KEYS = new Set(KINDS.map(([k]) => k));
   const str = (v) => (typeof v === 'string' ? v : '');
@@ -239,6 +239,24 @@
     const s = norm(q), has = (x) => norm(x).includes(s);
     return list.filter((c) => (!kind || c.kinds.includes(kind)) && (!s || [c.name, c.type, c.mission, ...c.cats].some(has))).sort((a, b) => !s ? 0 : has(b.name) - has(a.name));
   };
+  // For you: [area, Miami subject codes (MTH and STA serve every area, so they count for none), category/tag pattern, whole-word name/title words].
+  const FY = [['Engineering & Computing', 'ECE CSE MME CPB CEC', /engineering|computing|computer science/i, 'engineering|engineers?|robotics|computing|computers?|coding|programming|hackathons?|software|cybersecurity'],
+    ['Business', 'ACC FIN MGT MKT ISA ECO BUS ESP BLS', /^business$|farmer school|accounting|financ|marketing|entrepreneur/i, 'business|finance|financial|accounting|marketing|entrepreneurs?(hip)?|investing|investment|consulting|startups?|economics|supply chain'],
+    ['Health & Sciences', 'BIO CHM KNH NSG PHY MBI', /health and science|^(natural |life |physical )?sciences?$|\bstem\b|pre-?(health|med)|nursing/i, 'biology|chemistry|physics|neuroscience|microbiology|nursing|medical|medicine|pre-?med|pre-?health|kinesiology'],
+    ['Arts & Humanities', 'ENG HST ART ARC MUS THE FRE SPN PHL REL CLS COM JRN MJF', /\barts?\b(?! and science)|performing|music|theat|humanities|literature/i, 'arts?|artists?|music|musical|theatre|theater|concerts?|poetry|film|dance|choir|orchestra|jazz|gallery|history|philosophy|literature'],
+    ['Social Sciences', 'ATH SOC PSY POL GEO CJS GTY FSW', /social science|psycholog|sociolog|anthropolog|political/i, 'psychology|sociology|anthropology|political|politics|geography|criminology|criminal justice|gerontology|pre-?law|model un'],
+    ['Education', 'EDL EDP EDT TCE', /education|teaching/i, 'education|teaching|teachers?|tutoring|tutors?'],
+    ['Undecided', '', /exploratory|advising|major exploration|career exploration/i, 'advising|undecided|exploratory|major exploration|exploring majors|choosing a major|career exploration']]
+    .map(([a, codes, tag, w]) => [a, codes.split(' '), tag, new RegExp(`\\b(${w})\\b`, 'i')]);
+  const AREAS = FY.map(([a]) => a);
+  // Course codes ("ECE 287") -> the area with the most courses (ties: list order); no known subject: Undecided. On the device only.
+  const areaOf = (codes) => { const n = FY.map(([, cs]) => (Array.isArray(codes) ? codes : []).filter((c) => cs.includes(String(c).trim().toUpperCase().split(/[^A-Z]/)[0])).length);
+    return Math.max(...n) ? AREAS[n.indexOf(Math.max(...n))] : 'Undecided'; };
+  // Why a club (cats, type, name) or an event (type, tags, depts, title, org) fits an area: the category, tag or department ("Engineering and Technology"), else "mentions robotics", else ''.
+  const forYou = (x, area) => { const [a, , tag, word] = FY.find(([k]) => k === area) || [];
+    if (!a) return ''; const t = [x.type, ...(x.cats || x.tags || []), ...(x.depts || [])].find((s) => tag.test(s || ''));
+    const w = !t && [x.name, x.title, x.org].map((s) => word.exec(s || '')).find(Boolean);
+    return t ? t.replace(/ Career Cluster$|^College of /g, '') : w ? `mentions ${w[0].toLowerCase()}` : ''; };
   // The club's soonest event not started yet (all-day, flagged or inferred as in list(): until its day ends) in the Miami Central feed, its ORGANIZER CN matched on the name.
   const nextMeeting = (c, events, now) => (events || []).filter((e) => e.org && norm(e.org) === norm(c.name)).map((e) => ({ ...e, allDay: !!e.allDay }))
     .filter((e) => (e.allDay ? +nextDay(e.start) : +new Date(e.start)) > +now).sort((a, b) => new Date(a.start) - new Date(b.start))[0] || null;
@@ -421,7 +439,7 @@
   }
 
   const api = { ACAD, acadUrls, acad, acadOk: listOk(term), acadDays, acadAuto, brk, sportTags, IM_REC, IM_ICE, IML, CLUB_SPORTS, semOf, imOk: listOk(im), imRec, imIce, regOpen,
-    LOCALIST, MC, CLUBS, CLUBS0, SPORTS, PRO_GREEK, byId, dirAge, mbText, CLUB_KINDS: CLUB_KINDS.map(([k]) => k), clubs, clubsOk: listOk(club), findClubs, nextMeeting, CHAPTERS, GREEK, chapters, chaptersOk: listOk(chapter), proGreek, findGreek, examWeek, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, thumb, match, standouts, phSeen, phSkip, phFail, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
+    LOCALIST, MC, CLUBS, CLUBS0, SPORTS, PRO_GREEK, byId, dirAge, mbText, CLUB_KINDS: CLUB_KINDS.map(([k]) => k), clubs, clubsOk: listOk(club), findClubs, AREAS, areaOf, forYou, nextMeeting, CHAPTERS, GREEK, chapters, chaptersOk: listOk(chapter), proGreek, findGreek, examWeek, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, thumb, match, standouts, phSeen, phSkip, phFail, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Campus = api;
 })(typeof self !== 'undefined' ? self : globalThis);

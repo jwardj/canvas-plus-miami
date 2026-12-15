@@ -536,7 +536,7 @@
     [['#dk-view .row', 'Click a title to peek at it; Ask TA or Ask professor there starts an email or Canvas message.']],
     [['.grades:has(.sw)', "Grades by course; click a course's colour square to change its colour."], ['.grades', 'Grades by course, with your current letter and percent.']],
     [['.acad', "Miami's next dates, plus the deadlines for the parts of term you tick."]],
-    [['.campus', "What's on at Miami this week; Clubs has every club, with Greek life and Sports inside it."]],
+    [['.campus', "What's on at Miami this week, with For you picks for your major; Clubs has every club, with Greek life and Sports inside it."]],
     [['[data-act="settings"]', 'Settings has the theme, the busy-week preview and this tour again.']]];
   // The stop at or after i (dir -1: at or before) with an area on screen (has(css)), and its place among those: {i, k, n}; null when none is left.
   function tourStep(has, i, dir = 1) {

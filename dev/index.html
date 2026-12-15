@@ -76,6 +76,9 @@
   if (q.get('remind') === 'on') localStorage.setItem('docket:remind', '1');
   const remind = { get: async () => localStorage.getItem('docket:remind') === '1', set: async (on) => localStorage.setItem('docket:remind', on ? '1' : ''), push: (items) => pushes.push(items) };
   let tick = null; const dirClubs = () => Campus.clubs(DocketFixture.clubPage()).map((c, i) => ({ ...c, logo: c.logo && pic(i) }));
+  // ?foryou=1 turns on For you in the open view (Events' Show select, or with ?view=clubs the Clubs chip). Each run starts from the course-code guess (no saved area) unless ?keep.
+  if (!q.has('keep')) localStorage.removeItem('docket:area:dev');
+  if (q.get('foryou') && !q.get('view')) localStorage.setItem('docket:kind', 'fy'); else if (localStorage.getItem('docket:kind') === 'fy' && !q.has('keep')) localStorage.removeItem('docket:kind');
   if (q.has('tour')) localStorage.removeItem('docket:tour:dev'); else localStorage.setItem('docket:tour:dev', '1');
   try { Docket.mount(host, {
     remind,
@@ -122,7 +125,7 @@
   const tap = (sel, then) => (function go() { const b = host.shadowRoot?.querySelector(sel); if (!b) return setTimeout(go, 50); b.click(); then?.(); })();
   // ?view=sports turns on the Sports chip, ?view=im also opens its Intramurals tab (?sem=Spring then picks Spring; ?im=fail fails both Rec pages).
   const sub = { greek: 'greek', sports: 'sports', im: 'sports' }[q.get('view')];
-  if (/^(clubs|greek|sports|im)$/.test(q.get('view'))) tap('[data-act="cv-clubs"]', () => sub && tap(`[data-act="${sub}"]`, () => q.get('view') === 'im' && tap('[data-act="st-im"]', () => q.get('sem') && tap(`[data-act="sem-${q.get('sem')}"]`))));
+  if (/^(clubs|greek|sports|im)$/.test(q.get('view'))) tap('[data-act="cv-clubs"]', () => q.get('view') === 'clubs' && q.get('foryou') ? tap('[data-act="ck-fy"]') : sub && tap(`[data-act="${sub}"]`, () => q.get('view') === 'im' && tap('[data-act="st-im"]', () => q.get('sem') && tap(`[data-act="sem-${q.get('sem')}"]`))));
   // ?club=1 clicks the first event's club name (opens Clubs searched for it).
   if (q.get('club')) (function cl() { const b = host.shadowRoot?.querySelector('[data-club]'); if (b) b.click(); else setTimeout(cl, 50); })();
   // ?cq=pizza types into the campus events search once the events are in (for screenshots).

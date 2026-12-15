@@ -1266,3 +1266,28 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - `scripts/shot.js` (Edge `--screenshot`) comes out blank on a page the tour has scrolled, so the dark stop-4 shot was taken with a scratch headless script outside the repo. Fixing shot.js is left open.
   - The roles ran as general-purpose agents given their role files. Manifest 0.2.71 → 0.2.72.
 - Next candidates: Josh's queue item 17 ("For you" by major); after that the src simplification pass (2298 lines).
+
+## Iteration 80: "For you" by major (2026-12-15 02:13)
+- Why: Josh's queue item 17 ("A button based on your major... clubs or events that are recommended"), the last item in his queue. N=80 is a multiple of 5, but the review panel was skipped because a queue item set the goal, as in iters 75 to 79.
+- Shipped:
+  - Events' Show menu has "For you" right after All events. Clubs has a "For you" chip at the front of its category chips. When either is on, a labelled "For you: Engineering & Computing" menu sits under the filter, and only matching events or clubs show. Each card says why in a gray line: "For you: Engineering and Technology" (Miami Central's category), "For you: Engineering and Computing" (the Localist department) or "For you: mentions robotics" (a word in the name or title). With nothing to show, the column says "Nothing for Business this week. Try another area."
+  - The areas are Engineering & Computing, Business, Health & Sciences, Arts & Humanities, Social Sciences, Education and Undecided. The first pick is guessed on the device from your Canvas course codes (ECE and CSE mean Engineering, ACC and FIN mean Business, and so on). MTH and STA count toward no area. With no known codes, the guess is Undecided. Your pick is kept as `docket:area:<uid>` in the Canvas page's localStorage, checked on read. In the sample preview it's kept in memory only. The guess never leaves the device.
+  - The tour's campus stop now mentions For you. Dev: `?foryou=1`.
+- Checks:
+  - Tests 231/231 (228 before). They cover areaOf (code shapes, ties, MTH/STA, a string instead of a list) and forYou (category, tag and department reasons, whole-word keywords so "start" isn't Arts, department-name traps).
+  - ui-designer: checks 1, 2 and 5 PASS. Checks 3 and 4 were PARTIAL. On 3, a keyword match only repeated the area name; it now says "mentions computing", and "College of" is dropped from department names. On 4, the 500px shot didn't reach the campus column; it was retaken. Slop 2→2.
+  - qa-expert: checks 1, 3 and 4 PASS; checks 2 and 5 FAIL at first. All fixed in one round, each with a test:
+    - Localist departments went into `tags`, so "College of Arts and Science" turned on the Arts kind chip. They now have their own `depts` field, which only For you reads. The cache reader checks it too.
+    - "College of Arts and Science" matched Arts & Humanities, and "Information Technology Services" matched Engineering. "Farmer School of Business" missed Business.
+    - `areaOf("ECE 287")` (a string instead of a list) threw.
+  - a11y: a native labelled select and an aria-pressed chip like the others, and reason lines are plain text. Not checked with a screen reader.
+  - src: 2300 → 2323 lines, still over the ~2000 cap.
+- Screens: docs/screens/iter-80-light.png (Events, For you), iter-80-dark.png (Clubs, For you, dark), iter-80-clubs-light.png, iter-80-narrow.png (500px, Clubs For you at the bottom). The default page (For you off) is unchanged.
+- Decided without Josh:
+  - Clubs match on category, then whole words in the name only. Missions gave too many false hits.
+  - Health & Sciences does not match "Health and Wellness", which is wellness, not science.
+  - The guess counts the courses in the item list, since Docket has no separate course list.
+  - A choice of For you in Events is remembered like the other Show options.
+  - The roles ran as general-purpose agents given their role files. I did the fix round directly. Manifest 0.2.72 → 0.2.73.
+- Next candidates: the src simplification pass (2323 lines, over the cap); Count and view trust.
+- Josh's queue: items 1 to 17 have all shipped.
