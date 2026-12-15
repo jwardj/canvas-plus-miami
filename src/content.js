@@ -19,6 +19,6 @@ if (location.pathname === '/' && document.getElementById('dashboard') && !docume
       push: (items, uid) => { chrome.runtime.sendMessage({ type: 'docket:remind', items, uid }).catch(() => {}); },
     };
     const css = chrome.runtime.getURL('src/docket.css');
-    try { Docket.mount(host, { load: Docket.loadCanvas, setDone: Docket.setDoneCanvas, user: Docket.userId, people: Docket.loadInstructors, detail: Docket.loadDetail, css, campus, clubs, clubs0, sports, progreek, progress, chapters, imrec, imice, acad, remind, canvasSide: Docket.canvasSide(), sample: Docket.sampleSource(DocketSample) }); } catch (e) { console.error(e); Docket.fail(host, css); } // never vanish (fail also shows Canvas's sidebar again)
+    try { Docket.mount(host, { load: Docket.loadCanvas, setDone: Docket.setDoneCanvas, user: Docket.userId, feed: Docket.loadFeed, people: Docket.loadInstructors, detail: Docket.loadDetail, css, campus, clubs, clubs0, sports, progreek, progress, chapters, imrec, imice, acad, remind, canvasSide: Docket.canvasSide(), sample: Docket.sampleSource(DocketSample) }); } catch (e) { console.error(e); Docket.fail(host, css); } // never vanish (fail also shows Canvas's sidebar again)
   }
 }

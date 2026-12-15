@@ -146,6 +146,8 @@
         ['Last 8 weeks<br/>W', 'Mon<br/>Mar 8', 'Tue<br/>Mar 9', 'Tue<br/>Mar 9', 'Wed<br/>Mar 17', 'Thu<br/>Apr 15', 'Fri<br/>May 7', 'Mon&#8211;Fri<br/>May 10&#8211;14', 'Tue<br/>May 18', 'Thu<br/>May 20'],
         ['Some other row', 'Mon<br/>Feb 1', '', '', '', '', '', '', '', '']])}</body></html>`;
   };
-  const api = Object.assign((now) => S(now), S, { acadPage, campus, clubPage, chapterPage, imRecPage, imIcePage });
+  // Canvas's profile with a made-up calendar feed on a made-up Canvas host (the dev page is file://, so it passes that origin to the checker).
+  const canvasOrigin = 'https://canvas.example.edu', profile = { calendar: { ics: `${canvasOrigin}/feeds/calendars/user_Zq8mDemoT0ken4kP2xW.ics` } };
+  const api = Object.assign((now) => S(now), S, { canvasOrigin, profile, acadPage, campus, clubPage, chapterPage, imRecPage, imIcePage });
   if (typeof module !== 'undefined') module.exports = api; else root.DocketFixture = api;
 })(typeof window !== 'undefined' ? window : globalThis);

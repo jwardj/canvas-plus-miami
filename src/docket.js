@@ -465,6 +465,12 @@
     return out.filter((c) => c.people.length).sort((a, b) => a.code.localeCompare(b.code));
   }
   const userId = () => getJSON('/api/v1/users/self').then((r) => r.data?.id ?? null);
+  // The student's private Canvas calendar feed (profile's calendar.ics): only https on this Canvas origin, a /feeds/calendars/*.ics path, nothing else; else null (the feature hides).
+  const calFeed = (u, origin) => { try { const x = new URL(u); return x.protocol === 'https:' && x.origin === origin && !x.username && !x.password && !x.search && !x.hash && /^\/feeds\/calendars\/[\w.-]+\.ics$/.test(x.pathname) ? x.href : null; } catch { return null; } };
+  const loadFeed = () => getJSON('/api/v1/users/self/profile').then((r) => calFeed(r.data?.calendar?.ics, location.origin)); // read only; Docket never fetches the feed
+  // Subscribe links, built only from a checked feed. webcal: Docket's one non-https link.
+  const webcal = (f) => f.replace(/^https:/, 'webcal:'), googleCal = (f) => `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal(f))}`;
+  const outlookCal = (f) => `https://outlook.office.com/calendar/0/addfromweb?url=${encodeURIComponent(f)}&name=Canvas%20deadlines`;
   // "ECE 306 A FS26" -> "ECE 306". Leaves anything it doesn't recognise alone.
   const shortCode = (s) => (s = String(s ?? ''), (s.match(/^[A-Z]{2,4}\s?\d{3}[A-Z]?/) || [s])[0]);
   // "ECE 306 L FS26" -> "L": the section after the short code (1-3 letters or digits), else null.
@@ -537,13 +543,13 @@
     [['.grades:has(.sw)', "Grades by course; click a course's colour square to change its colour."], ['.grades', 'Grades by course, with your current letter and percent.']],
     [['.acad', "Miami's next dates, plus the deadlines for the parts of term you tick."]],
     [['.campus', "What's on at Miami this week, with For you picks for your major; Clubs has every club, with Greek life and Sports inside it."]],
-    [['[data-act="settings"]', 'Settings has the theme, the busy-week preview and this tour again.']]];
+    [['[data-act="settings"]', 'Settings has the theme, your deadlines in your own calendar, the busy-week preview and this tour again.']]];
   // The stop at or after i (dir -1: at or before) with an area on screen (has(css)), and its place among those: {i, k, n}; null when none is left.
   function tourStep(has, i, dir = 1) {
     const on = TOUR.map((_, j) => j).filter((j) => TOUR[j].some(([q]) => has(q))), at = dir > 0 ? on.find((j) => j >= i) : on.findLast((j) => j <= i);
     return at == null ? null : { i: at, k: on.indexOf(at) + 1, n: on.length };
   }
-  const api = { TOUR, tourStep, sampleSource, counted, dayPlan, blockTitle, span, ownParse, ownValid, ownItems, isOwn, studySlots, picks, reason, fullAt, titleHead, fill, nextExam, views, detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, board, runsUntil, dateOf, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, heaviest, dayIds, summary, headline, progress, examsOpen, dayAt, examName, gradeRows, studyFirst, PALETTE, courseColors, themeOf, courseMap, old, closed, stamp, clock, esc, statusText, r2, ptsOf, examWhere, search, neighbors, stale, overlay, json, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, remindValid, plain, reminders, nextReminder, dueText };
+  const api = { TOUR, tourStep, sampleSource, counted, dayPlan, blockTitle, span, ownParse, ownValid, ownItems, isOwn, studySlots, picks, reason, fullAt, titleHead, fill, nextExam, views, detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, board, runsUntil, dateOf, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, heaviest, dayIds, summary, headline, progress, examsOpen, dayAt, examName, gradeRows, studyFirst, PALETTE, courseColors, themeOf, courseMap, old, closed, stamp, clock, esc, statusText, r2, ptsOf, examWhere, search, neighbors, stale, overlay, json, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, calFeed, loadFeed, webcal, googleCal, outlookCal, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, remindValid, plain, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

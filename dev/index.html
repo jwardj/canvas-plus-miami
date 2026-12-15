@@ -84,6 +84,8 @@
     remind,
     canvasSide: Docket.canvasSide(), // ?side=1 starts with it shown (as if remembered)
     user: async () => (q.get('seen') === 'off' ? null : 'dev'),
+    // Canvas calendar feed: the fixture profile's, through the real checker. ?feed=none: no feed (the feature hides); any other ?feed= is checked in its place.
+    feed: async () => (q.get('feed') === 'none' ? null : Docket.calFeed(q.get('feed') || DocketFixture.profile.calendar.ics, DocketFixture.canvasOrigin)),
     css: '../src/docket.css',
     now: () => { if (q.get('mount') === 'fail') throw new Error('dev: mount=fail'); return new Date(Date.now() + skew); },
     load: async (now) => { if (slowFirst) { slowFirst = false; await new Promise(() => {}); } await wait(q.get('loadMs')); if (q.get('fail')) throw Object.assign(new Error(`Canvas answered ${q.get('fail')}`), { status: +q.get('fail') }); if (onBreak) return fixture(now).filter((i) => /^(Peer review|Email Prof)/.test(i.title)); return q.get('missing') === 'fail' ? Object.assign(Docket.merge(DocketFixture(now), [], Docket.courseMap(DocketFixture.rawCourses), DocketFixture.colors), { partial: true }) : fixture(now); },

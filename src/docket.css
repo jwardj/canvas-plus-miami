@@ -52,6 +52,12 @@ header .set :focus-visible { outline-color: var(--focus); }
 .set p + label ~ p { margin-top: 10px; }
 header .set button { color: var(--ink); background: var(--bg); border-color: var(--ink-2); }
 header .set button:hover:not([aria-disabled="true"]) { color: var(--ink); background: var(--bg); border-color: var(--ink); }
+/* Calendar subscribe links: outlined like the menu's buttons; the two notes under them plain. */
+.set .cal { display: flex; flex-wrap: wrap; gap: 6px; width: 20em; margin-bottom: 6px; }
+.set .cal a { padding: 5px 10px; border: 1px solid var(--ink-2); color: var(--ink); text-decoration: none; }
+.set .cal a:hover { border-color: var(--ink); }
+.set p.fine { width: 20em; margin: 0 0 4px; font-weight: 400; color: var(--ink-2); }
+.calhint { margin: -8px 0 16px; font-size: 13px; color: var(--ink-2); }
 /* "Preview a busy week": a Light Tan band under the red one says the list is made up. */
 .demo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 -24px; padding: 12px 24px; background: var(--band); border-bottom: 1px solid var(--rule); color: var(--ink); }
 .demo p { flex: 1 1 24em; margin: 0; }

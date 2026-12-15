@@ -1291,3 +1291,26 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - The roles ran as general-purpose agents given their role files. I did the fix round directly. Manifest 0.2.72 → 0.2.73.
 - Next candidates: the src simplification pass (2323 lines, over the cap); Count and view trust.
 - Josh's queue: items 1 to 17 have all shipped.
+
+## Iteration 81: Your deadlines in your own calendar (2026-12-15 10:26)
+- Why: Josh's queue item 18 (Dec 15, after comparing Docket with Hedwig: "Do that"). Panel skipped (queue item on top).
+- Shipped:
+  - Settings (the gear) has "Put your deadlines in your calendar": Google Calendar, Outlook, "Apple Calendar or other" (a `webcal://` link) and Copy link, then the two plain lines: Canvas refreshes every few hours, and the link is private.
+  - One quiet line under the 14-day map: "Your Canvas deadlines can also show in Google, Outlook or Apple Calendar. Set it up · Dismiss". Either click hides it for good (`docket:calhint:<uid>`; in the sample preview, memory only). Set it up opens Settings on the Google link.
+  - The feed address comes from Canvas's own profile (`/api/v1/users/self/profile`, same-origin). It's used only if it is https on this Canvas host with a `/feeds/calendars/<name>.ics` path, with no query, fragment or userinfo. Otherwise the whole feature hides. Docket never fetches the feed, and it leaves Canvas only when the student clicks a calendar. No new permissions. The tour's Settings stop mentions it. Dev: `?feed=none`.
+- Checks:
+  - Tests 233/233 (231 before). `test/calendar.test.js` covers the checker (other host, look-alike host, http, `javascript:`, `webcal:`, other path, `..`, non-.ics, query, fragment, userinfo, relative, non-strings) and the three link builders.
+  - ui-designer: checks 1, 3 and 5 PASS. Slop 1→1, no must-fix.
+  - qa-expert: checks 1-4 PASS. Two minor issues, both fixed: a failed profile read hid the feature for the rest of the page, and user B in the same tab didn't see the tip after user A dismissed it. One nit not taken: the menu's fixed 20em text width at 500px. It matches the menu's other sections.
+  - a11y: native links and buttons; Dismiss announces and moves focus to the map. Not checked with a screen reader.
+  - src: 2323 → 2340 lines (still over the cap).
+- Screens: docs/screens/iter-81-light.png (tip under the map), iter-81-settings-light.png, iter-81-settings-dark.png, iter-81-settings-narrow.png, iter-81-dark.png, iter-81-narrow.png (500px, the tip).
+- Decided without Josh:
+  - Copy link copies the `webcal://` address, since it works in Apple Calendar and most others.
+  - The calendar links stay in the sample preview, because the feed is the real student's.
+  - The builder saved its files with CRLF line endings, so I converted them back to LF before committing.
+  - The roles ran as general-purpose agents given their role files. I did the fix round directly. Manifest 0.2.73 → 0.2.74.
+  - Store screenshots now show the tip line wherever they show the map. They weren't retaken this run.
+- **Josh, please try:** the Google Calendar link on your real account (Settings → Google Calendar). Runs never sign in to Google or Outlook, so the subscribe step itself is untested.
+- Next candidates: the src simplification pass (2340 lines, over the cap); Count and view trust.
+- Josh's queue: items 1 to 18 have all shipped.

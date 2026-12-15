@@ -32,7 +32,7 @@
 
   function mount(host, opts) {
     let { load, setDone = async () => null, user = null, detail = null } = opts; // swapped while the sample week shows (demo)
-    const { css, cacheKey = 'docket:v1', now = () => new Date(), campus = null, clubs = null, clubs0 = null, sports = null, progreek = null, progress = null, chapters = null, imrec = null, imice = null, acad = null, remind = null, people = null, canvasSide = null, sample = null } = opts;
+    const { css, cacheKey = 'docket:v1', now = () => new Date(), campus = null, clubs = null, clubs0 = null, sports = null, progreek = null, progress = null, chapters = null, imrec = null, imice = null, acad = null, remind = null, people = null, canvasSide = null, sample = null, feed = null } = opts;
     host.dataset.theme = D.themeOf(host.dataset.theme || localStorage.getItem('docket:theme')); // Light unless picked in Settings (the dev page's ?theme= wins)
     const shadow = host.attachShadow({ mode: 'open' });
     // link added once: no restyle flash per render. The status span lives outside .app so re-renders never replace it (and re-announce).
@@ -45,7 +45,7 @@
     const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', at: 0, error: '', loading: true, saving: {}, saved: {},
       cev: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', cq: '', cshow: localStorage.getItem('docket:canvas-side') === '1', remind: false, keep: new Set(), badPh: new Set(badPh0), okPh: new Set(), people: [], pat: 0, popen: {}, copied: '', plans: {}, planKey: null, walk: null, weekAll: false, peek: null, view: 'all', skip: [], mday: '',
       cv: 'events', clq: '', cl: null, clerr: '', clload: false, ckind: '', cn: 30, copen: new Set(), gk: false, gkind: '', gsort: 'az', ch: null, cherr: '', chload: false,
-      acad: null, acadPick: null, sp: false, st: 'club', sem: '', set: false, cc: {}, cpk: null }; // set: the Settings menu is open; cc: course id -> colour (D.courseColors), cpk: the course whose colour picker is open; cv: the campus column's Events | Clubs; cl: the club list; gk: Greek life on, ch: its chapters; sp: Sports on, st: its tab, sem: picked semester // skip: "Not now" ids this session, in the order skipped
+      acad: null, acadPick: null, sp: false, st: 'club', sem: '', set: false, cc: {}, cpk: null, feed: null, calhint: false }; let feedFor = null; // feed: the checked Canvas calendar feed, read once per Canvas user (feedFor); calhint: its tip dismissed (the only record in the preview) // set: the Settings menu is open; cc: course id -> colour (D.courseColors), cpk: the course whose colour picker is open; cv: the campus column's Events | Clubs; cl: the club list; gk: Greek life on, ch: its chapters; sp: Sports on, st: its tab, sem: picked semester // skip: "Not now" ids this session, in the order skipped
     let det = new Map(); // Peek: item id -> null (loading), {d} or {err}; a new map on every load and sign-out
     // Reads one item's details into the map current when it starts, so an answer that lands after a refresh never fills the new map.
     const fetchDet = (it) => { const m = det; if (!detail || !D.detailUrl(it) || m.has(it.id)) return;
@@ -136,6 +136,7 @@
         const pk = state.peek && state.items.find((i) => i.id === state.peek); if (pk) fetchDet(pk); // the open Peek reads again
         const uid = user ? await user().catch(() => null) : null; if (g !== gen) return;
         state.uid = uid; // read every load: another login in this tab gets its own cache
+        if (feed && uid && feedFor !== uid) { feedFor = uid; state.feed = null; state.calhint = false; feed().then((f) => { if (feedFor === uid) { state.feed = f; render(); } }, () => { if (feedFor === uid) feedFor = null; }); } // a failed read tries again on the next load
         withOwn(); loadPlans();
         saveCache();
         await seenBaseline().catch(() => {}); if (g !== gen) return; // storage full or blocked: just no "since" line
@@ -143,7 +144,7 @@
         refreshPeople();
       } catch (e) {
         if (g !== gen) return;
-        if (e.status === 401) { det = new Map(); sessionStorage.removeItem(cacheKey); sessionStorage.removeItem('docket:people'); state.people = []; state.pat = 0; state.items = []; state.at = 0; state.uid = null; state.spans = null; loadPlans(); if (state.remind) remind?.push([], null); } // signed out: drop the old login's list and reminders
+        if (e.status === 401) { det = new Map(); sessionStorage.removeItem(cacheKey); sessionStorage.removeItem('docket:people'); state.people = []; state.pat = 0; state.items = []; state.at = 0; state.uid = null; state.spans = null; state.feed = feedFor = null; loadPlans(); if (state.remind) remind?.push([], null); } // signed out: drop the old login's list and reminders
         state.loadErr = e; state.error = D.loadError(e, state.items.length > 0);
       }
       state.loading = false; render(); if (state.error || asked) say(state.error || 'List updated from Canvas');
@@ -454,6 +455,11 @@
       return rows.length ? `<section class="grades" aria-labelledby="dk-gr"><h3 id="dk-gr">Grades</h3><ul>${rows.map((r) => `<li style="--c:${esc(r.color)}"><a data-k="${esc(`gr:${r.id}`)}" href="${esc(`/courses/${encodeURIComponent(r.id)}/grades`)}">
         <span class="gt"><span class="gc">${esc(r.code)}</span> <span>${r.grade || r.pct ? `<b>${esc(r.grade || '')}</b> ${esc(r.pct)}` : 'Not shown'}</span></span>${r.fresh || r.last ? `<span class="gx">${r.fresh ? `<span class="gn">+${r.fresh} new</span> ` : ''}${esc(r.last)}</span>` : ''}</a>${userKey('colors') ? swatch(r) : ''}</li>`).join('')}</ul></section>` : '';
     }
+    // Your deadlines in your own calendar: subscribe links in Settings, and a one-time tip under the map. The feed leaves Canvas only on the student's click, to the calendar picked.
+    const calSet = (f = state.feed) => (f ? `<p>Put your deadlines in your calendar</p><div class="cal"><a href="${esc(D.googleCal(f))}" target="_blank" rel="noopener noreferrer" data-k="cal:g">Google Calendar</a><a href="${esc(D.outlookCal(f))}" target="_blank" rel="noopener noreferrer" data-k="cal:o">Outlook</a><a href="${esc(D.webcal(f))}" data-k="cal:w">Apple Calendar or other</a>
+      <button type="button" data-k="copy:cal" data-copy="${esc(D.webcal(f))}" aria-label="Copy the calendar link">${esc(state.copied.startsWith('cal|') ? state.copied.slice(4) : 'Copy link')}</button></div><p class="fine">Your calendar checks Canvas every few hours, so a date that just moved can take a while to show.</p><p class="fine">This link is private: anyone who has it can see your Canvas calendar.</p>` : '');
+    const tipKey = () => feedFor && `docket:calhint:${feedFor}`; // the real Canvas user's, read in the preview too but written only outside it
+    const calTip = () => (state.feed && !state.calhint && !(tipKey() && localStorage.getItem(tipKey())) ? '<p class="calhint">Your Canvas deadlines can also show in Google, Outlook or Apple Calendar. <button type="button" class="ics" data-act="cal-go">Set it up</button> <button type="button" class="ics" data-act="cal-x" aria-label="Dismiss the calendar tip">Dismiss</button></p>' : '');
     const utilHtml = (t, status) => `<div class="remind"><p><span><span class="status">${esc(status && !status.endsWith('…') ? `${status}.` : status)}</span>${state.demo ? '' : ` <button type="button" data-act="refresh" ${state.loading ? 'aria-disabled="true"' : ''}>Refresh</button>`}${canvasSide && !(state.error && !state.items.length) ? ` <button type="button" data-act="cside">${state.cshow ? 'Hide' : 'Show'} Canvas sidebar</button>` : ''}</span></p>${remindHtml(t)}</div>`;
     function remindHtml(t) {
       if (!remind || state.demo) return '';
@@ -555,13 +561,13 @@
           <div class="controls">
             <label class="find"><span class="sr">Search title or course</span><input type="search" data-act="q" value="${esc(state.q)}" placeholder="Search title or course" autocomplete="off" spellcheck="false"></label>
             <button type="button" data-act="settings" aria-expanded="${state.set}" aria-controls="dk-set">${GEAR}Settings</button>
-            <div class="set" id="dk-set" role="group" aria-label="Settings"${state.set ? '' : ' hidden'}><p id="dk-set-h">Theme</p>${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']].map(([k, l]) => `<label><input type="radio" name="theme" value="${k}" data-k="theme:${k}"${host.dataset.theme === k ? ' checked' : ''}> ${l}</label>`).join('')}${sample ? `<p>Preview</p><button type="button" data-act="demo">${state.demo ? 'Back to my Canvas' : 'Preview a busy week'}</button>` : ''}<p>Tour</p><button type="button" data-act="tour">Show the tour again</button></div>
+            <div class="set" id="dk-set" role="group" aria-label="Settings"${state.set ? '' : ' hidden'}><p id="dk-set-h">Theme</p>${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']].map(([k, l]) => `<label><input type="radio" name="theme" value="${k}" data-k="theme:${k}"${host.dataset.theme === k ? ' checked' : ''}> ${l}</label>`).join('')}${calSet()}${sample ? `<p>Preview</p><button type="button" data-act="demo">${state.demo ? 'Back to my Canvas' : 'Preview a busy week'}</button>` : ''}<p>Tour</p><button type="button" data-act="tour">Show the tour again</button></div>
           </div>
         </header>
         ${state.demo ? '<section class="demo" aria-label="Sample data"><p><b>Sample data, nothing here is yours.</b> A made-up busy week. Ticks and plans here aren\'t saved or sent to Canvas.</p><button type="button" data-act="demo-off">Back to my Canvas</button></section>' : ''}
         <div class="cols">${peekHtml(t)}<div class="work">
         ${state.error ? `<p class="error">${esc(state.error)}</p>` : ''}
-        ${state.error && !state.items.length ? '' : `${brkHtml}${br && !state.course && !ol.length ? '' : `<p class="sum">${sentence}</p>`}${listed ? gradesHtml(cs, t) : ''}${listed ? todayHtml(dp, t) : ''}${card}${listed ? mapHtml(ds, t) : ''}${finHtml(cs, t, fall && D.dateOf(D.ymdDate(fall.row.at(-1).day)), plan)}
+        ${state.error && !state.items.length ? '' : `${brkHtml}${br && !state.course && !ol.length ? '' : `<p class="sum">${sentence}</p>`}${listed ? gradesHtml(cs, t) : ''}${listed ? todayHtml(dp, t) : ''}${card}${listed ? mapHtml(ds, t) + calTip() : ''}${finHtml(cs, t, fall && D.dateOf(D.ymdDate(fall.row.at(-1).day)), plan)}
         ${walkHtml(t)}
         ${state.at ? tabHtml : ''}
         ${state.mpartial ? '<p class="note">Some overdue work couldn\'t load. Refresh to try again.</p>' : ''}`}
@@ -701,8 +707,8 @@
       if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || el.isContentEditable || /^(TEXTAREA|SELECT)$/.test(el.tagName) || (el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit)$/.test(el.type))) return; // a focused checkbox isn't typing
       e.preventDefault(); by('act', 'q').focus();
     });
-    document.addEventListener('click', (e) => { const p = e.composedPath(), gear = p.some((n) => n.dataset?.act === 'settings'); // the gear toggles; a click off the open menu closes it
-      if (gear || (state.set && !p.some((n) => n.id === 'dk-set'))) { state.set = gear && !state.set; render(); } });
+    document.addEventListener('click', (e) => { const p = e.composedPath(), gear = p.some((n) => n.dataset?.act === 'settings'), keep = p.some((n) => n.id === 'dk-set' || n.dataset?.act === 'cal-go'); // the gear toggles; a click off the open menu closes it
+      if (gear || (state.set && !keep)) { state.set = gear && !state.set; render(); } });
     // While searching every group is forced open; don't let that overwrite the student's own open/closed choice.
     shadow.addEventListener('toggle', (e) => { if (e.target.dataset?.key && !state.q.trim()) state.open[e.target.dataset.key] = e.target.open; if (e.target.dataset?.pc) state.popen[e.target.dataset.pc] = e.target.open;
       if (e.target.dataset?.fold) localStorage.setItem(`docket:open-${e.target.dataset.fold}`, e.target.open ? '1' : ''); }, true);
@@ -722,6 +728,8 @@
       if (act.startsWith('view-')) view(act.slice(5));
       if (act === 'cside') { state.cshow = !state.cshow; try { localStorage.setItem('docket:canvas-side', state.cshow ? '1' : ''); } catch { /* storage blocked: this page only */ } render(); }
       if (act.startsWith('demo')) demoMode(!state.demo);
+      if (act === 'cal-go' || act === 'cal-x') { state.calhint = true; try { if (!state.demo && tipKey()) localStorage.setItem(tipKey(), '1'); } catch { /* storage full: gone for this page */ }
+        if (act === 'cal-go') state.set = true; render(); if (act === 'cal-go') by('k', 'cal:g')?.focus(); else { say('Calendar tip dismissed'); shadow.querySelector('.map li:last-child button')?.focus({ preventScroll: true }); } }
       if (act === 'tour') { state.set = false; render(); tourGo(0); } // Settings: from the first stop
       if (act === 'tour-next' || act === 'tour-back') tourGo(tourAt + (act === 'tour-next' ? 1 : -1), act === 'tour-next' ? 1 : -1);
       if (act === 'tour-skip') tourEnd();
