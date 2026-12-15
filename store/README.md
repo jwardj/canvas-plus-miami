@@ -5,7 +5,7 @@ Everything needed to submit Canvas+ for Miami. Runs keep this file true to what 
 ## Josh's steps (about 20 minutes)
 
 1. **Developer account (once).** Go to https://chrome.google.com/webstore/devconsole, sign in with the Google account you want to publish under, and pay the one-time $5 registration fee. Choose "non-trader" (a free student project).
-2. **Privacy policy URL.** The store needs a public link. Easiest: paste `store/privacy.html` into a Google Doc, fill in your contact email at the bottom, then File > Share > Publish to web, and copy the link.
+2. **Privacy policy URL.** Done: https://docs.google.com/document/d/1XuOJ4tyL6eYOl6QyDCQykLF82mDZSaa3iE4xcP6N6z8/view (a Google Doc in your Miami Drive, anyone with the link can view).
 3. **Build the zip.** In PowerShell from the `docket` folder: `powershell -File scripts/pack.ps1`. It makes `dist/docket-<version>.zip`.
 4. **Upload.** In the dashboard: Add new item > upload the zip.
 5. **Store listing tab.** Paste the fields under "Listing" below. Icon: `src/icon.png` (128x128). Screenshots, in this order: `store/screen-1.png` (work and campus column), `screen-2` (the work list), `screen-3` (Peek), `screen-4` (dark), `screen-5` (campus search); all 1280x800, synthetic data. Small promo tile: `store/promo-440x280.png`.
