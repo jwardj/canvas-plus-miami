@@ -64,13 +64,12 @@ test('list: window, over events, repeats, and duplicates across calendars', () =
 
 test('load: one calendar failing still returns the other', async () => {
   const f = F.campus(now);
-  const fetchFn = async (u) => (u.startsWith(C.LOCALIST) && u !== C.DATES
+  const fetchFn = async (u) => (u.startsWith(C.LOCALIST)
     ? { ok: true, json: async () => f.localist }
     : { ok: false, status: 503 });
   const r = await C.load(fetchFn, now);
   assert.equal(r.partial, 'Miami Central');
   assert.ok(r.events.length > 0 && r.events.every((e) => e.src === 'mu'));
-  assert.deepEqual(r.dates, []); // the academic calendar failing hides the dates, nothing else
   await assert.rejects(C.load(async () => ({ ok: false, status: 500 }), now));
 });
 
@@ -211,43 +210,6 @@ test('saved all-day repeat stays saved on its later days (each day has its own i
   assert.deepEqual(C.fromSaved(stored, new Date(2026, 11, 14, 9)), [], 'gone after its last day');
 });
 
-test('dates: daily repeats fold into a range; past, over-30-days and extras dropped; titles stay data', async () => {
-  const f = F.campus(now), raw = C.fromLocalist(f.provost);
-  const d = C.dates(raw, now, 5);
-  assert.deepEqual(d.map((e) => e.title), ['Final Exam Week', 'Fall Commencement Ceremony', 'Winter Break for Students']);
-  const exam = d[0], s = new Date(exam.start), e = new Date(exam.end);
-  assert.equal(exam.allDay, true);
-  assert.equal(Math.round((e - s) / 864e5), 3);
-  assert.equal(d[1].allDay, false); // timed: keeps its time and end
-  assert.equal(new Date(d[1].start).getHours(), 15);
-  assert.deepEqual(C.dates(d, now, 5), d); // re-run on saved output
-  assert.equal(C.dates(raw, now).length, 3);
-  assert.equal(C.dates(raw, now, 1).length, 1);
-  const far = new Date(+now + 31 * 864e5).toISOString();
-  assert.deepEqual(C.dates([{ id: 'x', title: 'Spring Classes Begin', start: far, allDay: true }], now), []);
-  const [x] = C.dates([{ id: 'y', title: '<script>alert(1)</script>', start: now.toISOString(), allDay: false, url: 'javascript:alert(1)' }], now);
-  assert.equal(x.title, '<script>alert(1)</script>');
-  assert.equal(x.url, null);
-  // separate runs of one title stay apart; a timed and an all-day of one title stay apart; a finished timed one goes
-  const day = (k, h = 0) => { const x = new Date(now); x.setHours(h, 0, 0, 0); x.setDate(x.getDate() + k); return x.toISOString(); };
-  const closed = C.dates(['a', 'b', 'c'].map((id, i) => ({ id, title: 'University Closed', start: day([1, 2, 9][i]), allDay: true })), now, 5);
-  assert.deepEqual(closed.map((g) => [new Date(g.start).getDate(), g.end && new Date(g.end).getDate()]), [[new Date(day(1)).getDate(), new Date(day(2)).getDate()], [new Date(day(9)).getDate(), null]]);
-  assert.equal(C.dates([{ id: 'a', title: 'Commencement', start: day(1), allDay: true }, { id: 'b', title: 'Commencement', start: day(1, 10), allDay: false }], now, 5).length, 2);
-  const at10 = new Date(day(0, 10)), past = C.dates([{ id: 'p', title: 'Breakfast', start: day(0, 8), end: day(0, 9), allDay: false }], at10);
-  assert.deepEqual(past, []);
-  // load keeps every event; the dates shown are taken out of the day's events at render (notDates)
-  const both = (dates) => C.load(async (u) => (u === C.DATES ? (dates ? { ok: true, json: async () => f.provost } : { ok: false, status: 503 }) : u.startsWith(C.LOCALIST) ? { ok: true, json: async () => ({ events: [...f.localist.events, ...f.provost.events] }) } : { ok: true, text: async () => f.ics }), now);
-  const r = await both(true);
-  assert.equal(r.dates.length, 3);
-  const shown = C.list(C.notDates(r.events, C.dates(r.dates, now)), now, 7);
-  assert.ok(!shown.some((e) => /Final Exam|Commencement/.test(e.title)));
-  assert.ok(shown.some((e) => e.title === 'Winter Jazz Ensemble Concert'), 'other events stay');
-  // the dates feed failing (or cached apart) doesn't make those events vanish
-  const r2 = await both(false);
-  assert.deepEqual(r2.dates, []);
-  assert.ok(C.list(C.notDates(r2.events, C.dates(r2.dates, now)), now, 7).some((e) => e.title === 'Fall Commencement Ceremony'));
-});
-
 test('photo: only https on Localist\'s image server, /huge/ swapped for /big/', () => {
   const ok = 'https://localist-images.azureedge.net/photos/123/huge/abc.jpg';
   assert.equal(C.photo(ok), 'https://localist-images.azureedge.net/photos/123/big/abc.jpg');
@@ -281,30 +243,63 @@ test('thumb: square_300 only from Localist\'s image server; match: title, club o
   assert.deepEqual(C.standouts(evs, 3, new Set(['q'])).map((x) => x.id), ['a', 'd', 'e']);
 });
 
-test('notDates: drops events a shown Miami date covers (same id, or same title on its days), keeps the rest', () => {
-  const day = (k, h = 0) => { const x = new Date(now); x.setHours(h, 0, 0, 0); x.setDate(x.getDate() + k); return x.toISOString(); };
-  const ds = [{ id: 'mu:1', title: 'Final Exam Week', start: day(0), end: day(3), allDay: true }, { id: 'mu:9', title: 'Commencement', start: day(2, 15), end: null, allDay: false }];
-  const evs = [{ id: 'mu:2', title: 'Final exam week', start: day(2) }, { id: 'mu:3', title: 'Final Exam Week', start: day(5) },
-    { id: 'mu:9', title: 'Commencement (renamed)', start: day(2, 15) }, { id: 'mc:1', title: 'Jazz', start: day(1, 19) }];
-  assert.deepEqual(C.notDates(evs, ds).map((e) => e.id), ['mu:3', 'mc:1']);
-  assert.equal(C.notDates(evs, []).length, 4);
-  assert.deepEqual(C.notDates(null, ds), []);
+test('examWeek: Miami\'s full-term final exam week on today, from the calendar page; missing data never counts', () => {
+  const terms = C.acad(F.acadPage()), at = (d) => new Date(`${d}T12:00`);
+  assert.deepEqual(['2026-12-06', '2026-12-07', '2026-12-11', '2026-12-12', '2027-05-14'].map((d) => C.examWeek(terms, at(d))), [false, true, true, false, true]);
+  assert.equal(C.examWeek(terms, at('2027-03-15')), false); // T's exam week is a part of term, not Miami's
+  assert.equal(C.examWeek(null, at('2026-12-08')), false);
 });
 
-test('examWeek: Miami\'s final exam week on today, from the full dates list; "No class: exam week" never counts', () => {
-  const day = (k) => { const x = new Date(now); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() + k); return x.toISOString(); };
-  const wk = (title, a, b) => ({ id: title, title, start: day(a), end: day(b), allDay: true });
-  const early = ['Reading Day', 'Commencement', 'University Closed'].map((t, i) => wk(t, -3 + i, 2)); // three earlier dates, still running: past the band's 3-entry cut
-  assert.equal(C.examWeek([...early, wk('Final Exam Week', 0, 3)], now), true);
-  assert.equal(C.dates([...early, wk('Final Exam Week', 0, 3)], now).some((d) => /exam week/i.test(d.title)), false); // the band's 3 would miss it
-  assert.equal(C.examWeek([wk('Finals week', -2, 0)], now), true); // last day
-  assert.equal(C.examWeek([wk('Final Exam Week', 1, 4)], now), false); // not yet
-  assert.equal(C.examWeek([wk('No class: exam week', -1, 3)], now), false);
-  assert.equal(C.examWeek([wk('No classes - finals week', -1, 3)], now), false);
-  assert.equal(C.examWeek([{ ...wk('Final Exam Week', 0, 0), allDay: false }], now), false); // a timed talk named that isn't the week
-  assert.equal(C.examWeek(C.fromLocalist(F.campus(now).provost), now), true); // fixture: exam week starts today
-  for (const t of ['Final Exam Week - no classes', 'Finals Week (No Classes)', 'Final Exams Week']) assert.equal(C.examWeek([wk(t, -1, 3)], now), true, t);
-  assert.equal(C.examWeek([], now), false);
+// Break mode (Dec 2026 on the fixture page: fall finals end Fri Dec 11, Winter Term Sat Jan 2 to Fri Jan 22, Spring from Mon Jan 25).
+test('brk: on break between fall finals and the next first class, with the next terms and their counts', () => {
+  const terms = C.acad(F.acadPage()), at = (d) => new Date(`${d}T12:00`);
+  assert.deepEqual(C.brk(terms, at('2026-12-14')), { head: "Fall semester's done. Enjoy the break.",
+    next: ['Winter Term starts Sat, Jan 2 (19 days)', 'Spring semester starts Mon, Jan 25 (42 days)'], till: '2027-01-25', terms: ['Winter 2027', 'Spring 2027'] });
+  assert.equal(C.brk(terms, at('2026-12-12')).next[0], 'Winter Term starts Sat, Jan 2 (21 days)'); // the day after the last final
+  assert.equal(C.brk(terms, at('2027-01-24')).next[0], 'Spring semester starts Mon, Jan 25 (tomorrow)');
+  assert.deepEqual(C.brk(terms, at('2027-01-02')).next, ['Spring semester starts Mon, Jan 25 (23 days)']); // Winter Term without a winter course is still break
+});
+
+test('brk: not on break in term, in finals week, on the boundary days, while Canvas finals remain, or without the calendar', () => {
+  const terms = C.acad(F.acadPage()), at = (d) => new Date(`${d}T12:00`);
+  for (const d of ['2026-10-01', '2026-12-07', '2026-12-09', '2026-12-11', '2027-01-25', '2027-03-01']) assert.equal(C.brk(terms, at(d)), null, d); // Dec 11: last final; Jan 25: first class
+  assert.equal(C.brk(terms, at('2026-12-14'), [], true), null); // the student's own finals are still on Canvas
+  for (const t of [null, undefined, [], C.acad('<p>moved</p>')]) assert.equal(C.brk(t, at('2026-12-14')), null);
+  assert.equal(C.brk(terms, at('2027-05-20')), null); // no next term on the page yet
+});
+
+test('brk: a student with next-term courses gets that term only; a winter course makes Winter Term count', () => {
+  const terms = C.acad(F.acadPage()), at = (d) => new Date(`${d}T12:00`), spring = ['2027-01-25T05:00:00Z', '2027-05-15T03:59:00Z'], winter = ['2027-01-02T05:00:00Z', '2027-01-23T04:59:00Z'];
+  assert.deepEqual(C.brk(terms, at('2026-12-14'), [spring]).next, ['Spring semester starts Mon, Jan 25 (42 days)']);
+  assert.deepEqual(C.brk(terms, at('2026-12-14'), [winter, spring]).next, ['Winter Term starts Sat, Jan 2 (19 days)']);
+  assert.equal(C.brk(terms, at('2027-01-02'), [winter]), null); // first day of the student's Winter Term
+  assert.equal(C.brk(terms, at('2027-01-23'), [winter]).head, "Winter Term's done. Rest up before spring.");
+  assert.equal(C.brk(terms, at('2027-01-23')).head, "Fall semester's done. Enjoy the break."); // no winter course: fall was the last term
+});
+
+test('brk (qa77): August keeps spring as the ended term; no counting term ahead is null; an unknown end never ends; dates from course data', () => {
+  const t = (kind, y, from, to, keys = []) => ({ id: `${kind} ${y}`, kind, keys, parts: [{ code: '', span: 'Full term', begin: [from, null], ...(to ? { exams: [to, null] } : {}) }] });
+  const both = [t('Spring', 2027, '2027-01-25', '2027-05-14'), t('Summer', 2027, '2027-05-24', '2027-08-06'), t('Fall', 2027, '2027-08-23', '2027-12-10')];
+  assert.deepEqual(C.brk(both, new Date(2027, 7, 10, 12)), { head: "Spring semester's done. Enjoy the summer.", next: ['Fall semester starts Mon, Aug 23 (13 days)'], till: '2027-08-23', terms: ['Fall 2027'] });
+  const one = both.slice(0, 2); // only the 2026-2027 page: no Fall ahead
+  for (const d of [new Date(2027, 4, 20, 12), new Date(2027, 4, 25, 12), new Date(2027, 6, 31, 12)]) assert.equal(C.brk(one, d), null, String(d));
+  const noEnd = [t('Fall', 2026, '2026-08-24', null), t('Spring', 2027, '2027-01-25', '2027-05-14')];
+  assert.equal(C.brk(noEnd, new Date(2026, 7, 26, 12)), null); // not done the day after its first class
+  assert.equal(C.brk(noEnd, new Date(2026, 11, 14, 12)), null); // no end known: never done
+  noEnd[0].keys.push({ d: ['2026-12-04', null], text: 'Classes end', at: '' });
+  assert.equal(C.brk(noEnd, new Date(2026, 11, 14, 12)).head, "Fall semester's done. Enjoy the break."); // the key dates' "Classes end"
+  assert.equal(C.brk(noEnd, new Date(2026, 11, 2, 12)), null);
+  const ds = C.acadDays(C.acad(F.acadPage()), new Set(['']), new Date(2026, 11, 14, 12)); // labels name the term unless the text does ("full-term" doesn't)
+  assert.equal(ds.find((e) => e.d === '2027-01-04').label, 'Winter 2027: last day to add or drop a full-term class online');
+  assert.equal(ds.find((e) => /Spring Semester invoice/.test(e.text)).label, 'Spring Semester invoice due');
+});
+
+test('brk: the line follows the term that ended (fall, spring, winter, summer)', () => {
+  const t = (kind, y, from, to) => ({ id: `${kind} ${y}`, kind, keys: [], parts: [{ code: '', span: 'Full term', begin: [from, null], exams: [to, null] }] });
+  const terms = [t('Spring', 2027, '2027-01-25', '2027-05-14'), t('Summer', 2027, '2027-05-24', '2027-08-06'), t('Fall', 2027, '2027-08-23', '2027-12-10')];
+  assert.deepEqual(C.brk(terms, new Date(2027, 4, 18, 12)), { head: "Spring semester's done. Enjoy the summer.", next: ['Summer term starts Mon, May 24 (6 days)', 'Fall semester starts Mon, Aug 23 (97 days)'], till: '2027-08-23', terms: ['Summer 2027', 'Fall 2027'] });
+  assert.equal(C.brk(terms, new Date(2027, 6, 1, 12)).head, "Spring semester's done. Enjoy the summer."); // summer term without a summer course
+  assert.equal(C.brk(terms, new Date(2027, 7, 10, 12), [['2027-05-24T04:00:00Z', '2027-08-07T03:59:00Z']]).head, "Summer term's done. Enjoy the time off before fall.");
 });
 
 test('https/fromSaved/fromCache: a non-string url (planted array) is dropped, not passed through', () => {
@@ -599,7 +594,7 @@ test('acad: key dates and part-of-term deadlines per term; a row without a code 
 test('acadDays: from today on, soonest first, each with its term; Full term and parts as ticked', () => {
   const terms = C.acad(F.acadPage()), jan20 = new Date(2027, 0, 20);
   const full = C.acadDays(terms, new Set(['']), jan20);
-  assert.deepEqual(full[0], { d: '2027-01-22', to: null, text: 'Classes end', at: '', code: '', term: 'Winter 2027' });
+  assert.deepEqual(full[0], { d: '2027-01-22', to: null, text: 'Classes end', at: '', code: '', term: 'Winter 2027', label: 'Winter 2027: classes end' });
   assert.ok(full.every((e) => (e.to || e.d) >= '2027-01-20'));
   assert.ok(full.some((e) => e.text === 'Last day to drop a full-semester class with a full refund' && e.d === '2027-01-29' && e.term === 'Spring 2027'));
   assert.ok(!full.some((e) => e.code));
@@ -628,7 +623,8 @@ test('acadAuto: a course whose Canvas dates match a part of term ticks it; acadO
   assert.deepEqual(C.acadUrls(new Date(2026, 11, 15)), u(2026));
   assert.deepEqual(C.acadUrls(new Date(2027, 2, 1)), u(2026));
   assert.deepEqual(C.acadUrls(new Date(2027, 6, 1)), u(2026)); // July: Summer 2027 is still on the old year's page
-  assert.deepEqual(C.acadUrls(new Date(2027, 7, 1)), u(2027));
+  assert.deepEqual(C.acadUrls(new Date(2027, 7, 1)), [...u(2027), `${C.ACAD}2026-2027.html`]); // August: last year's too, for break mode (spring just ended)
+  assert.deepEqual(C.acadUrls(new Date(2027, 8, 1)), u(2027));
   // qa76: a forged term id or an impossible day is dropped; a part already over never auto-ticks; today is Oxford's day, not the device's
   assert.deepEqual(C.acadOk([{ id: '(Fall 2026', kind: 'Fall', keys: [], parts: [] }, { id: 'Spring 2027', kind: 'Spring', keys: [{ d: ['2027-13-99'], text: 'x' }], parts: [] }]), [{ id: 'Spring 2027', kind: 'Spring', keys: [], parts: [] }]);
   const s105 = Object.values(D.courseMap(F.rawCourses)).map((c) => c.span).filter(Boolean);

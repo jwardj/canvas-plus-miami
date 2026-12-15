@@ -47,10 +47,13 @@ header [data-act="settings"] { display: inline-flex; align-items: center; justif
 /* Settings: a flat square panel under the gear, 1px rule and no shadow, like Peek. */
 .set { position: absolute; top: calc(100% + 8px); right: 0; z-index: 2; min-width: 12em; padding: 10px 14px; border: 1px solid var(--ink-2); background: var(--bg); color: var(--ink); }
 .set p { margin: 0 0 4px; font-weight: 700; }
-.set label { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; }
+.set label, .acad .chk { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; }
 header .set :focus-visible { outline-color: var(--focus); }
 
 .sum { margin: 14px 0; font: 400 27px/1.25 var(--serif); max-width: 30em; }
+/* Break mode: the headline's Georgia, the next terms in the finish line's serif, then the Miami dates before then; a rule sets it off from the work. */
+.brk { margin: 14px 0 18px; padding-bottom: 6px; border-bottom: 1px solid var(--rule); }
+.brk .sum { margin: 0 0 6px; }
 .sum .all { font-size: 15px; color: var(--ink-2); white-space: nowrap; }
 .sum .all button { border: 0; padding: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 /* The one big red button: open the next-up item. White on Miami Red is 6.0:1. The offset outline is Miami's. */
@@ -101,7 +104,7 @@ header .set :focus-visible { outline-color: var(--focus); }
 .error { margin: 14px 0 0; padding: 8px 12px; border-left: 3px solid var(--bad); font-size: 13px; }
 /* The finish line: a flat segment per course in its Canvas colour, filled by the share done. Pressed (course filter): a 2px ink underline (a border: it shows in forced colours). */
 .fl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin: -8px 0 4px; font-size: 13px; }
-.fl span { font: 400 17px/1.2 var(--serif); }
+.fl span, .brk .nx { font: 400 17px/1.2 var(--serif); }
 .fb { display: flex; gap: 3px; margin: 0 0 10px; }
 .fb button { flex: 1; min-width: 0; padding: 0 0 2px; border: 0; border-bottom: 2px solid transparent; font-size: 13px; color: var(--ink-2); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fb button:hover { color: var(--ink); border-bottom-color: transparent; } .fb button[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 700; }
@@ -189,11 +192,10 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 /* Miami dates: the next 3 as sentences (date line in gray), then the part-of-term ticks; a rule sets it off from the events below. */
 .events { margin: 0; }
 .acad { margin: 0 0 20px; padding-bottom: 16px; border-bottom: 1px solid var(--rule); }
-.acad li { padding: 4px 0; }
-.acad .at { display: block; font-weight: 600; }
+.acad li, .brk li { padding: 4px 0; }
+.acad .at, .brk .at { display: block; font-weight: 600; }
 .acad fieldset { margin: 8px 0 0; padding: 0; border: 0; font-size: 13px; }
 .acad legend { padding: 0 0 4px; font-weight: 700; color: var(--ink-2); }
-.acad .chk { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
 .kinds, .cdays { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 /* Chip rows (view tabs, campus filters and days, Plan the rest); the picked one is solid Miami Red (white on red 6.0:1). */
 :is(.tabs, .kinds, .cdays, .wb, .sem) button { font-size: 13px; padding: 4px 10px; background: var(--bg); }
@@ -264,7 +266,7 @@ button.ics[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
 .pk-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin: 0 0 16px; font-size: 13px; }
 .pk-open { padding: 6px 14px; border: 1px solid var(--ink-2); color: var(--ink); background: var(--bg); font-weight: 700; text-decoration: none; }
 .pk-open:hover { border-color: var(--ink); text-decoration: underline; }
-.peek h4, .grades h3 { margin: 0 0 4px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.peek h4, .grades h3, .brk h4 { margin: 0 0 4px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
 .ins { margin: 0 0 16px; overflow-wrap: anywhere; }
 .ins :is(p, ul, ol) { margin: 0 0 8px; } .ins ul { list-style: disc; padding-left: 20px; } .ins ol { list-style: decimal; padding-left: 20px; }
 .ins :is(h3, h4, h5, h6) { margin: 12px 0 4px; font-size: 15px; font-weight: 700; color: var(--ink); }

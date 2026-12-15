@@ -150,13 +150,14 @@ test('loadCanvas stays on this origin and survives an empty colors answer', asyn
     globalThis.fetch = async (u) => {
       calls.push(u);
       const planner = u.startsWith('/api/v1/planner/items');
-      const body = planner ? JSON.stringify(F(now)) : u.includes('/colors') ? colorsBody : JSON.stringify([{ id: 9, course_code: null, name: null }]);
+      const body = planner ? JSON.stringify(F(now)) : u.includes('/colors') ? colorsBody : JSON.stringify([{ id: 9, course_code: null, name: null }, ...(u.startsWith('/api/v1/courses') ? [{ id: 10, course_code: 'ECE 287 A SP27', start_at: '2027-01-25T05:00:00Z', end_at: '2027-05-15T03:59:00Z' }] : [])]);
       return { ok: true, status: 200, text: async () => body, headers: { get: () => (planner ? '<https://evil.example/api/v1/planner/items?page=2>; rel="next"' : null) } };
     };
     const its = await D.loadCanvas(now);
     assert.equal(its.length, F(now).length);
     assert.equal(calls.filter((u) => u.startsWith('/api/v1/planner/items')).length, 1);
     assert.ok(!calls.some((u) => u.includes('evil.example')));
+    assert.deepEqual(its.spans, [['2027-01-25T05:00:00Z', '2027-05-15T03:59:00Z']]); // a course with nothing listed still gives break mode its dates
   }
   delete globalThis.fetch;
 });
@@ -276,6 +277,7 @@ test('loadCanvas flags partial when missing_submissions fails, and only then', a
     };
     const its = await D.loadCanvas(now);
     assert.equal(its.partial, fail);
+    assert.deepEqual(its.spans, []);
     assert.equal(its.length, F(now).length);
   }
   delete globalThis.fetch;

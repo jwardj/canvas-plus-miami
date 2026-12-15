@@ -3,7 +3,6 @@
   const DAY = 864e5;
   const LOCALIST = 'https://events.miamioh.edu/api/2/events';
   const CENTRAL = 'https://miamicentral.miamioh.edu/ical/miamioh/ical_miamioh.ics';
-  const DATES = 'https://events.miamioh.edu/api/2/events?group_id=31272005967183&days=60&pp=100'; // the Provost's academic calendar
   const https = (u) => (typeof u === 'string' && /^https:\/\/[^/\\]/i.test(u) ? u : null); // links open off Canvas, so only plain https
   // Event photos: only Localist's image server, over https (Canvas pages load it, so nothing else). "/huge/" is ~10x "/big/".
   const PHOTOS = 'https://localist-images.azureedge.net';
@@ -127,30 +126,10 @@
     return out;
   }
 
-  // Academic dates: a daily all-day repeat folds into one range; not over, starting within 30 days. Idempotent (ui re-runs it on saved output).
-  function dates(events, now, n = 3) {
-    const today = startOfDay(now), until = +today + 30 * DAY, open = new Map(), out = [];
-    const evs = (events || []).map((e) => ({ e, s: new Date(e.start) })).filter(({ e, s }) => e.title && !isNaN(s)).sort((a, b) => a.s - b.s);
-    for (const { e, s } of evs) {
-      const last = e.allDay ? new Date(e.end || e.start) : new Date(e.end || +s + 36e5);
-      if (isNaN(last)) continue;
-      const k = `${norm(e.title)}|${!!e.allDay}`, g = open.get(k);
-      // extend only a run of consecutive days: "University Closed" Dec 24-25 and Jan 1 stay two entries
-      if (g && e.allDay && startOfDay(s) - startOfDay(g.last) <= DAY + 36e5) { if (last > g.last) g.last = last; continue; }
-      const ng = { id: e.id, title: e.title, s, last, allDay: !!e.allDay, url: https(e.url) };
-      open.set(k, ng); out.push(ng);
-    }
-    return out.filter((g) => (g.allDay ? g.last >= today : g.last >= now) && +g.s < until).slice(0, n)
-      .map((g) => ({ id: g.id, title: g.title, start: iso(g.s), end: g.allDay ? (+startOfDay(g.last) > +startOfDay(g.s) ? iso(g.last) : null) : iso(g.last), allDay: g.allDay, url: g.url }));
-  }
-  // Miami's exam week is on today: an all-day "Final Exam Week" / "Finals week" range from the full dates list, never "No class: exam week".
-  const examWeek = (ds, now) => dates(ds, now, Infinity).some((d) => d.allDay && /\b(final )?exams? week\b|\bfinals week\b/i.test(d.title) && !/^\s*no[-\s]+class/i.test(d.title)
-    && +startOfDay(new Date(d.start)) <= +now && +now < +startOfDay(new Date(d.end || d.start)) + DAY);
-
   async function load(fetchFn, now = new Date()) {
     const from = startOfDay(now), to = new Date(+from + 15 * DAY);
     const get = async (u) => { const r = await fetchFn(u, { credentials: 'omit', referrerPolicy: 'no-referrer' }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r; };
-    const [mu, mc, pv] = await Promise.allSettled([
+    const [mu, mc] = await Promise.allSettled([
       (async () => {
         const out = [];
         for (let p = 1; p <= 5; p++) { // 100 per page; a busy semester week is a few hundred instances
@@ -161,12 +140,10 @@
         return out;
       })(),
       get(CENTRAL).then((r) => r.text()).then((t) => fromIcs(t, from, to)),
-      get(DATES).then((r) => r.json()).then(fromLocalist), // optional: failing just hides the dates
     ]);
     if (mu.status === 'rejected' && mc.status === 'rejected') throw new Error(String(mu.reason?.message || mu.reason));
     return {
-      events: [...(mu.value || []), ...(mc.value || [])], // Miami dates are taken out at render (notDates), so they survive a failed dates feed
-      dates: dates(pv.value, now, Infinity), // all of them: examWeek reads the full list, the band shows 3
+      events: [...(mu.value || []), ...(mc.value || [])],
       partial: mu.status === 'rejected' ? "Miami's events calendar" : mc.status === 'rejected' ? 'Miami Central' : '',
     };
   }
@@ -192,9 +169,6 @@
   const savedCopy = (e) => ({ id: e.id, key: savedKey(e), until: e.more ? iso(new Date(+startOfDay(new Date(e.start)) + (e.more + 1) * DAY - 1)) : null, title: e.title, start: iso(new Date(e.start)), end: e.end ? iso(new Date(e.end)) : null, allDay: !!e.allDay,
     url: https(e.url), org: e.org || '', place: e.place || '', kinds: e.kinds || [] });
   const withSaved = (feed, saved) => { const ids = new Set((feed || []).map((e) => e.id)); return [...(feed || []), ...saved.filter((e) => !ids.has(e.id))]; };
-  const day0 = (v) => +startOfDay(new Date(v));
-  const notDates = (events, ds) => (events || []).filter((e) => !(ds || []).some((d) => d.id === e.id
-    || (norm(d.title) === norm(e.title) && day0(e.start) >= day0(d.start) && day0(e.start) <= day0(d.end || d.start))));
   // One event (as list() returns it) as an RFC 5545 file for the student's own calendar app; a repeat holds its first date. Nothing is sent.
   const txt = (s) => String(s).replace(/[\\;,]/g, '\\$&').replace(/\r\n|[\r\n]/g, '\\n');
   const utc = (d) => d.toISOString().replace(/[-:]|\.\d{3}/g, '');
@@ -361,7 +335,7 @@
 
   // Miami's academic calendar (public year pages): each term's key dates and its part-of-term deadlines table. Dates are Oxford days, 'yyyy-mm-dd'.
   const ACAD = 'https://miamioh.edu/academic-programs/academic-calendar/';
-  const acadUrls = (now) => { const y = now.getFullYear() - (now.getMonth() < 7); return [`${ACAD}${y}-${y + 1}.html`, `${ACAD}${y + 1}-${y + 2}.html`, `${ACAD}future-calendars/${y + 1}-${y + 2}.html`]; }; // this year (from August: summer is on the old year's page) and the next, wherever Miami keeps it
+  const acadUrls = (now) => { const y = now.getFullYear() - (now.getMonth() < 7); return [`${ACAD}${y}-${y + 1}.html`, `${ACAD}${y + 1}-${y + 2}.html`, `${ACAD}future-calendars/${y + 1}-${y + 2}.html`, ...(now.getMonth() === 7 ? [`${ACAD}${y - 1}-${y}.html`] : [])]; }; // this year (from August: summer is on the old year's page) and the next, wherever Miami keeps it; in August also last year's, so break mode knows spring ended
   const COLS = [['begin', /classes begin/i], ['add', /web register/i], ['drop', /without a grade/i], ['w', /with\s*"?w"?/i], ['last', /last possible day/i], ['exams', /final exam/i]];
   const ymdOf = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
   // "Mon<br/>Jan 25", "Mon–Fri<br/>May 10–14", "Tue–Mon<br/>Oct 27–Nov 2" -> [from, to]; "See syllabus" -> null. yr(month): the year that month falls in.
@@ -414,7 +388,7 @@
   function acadDays(terms, on, now) {
     const today = oxDay(now), seen = new Set(), out = [];
     let t; // the term each line belongs to (Winter 2027), for lines that don't name it
-    const add = (d, text, at = '', code = '') => { const k = `${d[0]}|${text.toLowerCase()}`; if ((d[1] || d[0]) >= today && !seen.has(k)) { seen.add(k); out.push({ d: d[0], to: d[1], text, at, code, term: t.id }); } };
+    const add = (d, text, at = '', code = '') => { const k = `${d[0]}|${text.toLowerCase()}`; if ((d[1] || d[0]) >= today && !seen.has(k)) { seen.add(k); out.push({ d: d[0], to: d[1], text, at, code, term: t.id, label: new RegExp(`\\b${t.kind}\\b`, 'i').test(text) ? text : `${t.id}: ${text[0].toLowerCase()}${text.slice(1)}` }); } }; // label: the term named unless the text does ("full-term" doesn't)
     for (t of terms || []) {
       const full = t.kind === 'Fall' || t.kind === 'Spring' ? 'full-semester' : 'full-term';
       for (const k of t.keys) if (on.has('') || !/full-(semester|term)/i.test(k.text)) add(k.d, k.text, k.at);
@@ -429,9 +403,25 @@
   // Parts of term a course's Canvas dates match (start within 3 days of the part's first class, end within 3 days before to 14 after its last): ticked for the student.
   const acadAuto = (terms, spans, now) => { const today = now ? oxDay(now) : ''; const day = (s) => +new Date(`${String(s).slice(0, 10)}T12:00`), near = (a, b, lo, hi) => a - b >= lo * DAY && a - b <= hi * DAY;
     return new Set((terms || []).flatMap((t) => t.parts.filter((p) => p.code && p.last && (p.last[1] || p.last[0]) >= today && (spans || []).some(([s, e]) => near(day(s), day(p.begin[0]), -3, 3) && near(day(e), day(p.last[0]), -3, 14))).map((p) => p.code))); };
+  // Miami's final exam week is on today (Oxford): a term's full-term exam days on the calendar page.
+  const examWeek = (terms, now) => (terms || []).some((t) => t.parts.some((p) => !p.code && p.exams && p.exams[0] <= oxDay(now) && oxDay(now) <= (p.exams[1] || p.exams[0])));
+  // Break mode: Oxford's today is after a term's last exam (or class) day and before the next term's first class. Winter and Summer only count once a Canvas course
+  // (spans: start, end) starts with them. The next term a course starts in is listed, else the terms up to the next one that counts (none ahead: null). A term ends
+  // on its last exam or class day, else its "Classes end" date; with none known it never ends. finals: the student's finals are still on Canvas. till, terms: what's listed.
+  const TERM = { Fall: ['Fall semester', 'Enjoy the break.'], Spring: ['Spring semester', 'Enjoy the summer.'], Winter: ['Winter Term', 'Rest up before spring.'], Summer: ['Summer term', 'Enjoy the time off before fall.'] }, noon = (d) => Date.parse(`${String(d).slice(0, 10)}T12:00Z`);
+  function brk(terms, now, spans = [], finals = false) {
+    const today = oxDay(now), end = (p) => (p.exams || p.last)?.filter(Boolean).at(-1);
+    const ts = (terms || []).filter((t) => t.parts.length).map((t) => ({ id: t.id, kind: t.kind, from: t.parts.map((p) => p.begin[0]).sort()[0], to: t.parts.map(end).filter(Boolean).sort().at(-1) || t.keys.find((k) => /^classes end/i.test(k.text))?.d[0] || null })).sort((a, b) => (a.from < b.from ? -1 : 1));
+    const takes = (x) => spans.some(([s]) => Math.abs(noon(s) - noon(x.from)) <= 3 * DAY), counts = (x) => x.kind === 'Fall' || x.kind === 'Spring' || takes(x);
+    const ahead = ts.filter((x) => x.from > today), mine = ahead.find(takes), i = ahead.findIndex(counts), next = mine ? [mine] : i < 0 ? [] : ahead.slice(0, i + 1);
+    const done = ts.filter((x) => x.to && x.to < today && counts(x)).sort((a, b) => (a.to < b.to ? -1 : 1)).at(-1);
+    if (finals || !done || !next.length || ts.some((x) => x.from <= today && (!x.to || today <= x.to) && counts(x))) return null;
+    const day = (d) => new Date(noon(d)).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }), n = (d) => Math.round((noon(d) - noon(today)) / DAY);
+    return { head: `${TERM[done.kind][0]}'s done. ${TERM[done.kind][1]}`, next: next.map((x) => `${TERM[x.kind][0]} starts ${day(x.from)} (${n(x.from) === 1 ? 'tomorrow' : `${n(x.from)} days`})`), till: next.at(-1).from, terms: next.map((x) => x.id) };
+  }
 
-  const api = { ACAD, acadUrls, acad, acadOk: listOk(term), acadDays, acadAuto, sportTags, IM_REC, IM_ICE, IML, CLUB_SPORTS, semOf, imOk: listOk(im), imRec, imIce, regOpen,
-    LOCALIST, DATES, MC, CLUBS, CLUBS0, SPORTS, PRO_GREEK, byId, dirAge, mbText, CLUB_KINDS: CLUB_KINDS.map(([k]) => k), clubs, clubsOk: listOk(club), findClubs, nextMeeting, CHAPTERS, GREEK, chapters, chaptersOk: listOk(chapter), proGreek, findGreek, dates, examWeek, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, thumb, match, standouts, phSeen, phSkip, phFail, notDates, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
+  const api = { ACAD, acadUrls, acad, acadOk: listOk(term), acadDays, acadAuto, brk, sportTags, IM_REC, IM_ICE, IML, CLUB_SPORTS, semOf, imOk: listOk(im), imRec, imIce, regOpen,
+    LOCALIST, MC, CLUBS, CLUBS0, SPORTS, PRO_GREEK, byId, dirAge, mbText, CLUB_KINDS: CLUB_KINDS.map(([k]) => k), clubs, clubsOk: listOk(club), findClubs, nextMeeting, CHAPTERS, GREEK, chapters, chaptersOk: listOk(chapter), proGreek, findGreek, examWeek, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, thumb, match, standouts, phSeen, phSkip, phFail, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Campus = api;
 })(typeof self !== 'undefined' ? self : globalThis);

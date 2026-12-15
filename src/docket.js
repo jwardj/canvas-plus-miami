@@ -389,8 +389,9 @@
       getAll('/api/v1/courses?enrollment_state=active&include[]=total_scores&per_page=100').catch(() => []),
       getJSON('/api/v1/users/self/colors').then((r) => r.data?.custom_colors || {}, () => ({})),
     ]);
-    // Array with a .partial flag: the UI reads it before D.overlay maps the array (and JSON drops it).
-    return Object.assign(merge(raw, missing, courseMap(courses), colors), { partial });
+    // Array with .partial and .spans (every course's Canvas start and end, listed work or not: break mode) the UI reads before D.overlay maps it (JSON drops them).
+    const cm = courseMap(courses);
+    return Object.assign(merge(raw, missing, cm, colors), { partial, spans: Object.values(cm).map((c) => c.span).filter(Boolean) });
   }
   const scoreOf = (v) => ((typeof v === 'number' || typeof v === 'string') && num(v) >= 0 ? num(v) : null); // no booleans or negatives
   const gradeOf = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);

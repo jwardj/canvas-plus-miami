@@ -42,7 +42,7 @@
     const badPh0 = C ? C.phSkip(phSeen(), phDay()) : new Set(); // not tried this load
     const phSave = (f) => { try { const s = f(phSeen()); if (s) localStorage.setItem('docket:badph', JSON.stringify(s)); } catch { /* storage full or off: this load only */ } };
     const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', at: 0, error: '', loading: true, saving: {}, saved: {},
-      cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', cq: '', cshow: localStorage.getItem('docket:canvas-side') === '1', remind: false, keep: new Set(), badPh: new Set(badPh0), okPh: new Set(), people: [], pat: 0, popen: {}, copied: '', plans: {}, planKey: null, walk: null, weekAll: false, peek: null, view: 'all', skip: [], mday: '',
+      cev: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', cq: '', cshow: localStorage.getItem('docket:canvas-side') === '1', remind: false, keep: new Set(), badPh: new Set(badPh0), okPh: new Set(), people: [], pat: 0, popen: {}, copied: '', plans: {}, planKey: null, walk: null, weekAll: false, peek: null, view: 'all', skip: [], mday: '',
       cv: 'events', clq: '', cl: null, clerr: '', clload: false, ckind: '', cn: 30, copen: new Set(), gk: false, gkind: '', gsort: 'az', ch: null, cherr: '', chload: false,
       acad: null, acadPick: null, sp: false, st: 'club', sem: '', set: false, cc: {}, cpk: null }; // set: the Settings menu is open; cc: course id -> colour (D.courseColors), cpk: the course whose colour picker is open; cv: the campus column's Events | Clubs; cl: the club list; gk: Greek life on, ch: its chapters; sp: Sports on, st: its tab, sem: picked semester // skip: "Not now" ids this session, in the order skipped
     let det = new Map(); // Peek: item id -> null (loading), {d} or {err}; a new map on every load and sign-out
@@ -74,15 +74,15 @@
     const keepSaved = () => localStorage.setItem('docket:saved-ev', JSON.stringify(state.sev));
     if (C) keepSaved();
     if (state.kind === 'saved' ? !state.sev.length : !C?.KINDS.some((k) => k.k === state.kind)) state.kind = ''; // nothing saved, or a filter since removed: all events
-    const cc = D.json(sessionStorage.getItem('docket:campus2'), null), cevs = C?.fromCache(cc?.events); if (cevs && D.okAt(cc.at, +now())) Object.assign(state, { cev: cevs, cdates: C.fromCache(cc.dates) || [], cat: cc.at, cpartial: cc.partial });
+    const cc = D.json(sessionStorage.getItem('docket:campus2'), null), cevs = C?.fromCache(cc?.events); if (cevs && D.okAt(cc.at, +now())) Object.assign(state, { cev: cevs, cat: cc.at, cpartial: cc.partial });
 
     async function refreshCampus(force) {
       if (!campus || state.cloading || (!force && state.cat && +now() - state.cat < 36e5)) return;
       state.cloading = true; state.cerr = ''; render();
       try {
         const r = await campus();
-        Object.assign(state, { cev: r.events || [], cdates: r.dates || [], cat: +now(), cpartial: r.partial || '' });
-        sessionStorage.setItem('docket:campus2', JSON.stringify({ at: state.cat, events: state.cev, dates: state.cdates, partial: state.cpartial }));
+        Object.assign(state, { cev: r.events || [], cat: +now(), cpartial: r.partial || '' });
+        sessionStorage.setItem('docket:campus2', JSON.stringify({ at: state.cat, events: state.cev, partial: state.cpartial }));
       } catch (e) { say(state.cerr = `Couldn't load campus events (${e.message}). Your coursework above is not affected.`); }
       state.cloading = false; render();
     }
@@ -125,7 +125,7 @@
         const started = Date.now();
         const got = await load(now()); det = new Map(); // Peek re-reads details from the fresh load
         for (const id of state.keep) if (!(state.saved[id]?.at >= started)) state.keep.delete(id); // a tick saved mid-load stays struck through
-        state.items = D.overlay(got, state.saved, started); state.saved = {}; state.mpartial = !!got.partial;
+        state.spans = got.spans; state.items = D.overlay(got, state.saved, started); state.saved = {}; state.mpartial = !!got.partial;
         state.at = +now(); // same clock as render, so "Updated N min ago" and staleness agree
         const pk = state.peek && state.items.find((i) => i.id === state.peek); if (pk) fetchDet(pk); // the open Peek reads again
         state.uid = user ? await user().catch(() => null) : null; // read every load: another login in this tab gets its own cache
@@ -135,7 +135,7 @@
         pushRemind();
         refreshPeople();
       } catch (e) {
-        if (e.status === 401) { det = new Map(); sessionStorage.removeItem(cacheKey); sessionStorage.removeItem('docket:people'); state.people = []; state.pat = 0; state.items = []; state.at = 0; state.uid = null; loadPlans(); if (state.remind) remind?.push([], null); } // signed out: drop the old login's list and reminders
+        if (e.status === 401) { det = new Map(); sessionStorage.removeItem(cacheKey); sessionStorage.removeItem('docket:people'); state.people = []; state.pat = 0; state.items = []; state.at = 0; state.uid = null; state.spans = null; loadPlans(); if (state.remind) remind?.push([], null); } // signed out: drop the old login's list and reminders
         state.loadErr = e; state.error = D.loadError(e, state.items.length > 0);
       }
       state.loading = false; render(); if (state.error || asked) say(state.error || 'List updated from Canvas');
@@ -219,9 +219,8 @@
     // Finals mode: a group per day; a day with nothing listed is one quiet line ("Thu 17 to Sat 19: free"), none if it has an exam or hidden work.
     const dayHead = (g, t) => { const d = D.ymdDate(g.key), w = dayLabel(g.key, t); return w === wdFmt.format(d) ? D.dateOf(d) : w; };
     const quiet = (g) => g?.day && !g.items.length && !g.evs.length, hid = (g) => g.day.due.filter((i) => !i.done);
-    const dn = (g) => wdd(D.ymdDate(g.key));
     function quietLine(gs, i, t) {
-      const g = gs[i], free = (x) => quiet(x) && !hid(x).length && !x.day.exams.length; // only the open exam: nothing, never "free"
+      const g = gs[i], dn = (x) => wdd(D.ymdDate(x.key)), free = (x) => quiet(x) && !hid(x).length && !x.day.exams.length; // only the open exam: nothing, never "free"
       if (hid(g).length || g.day.exams.length || free(gs[i - 1])) return '';
       let j = i; while (free(gs[j + 1])) j++;
       return `<p class="free">${esc(`${dn(g)}${j > i ? ` to ${dn(gs[j])}` : ''}: free`)}</p>`;
@@ -256,16 +255,18 @@
     // until the student changes them: Full term plus the parts their courses' Canvas dates match (compared here, on the device).
     function acadOn() {
       const s = D.json(userKey('acad') && localStorage.getItem(userKey('acad')), null) ?? state.acadPick;
-      return new Set(Array.isArray(s) ? s.filter((c) => typeof c === 'string') : ['', ...C.acadAuto(state.acad, state.items.map((i) => i.span).filter(Boolean), now())]);
+      return new Set(Array.isArray(s) ? s.filter((c) => typeof c === 'string') : ['', ...C.acadAuto(state.acad, spans0(), now())]);
     }
-    function acadHtml(t) {
+    const spans0 = () => (state.spans?.length ? state.spans : state.items.map((i) => i.span).filter(Boolean)); // Canvas course dates: the load's, else a cached list's
+    // One date as a sentence (C.acadDays' label: "Winter 2027: classes end") over its gray date line; Miami dates and the break card both list them.
+    const acadLi = (e, t) => { const a = D.ymdDate(e.d), n = D.dayDiff(a, t, true);
+      return `<li><span class="at">${esc(e.label)}</span><span class="meta">${esc(`${md(a)}${e.to ? ` – ${md(D.ymdDate(e.to))}` : ''}${e.at ? `, ${e.at}` : ''} (${n < 0 ? 'now' : n === 0 ? 'today' : n === 1 ? 'tomorrow' : `${n} days`})`)}</span></li>`; };
+    function acadHtml(l, t, later) { // l: the dates to show (render picks them, so the break card never repeats one); later: the card has the first ones
       if (!C || !state.acad?.length) return '';
       const on = acadOn(), parts = new Map(state.acad.flatMap((x) => x.parts.map((p) => [p.code, p.span])).reverse()); // code -> "First 6 weeks", the first term's wording
       const what = (c, sp) => (c ? `${c}: ${/^(first|last|second)\b/i.test(sp) ? `classes in the ${sp.toLowerCase()}` : sp}` : 'Full term: classes that run the whole term');
-      const li = C.acadDays(state.acad, on, t).slice(0, 3).map((e) => { const a = D.ymdDate(e.d), n = D.dayDiff(a, t, true);
-        const text = new RegExp(`\\b${e.term.split(' ')[0]}\\b|-(term|semester)\\b`, 'i').test(e.text) ? e.text : `${e.term}: ${e.text.charAt(0).toLowerCase()}${e.text.slice(1)}`; // "Winter 2027: classes end"
-        return `<li><span class="at">${esc(text)}</span><span class="meta">${esc(`${md(a)}${e.to ? ` – ${md(D.ymdDate(e.to))}` : ''}${e.at ? `, ${e.at}` : ''} (${n < 0 ? 'now' : n === 0 ? 'today' : n === 1 ? 'tomorrow' : `${n} days`})`)}</span></li>`; }).join('');
-      return `<section class="acad" aria-labelledby="dk-acad"><h3 id="dk-acad">Miami dates</h3>
+      const li = l.map((e) => acadLi(e, t)).join('');
+      return `<section class="acad" aria-labelledby="dk-acad"><h3 id="dk-acad">${later ? 'Later Miami dates' : 'Miami dates'}</h3>
         ${li ? `<ul>${li}</ul>` : '<p class="note">Nothing coming up for the parts of term ticked below.</p>'}
         <fieldset><legend>Also show deadlines for:</legend>${[...parts].sort(([a], [b]) => (a < b ? -1 : 1)).map(([c, sp]) => `<label class="chk"><input type="checkbox" data-acad="${esc(c)}" data-k="${esc(`acad:${c}`)}"${on.has(c) ? ' checked' : ''}> ${esc(what(c, sp))}</label>`).join('')}</fieldset>
       </section>`;
@@ -273,8 +274,7 @@
 
     function campusHtml(t) {
       if (!campus || !C) return '';
-      const ds = C.dates(state.cdates, t); // Miami's own dates (exam week, breaks), not shown again as the day's events
-      const all = C.list(C.notDates(C.withSaved(state.cev, state.sev), ds), t, 7), keys = new Set(state.sev.map((e) => e.key)), saved = (e) => keys.has(C.savedKey(e));
+      const all = C.list(C.withSaved(state.cev, state.sev), t, 7), keys = new Set(state.sev.map((e) => e.key)), saved = (e) => keys.has(C.savedKey(e));
       const evs = (state.kind === 'saved' ? all.filter(saved) : state.kind ? all.filter((e) => e.kinds.includes(state.kind)) : all).filter((e) => C.match(e, state.cq));
       // Banners as picked before this load's photo failures; a failed one's slot refills only with a photo already shown, else stays empty.
       const b0 = C.standouts(evs, 3, badPh0), ok = (e) => !state.badPh.has(e.photo);
@@ -476,7 +476,7 @@
       const ps = D.picks(items, t), [top, then] = ps.filter((i) => !state.skip.includes(i.id)).concat(state.skip.map((id) => ps.find((i) => i.id === id)).filter(Boolean));
       // Finals week: Miami's exam week is on today, or 2+ finals in 10 days. Then the list goes day by day.
       const listed = state.at && !(state.error && !state.items.length);
-      const fall = listed ? D.finals(state.items, t, { examWeek: !!C && C.examWeek(state.cdates, t) }) : null; // all courses decide; a filter narrows the row
+      const fall = listed ? D.finals(state.items, t, { examWeek: !!C && C.examWeek(state.acad, t) }) : null; // all courses decide; a filter narrows the row
       const fin = state.course ? D.finalsIn(fall, (i) => D.courseKey(i) === state.course) : fall;
       const s = D.summary(items, t);
       // Events aren't work: each open one is a quiet line in its group's header. The map's day (state.mday) shows what its column counts (plus ticks).
@@ -513,12 +513,18 @@
       const pc = listed ? D.perCourse(ticking(state.items), t, fall ? Math.max(7, fall.row.length) : 7, new Set([...state.keep, ...Object.keys(state.saving)])).map((c) => ({ ...c, code: labels.get(String(c.id)) ?? c.code })) : [], inList = new Set(pc.map((c) => String(c.id)));
       const cs = pc.concat(listed ? state.people.filter((c) => !inList.has(String(c.id))).map((c) => ({ id: c.id, code: labels.get(String(c.id)) ?? c.code, score: null })) : [])
         .map((c) => ({ ...c, color: colorOf({ courseId: c.id }) })); // instructors but nothing listed: a block with just the fold, no filter
+      // Break mode (C.brk): the headline becomes a break card with the Miami dates before the last listed term starts. The column's Miami dates skip those and
+      // the listed terms' first-class lines, so no date shows twice. The work below stays as it is; the sentence stays too when it has overdue work or a filter.
+      const br = listed && C && state.acad?.length ? C.brk(state.acad, t, spans0(), !!fall) : null;
+      const ad = C && state.acad?.length ? C.acadDays(state.acad, acadOn(), t).filter((e) => !br?.terms.includes(e.term) || !/^(classes begin|first possible day of classes)$/i.test(e.text)) : [], bd = br ? ad.filter((e) => e.d < br.till && br.terms.includes(e.term)).slice(0, 3) : [];
+      const brkHtml = br ? `<section class="brk" aria-labelledby="dk-brk"><h3 class="sum" id="dk-brk">${esc(br.head)}</h3><ul class="nx">${br.next.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+        ${bd.length ? `<h4>Miami dates before then</h4><ul>${bd.map((e) => acadLi(e, t)).join('')}</ul>` : ''}</section>` : '';
       const card = top ? `<div class="now" role="group" aria-labelledby="dk-now"><p class="nt" id="dk-now">Do this now: <b>${esc(D.isExam(top) ? D.examName(top) : D.dropCode(top.title))}</b></p>
         <p class="nw">${esc(`${lab(top)}${top.points ? `, ${+top.points} pts` : ''}. ${D.reason(top, t, ps.exam.get(top))}.`)}</p>
         <p class="na">${top.url ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(top.url)}">Open<span class="sr"> ${esc(top.title)}</span></a></span>` : ''}
         ${top.type === 'calendar_event' ? '' : `<label class="chk"><input type="checkbox" data-pd="${esc(top.id)}" data-k="${esc(`now-done:${top.id}`)}" ${top.id in state.saving ? 'checked aria-disabled="true"' : ''}> Mark done</label>`}
         ${then ? `<button type="button" data-act="skip" data-skip="${esc(top.id)}">Not now</button>` : ''}</p></div>` : '';
-      const side = acadHtml(t) + campusHtml(t);
+      const side = acadHtml(ad.filter((e) => !bd.includes(e)).slice(0, 3), t, bd.length > 0) + campusHtml(t);
       canvasSide?.(!state.cshow && !(state.error && !state.items.length)); // Canvas's own sidebar: back when the student asks, or when Docket has nothing to show (then no toggle)
       app.innerHTML = `<section class="docket" aria-label="Docket: everything due">
         <header>
@@ -531,7 +537,7 @@
         </header>
         <div class="cols">${peekHtml(t)}<div class="work">
         ${state.error ? `<p class="error">${esc(state.error)}</p>` : ''}
-        ${state.error && !state.items.length ? '' : `<p class="sum">${sentence}</p>${listed ? gradesHtml(cs, t) : ''}${listed ? todayHtml(dp, t) : ''}${card}${listed ? mapHtml(ds, t) : ''}${finHtml(cs, t, fall && D.dateOf(D.ymdDate(fall.row.at(-1).day)), plan)}
+        ${state.error && !state.items.length ? '' : `${brkHtml}${br && !state.course && !ol.length ? '' : `<p class="sum">${sentence}</p>`}${listed ? gradesHtml(cs, t) : ''}${listed ? todayHtml(dp, t) : ''}${card}${listed ? mapHtml(ds, t) : ''}${finHtml(cs, t, fall && D.dateOf(D.ymdDate(fall.row.at(-1).day)), plan)}
         ${walkHtml(t)}
         ${state.at ? tabHtml : ''}
         ${state.mpartial ? '<p class="note">Some overdue work couldn\'t load. Refresh to try again.</p>' : ''}`}
@@ -704,7 +710,7 @@
     });
 
     // Keep up with the clock: rows cross midnight, "Updated" ages. render() restores focus by key, so a tick doesn't move it.
-    setInterval(() => shadow.activeElement?.tagName === 'SELECT' || render(), 60e3); // don't close an open select (Do on, Aim for)
+    setInterval(() => shadow.activeElement?.tagName === 'SELECT' || render(), 60e3); // don't close an open select (Do on, Sort, Show)
     document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (D.stale(state.at, now()) && !state.loading) refresh(); else render(); refreshCampus(); });
     render(); refresh(); refreshCampus();
     acad?.().then((l) => { state.acad = l; render(); }, () => {}); // the calendar failing shows nothing: the rest of the column is unaffected

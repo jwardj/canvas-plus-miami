@@ -1187,3 +1187,30 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - QA's UX note is left for later: on Dec 15, ticking T changes nothing visible, because the 3 Winter dates fill the list.
   - The roles ran as general-purpose agents told to read their role files. I did the fix round directly. Manifest 0.2.68 → 0.2.69.
 - Next candidates: Josh's queue item 14 (Break mode); item 15 (See it busy: a sample week). src is over the cap: fold a cut into the next run.
+
+## Iteration 77: Break mode, a calm card between terms (2026-12-15 01:24)
+- Why: Josh's queue item 14 ("maybe have something saying that it's winter break... days until J-term or until the next term"). Panel skipped (N=77, queue item on top).
+- Shipped:
+  - Between a term's last final-exam day and the next term's first class, a break card replaces the headline. Example: "Fall semester's done. Enjoy the break.", "Winter Term starts Sat, Jan 2 (19 days)", "Spring semester starts Mon, Jan 25 (42 days)". Under that, "Miami dates before then" lists the next 3 Miami deadlines, each with its term ("Winter 2027: last day to drop a full-term class with a full refund"). Canvas work still shows below as usual, and overdue work keeps its red sentence under the card.
+  - There's one line for each term that just ended (fall, spring, winter, summer), with no exclamation marks and no emoji. The day counts use Oxford's day. While the card shows, the right column is titled "Later Miami dates" and starts after the card's dates, so no date appears twice.
+  - Dev: `?now=YYYY-MM-DD[THH:MM]` (a bare date starts at 9 AM local). `?now=2026-12-14` shows the card.
+- Checks:
+  - Tests 224/224 (221 before). `Campus.brk` is covered for: in break, outside break, finals week, the last final day and the first class day, finals still on Canvas, missing or failed acad data, next-term courses, each term's line, August (Spring done → Fall Aug 23), a single year of data in summer, and a term with no readable end.
+  - src 2106→2105 lines with nothing packed. To pay for the card, the dead Provost Localist feed was removed (`DATES`, `dates()`, `notDates`, `state.cdates`); its only display, the ticker, went in iter 76. `examWeek` now reads Miami's full-term finals week from the acad data. Duplicate `.set label`/`.acad .chk` rules were merged. That is one less network read.
+  - ui-designer: checks 1 to 4 PASS, slop 1, none added. Both fixes are done: term names on full-term dates, and the "Later Miami dates" heading.
+  - qa-expert: check 1 FAIL at first, checks 2 to 4 PASS. All 5 bugs are fixed in one round, each with a test:
+    - Aug 1 to 22 had no card, because the year pages rolled over. In August, last year's page is fetched too.
+    - With a single year of data, summer listed only Summer or nothing. Now, when no Fall or Spring term is ahead, there is no card.
+    - A term with no readable end counted as done after its first day. It now falls back to the "Classes end" row, and with no end known it is not done.
+    - Next-term spans came only from planner items. `loadCanvas` now returns spans for every course.
+    - The card's dates didn't name their term.
+  - a11y: a `<section>` labelled by its h3, with plain list text in reading order. Not checked with a real keyboard or a screen reader.
+- Screens: docs/screens/iter-77-light.png, -dark.png, -narrow.png (default finals view, unchanged); the break card is in docs/screens/iter-77-break-light.png, -break-dark.png, -break-narrow.png (`?now=2026-12-14`).
+- Decided without Josh:
+  - Winter and Summer only start or end a break for a student who has a course in them (matched by Canvas course dates). Otherwise everyone would get no card all summer. A student not taking Winter Term sees "Fall semester's done" until Spring starts.
+  - No card while Canvas still shows the student's own finals (finals mode). This also keeps the default dev page, on the real Dec 15 clock, on the finals view.
+  - Future-term courses usually aren't returned by Canvas (`enrollment_state=active`), so the next-term rule mostly helps active courses with no items yet. No API call was added.
+  - Removing `notDates`: if Localist's general feed carries the Provost's academic events, they may now show in "On campus this week". I couldn't check this without the live feed.
+  - In August the bg fetch also reads last year's page. CLAUDE.md's network rule is updated, and store/privacy.html's "academic calendar pages" wording still holds.
+  - The roles ran as general-purpose agents told to read their role files. The builder's first pass turned 3 files to CRLF, which I fixed back to LF. Manifest 0.2.69 → 0.2.70.
+- Next candidates: Josh's queue item 15 (See it busy: a sample week); item 16 (First-run tour).

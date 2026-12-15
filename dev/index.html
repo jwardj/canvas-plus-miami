@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Docket dev harness</title>
-<!-- Renders Docket with fixture data, no Canvas needed. ?theme=light|dark|system forces a theme over the saved one (Settings, docket:theme); default Light. ?settings=1 opens the Settings menu. ?colors=1 opens a Grades colour picker. ?view=clubs opens Clubs, ?view=greek its Greek life, ?view=sports its Sports, ?view=im Sports' Intramurals. ?clubs=slow shows Clubs' cold path (first 30, progress, then all). -->
+<!-- Renders Docket with fixture data, no Canvas needed. ?theme=light|dark|system forces a theme over the saved one (Settings, docket:theme); default Light. ?settings=1 opens the Settings menu. ?colors=1 opens a Grades colour picker. ?view=clubs opens Clubs, ?view=greek its Greek life, ?view=sports its Sports, ?view=im Sports' Intramurals. ?clubs=slow shows Clubs' cold path (first 30, progress, then all). ?now=2026-12-14 shows break mode. -->
 <style>body { margin: 0; padding: 32px; background: #fff; } body:has(#host[data-theme="dark"]) { background: #12110f; } @media (prefers-color-scheme: dark) { body:has(#host[data-theme="system"]) { background: #12110f; } } /* follows Docket's theme */ @media (max-width: 640px) { body { padding: 12px; } }
   /* A stand-in for Canvas's right sidebar (#right-side-wrapper), so hiding and "Show Canvas sidebar" can be checked. Synthetic. */
   body.with-right-side #not_right_side { margin-right: 300px; } #right-side-wrapper { position: absolute; top: 32px; right: 32px; width: 268px; padding: 12px; border: 1px dashed #999; font: 13px sans-serif; color: #666; }</style>
@@ -28,8 +28,11 @@
   // ?loadMs= and ?saveMs= slow the fake Canvas down; window.saves logs every setDone call (for testing mark done).
   const wait = (ms) => new Promise((r) => setTimeout(r, +ms || 0));
   const saves = window.saves = [];
-  // ?now=2026-12-11T23:50 starts the clock there and lets it run (tests the minute tick and midnight rollover).
-  const skew = q.get('now') ? new Date(q.get('now')) - Date.now() : 0;
+  // ?now=2026-12-11T23:50 starts the clock there and lets it run (tests the minute tick and midnight rollover). A bare date (?now=2026-12-14) starts at 9 AM.
+  const skew = q.get('now') ? new Date(q.get('now').replace(/^(\d{4}-\d\d-\d\d)$/, '$1T09:00')) - Date.now() : 0;
+  // On break by the fixture's Miami dates (?now=2026-12-14: fall finals ended Dec 11): Canvas is nearly empty, so two quiet items and no finals or to-dos.
+  // Without ?now the clock is real but the fixture is finals week, and its finals still on Canvas keep break mode off (C.brk's finals), whatever today is.
+  const onBreak = q.has('now') && !!Campus.brk(Campus.acad(DocketFixture.acadPage()), new Date(Date.now() + skew));
   // "Since you last looked": a synthetic snapshot from 3 days ago (2 new, 1 moved, 1 graded) unless ?keep. ?seen=off: no user id.
   // Localist events as parsed, with photos pointing at local synthetic files (dev/photo-*.svg); one is left without.
   // The real host check runs in Campus.fromLocalist, so these skip it (and ?keep's cache re-check drops them).
@@ -50,7 +53,7 @@
   if (!q.has('keep')) {
     const t = new Date(Date.now() + skew), items = fixture(t), id = (p) => items.find((i) => i.title.startsWith(p)).id, day = (n) => Docket.ymd(new Date(t.getFullYear(), t.getMonth(), t.getDate() + n));
     const o = Docket.ownParse('Study CHM 141 practice exam Sun 7 PM', t); // one own to-do (?own=0: none), kept as Docket keeps them
-    localStorage.setItem('docket:own:dev', JSON.stringify(q.get('own') === '0' ? [] : [{ id: 'own-1', title: o.title, due: +o.due }]));
+    localStorage.setItem('docket:own:dev', JSON.stringify(q.get('own') === '0' || onBreak ? [] : [{ id: 'own-1', title: o.title, due: +o.due }]));
     localStorage.setItem('docket:plan:dev', JSON.stringify(q.get('plan') === '0' ? {} : { [id('Final demo video')]: day(0), [id('Lab 11 report')]: day(3), [id('Final project report')]: day(3) }));
   }
   // ?cacheuid=dev|other saves a cached list (titles prefixed "Cached ") under that user id; the dev user is "dev". Pair with ?loadMs=3000.
@@ -78,12 +81,12 @@
     user: async () => (q.get('seen') === 'off' ? null : 'dev'),
     css: '../src/docket.css',
     now: () => { if (q.get('mount') === 'fail') throw new Error('dev: mount=fail'); return new Date(Date.now() + skew); },
-    load: async (now) => { if (slowFirst) { slowFirst = false; await new Promise(() => {}); } await wait(q.get('loadMs')); if (q.get('fail')) throw Object.assign(new Error(`Canvas answered ${q.get('fail')}`), { status: +q.get('fail') }); return q.get('missing') === 'fail' ? Object.assign(Docket.merge(DocketFixture(now), [], Docket.courseMap(DocketFixture.rawCourses), DocketFixture.colors), { partial: true }) : fixture(now); },
+    load: async (now) => { if (slowFirst) { slowFirst = false; await new Promise(() => {}); } await wait(q.get('loadMs')); if (q.get('fail')) throw Object.assign(new Error(`Canvas answered ${q.get('fail')}`), { status: +q.get('fail') }); if (onBreak) return fixture(now).filter((i) => /^(Peer review|Email Prof)/.test(i.title)); return q.get('missing') === 'fail' ? Object.assign(Docket.merge(DocketFixture(now), [], Docket.courseMap(DocketFixture.rawCourses), DocketFixture.colors), { partial: true }) : fixture(now); },
     campus: q.get('campus') === 'off' ? null : async () => {
       await wait(q.get('loadMs'));
       if (q.get('campus') === 'fail') throw new Error('HTTP 503');
       const t = new Date(Date.now() + skew), from = Docket.startOfDay(t), to = new Date(+from + 15 * Docket.DAY), f = DocketFixture.campus(t);
-      return { events: [...muEvents(f), ...Campus.fromIcs(f.ics, from, to)], dates: Campus.dates(Campus.fromLocalist(f.provost), t, Infinity), partial: '' };
+      return { events: [...muEvents(f), ...Campus.fromIcs(f.ics, from, to)], partial: '' };
     },
     // Club directory: the synthetic page through the real parser; its /upload/ logos point at local synthetic files. ?clubs=fail fails it.
     // ?clubs=slow: the first 30 at once, then the full list after 10 s of progress ticks (the cold path). Sports and Greek use their own quick lists.

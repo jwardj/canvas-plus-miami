@@ -24,7 +24,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 const LISTS = { clubs0: [Campus.CLUBS0, Campus.clubs, Campus.clubsOk], sports: [Campus.SPORTS, Campus.clubs, Campus.clubsOk], progreek: [Campus.PRO_GREEK, Campus.clubs, Campus.clubsOk],
   chapters: [Campus.CHAPTERS, Campus.chapters, Campus.chaptersOk],
   imrec: [Campus.IM_REC, Campus.imRec, Campus.imOk], imice: [Campus.IM_ICE, Campus.imIce, Campus.imOk],
-  acad: [Campus.acadUrls, Campus.acad, Campus.acadOk, 7] }; // this academic year's page and next year's, wherever Miami keeps it
+  acad: [Campus.acadUrls, Campus.acad, Campus.acadOk, 7] }; // this academic year's page and next year's, wherever Miami keeps it (in August also last year's)
 async function cached(key, url, parse, ok, days = 1) {
   const now = Date.now(), { [key]: c } = await store.get(key), list = c && Docket.okAt(c.at, now) ? ok(c.list) : null;
   if (list?.length && now - c.at < days * Docket.DAY) return { [key]: list };
