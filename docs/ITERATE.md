@@ -84,6 +84,17 @@ Each run ships **one sweeping, visible improvement**: a whole feature a student 
     - **Matching:** clubs match on Miami Central's career-cluster categories (Engineering and Technology Career Cluster, Accounting and Financial Services, Health and Science, Business and so on) and name keywords. Events match on Localist's own tags or departments and title keywords.
     - Show why each one matched ("Engineering and Technology"). Keep matching in `src/campus.js`, tested.
 - Also for these runs: refresh the dev fixtures to a fuller mid-semester state (6 courses, 25-40 items, several graded) so screenshots show Docket as a busy student sees it.
+**After comparing Docket with Hedwig (canvasisass.com), Dec 15.** Hedwig is a desktop AI app whose whole Canvas pitch is "every deadline in your calendar". It gets there by copying the student's Canvas sign-in and sending pages to its servers. Docket can do the same with nothing leaving the device on its own. Josh: "Do that".
+18. **Your deadlines in your own calendar.** Not shipped until a LOG entry says so; ahead of `## Now`.
+    - **Source:** Canvas already gives every student a private calendar feed: assignments and events from all their courses. `GET /api/v1/users/self/profile` returns it as `calendar.ics` (like `https://<school>.instructure.com/feeds/calendars/user_<token>.ics`). Read it same-origin like the other Canvas calls. Use it only if it is https, on the same Canvas host, with a path under `/feeds/calendars/` ending in `.ics`; otherwise hide the feature. Docket never fetches the feed and never sends it anywhere itself. Only the student's own click hands it to the calendar they pick.
+    - **Build:** "Put your deadlines in your calendar" in the Settings menu (the gear in the red header). Make it findable once: a single dismissible line under the 14-day map that goes away for good after a click or a dismiss. Keep it calm. Inside:
+      - Google Calendar: open `https://calendar.google.com/calendar/r?cid=` plus the feed with `https://` swapped for `webcal://`, URL-encoded, in a new tab.
+      - Outlook: `https://outlook.office.com/calendar/0/addfromweb?url=` plus the encoded https feed and `&name=Canvas%20deadlines`.
+      - Apple Calendar and others: a `webcal://` link, and "Copy link".
+      - Two plain lines under them: "Your calendar checks Canvas every few hours, so a date that just moved can take a while to show." and "This link is private: anyone who has it can see your Canvas calendar."
+    - **Security:** this `webcal://` link is the only non-https link Docket makes, and it is built only from the checked feed. Test the checker (rejects another host, http, another path, `javascript:`) and the three link builders. Dev: a synthetic profile with a made-up feed; `?feed=none` hides the feature.
+    - **Wiring:** no new permissions. Update CLAUDE.md's rules (the feed address leaves Canvas only when the student clicks to subscribe, and only to the calendar they pick), `store/README.md` (a listing bullet and the data note) and `store/privacy.html`.
+    - **Done means:** the links are right for the fixture feed, and it looks right in light, dark and 500px. Runs never sign in to Google or Outlook: the LOG entry asks Josh to try the Google link on his real account.
 
 ## Running a role
 
