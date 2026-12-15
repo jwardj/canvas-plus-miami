@@ -34,7 +34,10 @@
   // "Since you last looked": a synthetic snapshot from 3 days ago (2 new, 1 moved, 1 graded) unless ?keep. ?seen=off: no user id.
   // Localist events as parsed, with photos pointing at local synthetic files (dev/photo-*.svg); one is left without.
   // The real host check runs in Campus.fromLocalist, so these skip it (and ?keep's cache re-check drops them).
-  const muEvents = (f) => Campus.fromLocalist(f.localist).map((e, i) => ({ ...e, photo: i === 3 ? null : `photo-${i % 3 + 1}.svg` }));
+  // ?photos=hang: every photo URL hangs (a non-routable address); ?photos=fail: every one 404s. Each run starts with no failed photos remembered.
+  const pic = (i) => ({ hang: `http://10.255.255.1/p${i}.jpg`, fail: `missing-${i}.svg` })[q.get('photos')] || `photo-${i % 3 + 1}.svg`;
+  if (!q.has('keep')) localStorage.removeItem('docket:badph');
+  const muEvents = (f) => Campus.fromLocalist(f.localist).map((e, i) => ({ ...e, photo: i === 3 ? null : pic(i) }));
   const fixture = (t) => Docket.merge(DocketFixture(t), DocketFixture.missing(t), Docket.courseMap(DocketFixture.rawCourses), DocketFixture.colors);
   if (q.get('seen') !== 'off' && !q.has('keep')) {
     const t = new Date(Date.now() + skew), items = fixture(t), s = Docket.snapshot(items, new Date(+t - 3 * Docket.DAY));
@@ -84,10 +87,10 @@
     },
     // Club directory: the synthetic page through the real parser; its /upload/ logos point at local synthetic files. ?clubs=fail fails it.
     clubs: q.get('campus') === 'off' ? null : async () => { await wait(q.get('loadMs')); if (q.get('clubs') === 'fail') throw new Error('HTTP 503');
-      return Campus.clubs(DocketFixture.clubPage()).map((c, i) => ({ ...c, logo: c.logo && `photo-${i % 3 + 1}.svg` })); },
+      return Campus.clubs(DocketFixture.clubPage()).map((c, i) => ({ ...c, logo: c.logo && pic(i) })); },
     // Greek chapters: the synthetic chapters page through the real parser, photos swapped for local files. ?chapters=fail fails it.
     chapters: q.get('campus') === 'off' ? null : async () => { await wait(q.get('loadMs')); if (q.get('chapters') === 'fail') throw new Error('HTTP 503');
-      return Campus.chapters(DocketFixture.chapterPage()).map((c, i) => ({ ...c, photo: c.photo && `photo-${i % 3 + 1}.svg` })); },
+      return Campus.chapters(DocketFixture.chapterPage()).map((c, i) => ({ ...c, photo: c.photo && pic(i) })); },
     // Intramurals: the synthetic Rec and ice pages through the real parsers. ?im=fail fails both.
     imrec: q.get('campus') === 'off' ? null : async () => { await wait(q.get('loadMs')); if (q.get('im') === 'fail') throw new Error('HTTP 503'); return Campus.imRec(DocketFixture.imRecPage()); },
     imice: q.get('campus') === 'off' ? null : async () => { await wait(q.get('loadMs')); if (q.get('im') === 'fail') throw new Error('HTTP 503'); return Campus.imIce(DocketFixture.imIcePage(new Date(Date.now() + skew))); },

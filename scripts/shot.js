@@ -15,6 +15,6 @@ spawn(exe, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--virtual-t
 const t0 = Date.now(); // headless Edge detaches on Windows, so poll for the file
 (function poll() {
   if (fs.existsSync(file) && fs.statSync(file).size) return console.log(file);
-  if (Date.now() - t0 > 30000) { console.error('no screenshot after 30s'); process.exit(1); }
+  if (Date.now() - t0 > 120000) { console.error('no screenshot after 120s'); process.exit(1); } // ?photos=hang waits on the OS connect timeout
   setTimeout(poll, 300);
 })();

@@ -10,7 +10,8 @@
   const wday = (d, ev) => wdFmt.format(D.dueDay(d, ev));
   const wdd = (d) => `${wdFmt.format(d)} ${d.getDate()}`; // "Tue 15"
   const dayName = (d, i) => (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : wdFmt.format(d)); // i: days from today
-  const tile = (s) => `<span class="ph tile" aria-hidden="true">${esc(s)}</span>`; // a name on a plain tile, in place of a photo
+  // A name (or h, a day) on a plain tile: every photo slot, with its photo (im) over it once loaded. sm: a long name or word in a smaller size.
+  const tile = (s, im = '', h = esc(s)) => `<span class="ph tile${/\S{10}|.{40}/.test(s) ? ' sm' : ''}" aria-hidden="true"><span>${h}</span>${im}</span>`;
   const head = (it) => D.titleHead(D.dropCode(it.title)); // "Lab 11 report: ..." -> "Lab 11 report"
   function when(it, group) {
     if (!it.due) return '';
@@ -34,8 +35,12 @@
     // link added once: no restyle flash per render. The status span lives outside .app so re-renders never replace it (and re-announce).
     shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><div class="app"></div><span class="sr" role="status" aria-live="polite"></span>`;
     const app = shadow.querySelector('.app'), say = (m) => { shadow.querySelector('[role="status"]').textContent = m; };
+    // Failed photos, kept across days (campus.js phFail); re-read on every change, so tabs merge. f: the change, or nothing to save.
+    const phDay = () => Math.round(D.startOfDay(new Date()) / D.DAY), phSeen = () => (C ? C.phSeen(localStorage.getItem('docket:badph')) : {});
+    const badPh0 = C ? C.phSkip(phSeen(), phDay()) : new Set(); // not tried this load
+    const phSave = (f) => { try { const s = f(phSeen()); if (s) localStorage.setItem('docket:badph', JSON.stringify(s)); } catch { /* storage full or off: this load only */ } };
     const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', at: 0, error: '', loading: true, saving: {}, saved: {},
-      cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', cq: '', cshow: localStorage.getItem('docket:canvas-side') === '1', remind: false, keep: new Set(), badPh: new Set(), people: [], pat: 0, popen: {}, copied: '', target: D.target(localStorage.getItem('docket:target')), plans: {}, planKey: null, walk: null, weekAll: false, peek: null, view: 'all', skip: [], mday: '',
+      cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', cq: '', cshow: localStorage.getItem('docket:canvas-side') === '1', remind: false, keep: new Set(), badPh: new Set(badPh0), okPh: new Set(), people: [], pat: 0, popen: {}, copied: '', target: D.target(localStorage.getItem('docket:target')), plans: {}, planKey: null, walk: null, weekAll: false, peek: null, view: 'all', skip: [], mday: '',
       cv: 'events', clq: '', cl: null, clerr: '', clload: false, ckind: '', cn: 30, copen: new Set(), gk: false, gkind: '', gsort: 'az', ch: null, cherr: '', chload: false,
       sp: false, st: 'club', sem: '' }; // cv: the campus column's Events | Clubs; cl: the club list; gk: Greek life on, ch: its chapters; sp: Sports on, st: its tab, sem: picked semester // skip: "Not now" ids this session, in the order skipped
     let det = new Map(); // Peek: item id -> null (loading), {d} or {err}; a new map on every load and sign-out
@@ -253,15 +258,20 @@
       const ds = C.dates(state.cdates, t); // shown as Miami dates, so not again as the day's events
       const all = C.list(C.notDates(C.withSaved(state.cev, state.sev), ds), t, 7), keys = new Set(state.sev.map((e) => e.key)), saved = (e) => keys.has(C.savedKey(e));
       const evs = (state.kind === 'saved' ? all.filter(saved) : state.kind ? all.filter((e) => e.kinds.includes(state.kind)) : all).filter((e) => C.match(e, state.cq));
-      const bans = C.standouts(evs, 3, state.badPh), rest = evs.filter((e) => !bans.includes(e)); // banners, then every other event by day
+      // Banners as picked before this load's photo failures; a failed one's slot refills only with a photo already shown, else stays empty.
+      const b0 = C.standouts(evs, 3, badPh0), ok = (e) => !state.badPh.has(e.photo);
+      const bans = [...b0.filter(ok), ...C.standouts(evs, 9, state.badPh).filter((e) => !b0.includes(e) && state.okPh.has(e.photo))].slice(0, 3);
+      const rest = evs.filter((e) => !bans.includes(e)); // then every other event by day
       const days = Array.from({ length: 7 }, (_, i) => { const d = D.startOfDay(t); d.setDate(d.getDate() + i); return d; });
       const at0 = (d) => (e) => +D.startOfDay(e.start) === +d, on = (d) => rest.filter(at0(d)); // tabs count every match, banners too
       const pick = state.cday ?? Math.max(0, days.findIndex((d) => evs.some(at0(d)))); // first day that has something
       const today = on(days[pick]), shown = state.call ? today : today.slice(0, 10);
       const long = days[pick].toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
-      // Photos (Localist only, checked in campus.js; a failed one is dropped for good) are decorative: the title is the name.
-      const img = (src) => (src && !state.badPh.has(src) ? `<span class="ph"><img src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>` : '');
-      const sq = (e) => img(e.photo && (C.thumb(e.photo) || e.photo)) || (e.org ? tile(e.org) : ''); // a club's name
+      // Photos (Localist only, checked in campus.js; one that fails or hangs is skipped, see phFail) are decorative: the title is the name.
+      const img = (src) => (src && !state.badPh.has(src) ? `<img${state.okPh.has(src) ? ' class="on"' : ''}
+        src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '');
+      const day = (e, im, d = new Date(e.start)) => tile('', im, `${esc(wdFmt.format(d))}<b>${d.getDate()}</b>`); // "Mon" over "14"
+      const sq = (e) => (e.photo ? day(e, img(C.thumb(e.photo) || e.photo)) : e.org ? tile(e.org) : ''); // else a club's name
       const title = (e) => (e.url ? `<a class="etitle" data-ev="${esc(e.id)}" href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.title)}</a>` : `<span class="etitle">${esc(e.title)}</span>`);
       const acts = (e) => `<span class="meta"><a class="ics" download="${esc(C.icsName(e.title))}" href="${esc(`data:text/calendar;charset=utf-8,${encodeURIComponent(C.toIcs(e, t))}`)}" aria-label="${esc(`Add to calendar: ${e.title}`)}">Add to calendar</a><button type="button" class="ics" data-save="${esc(e.id)}" aria-pressed="${saved(e)}"><span aria-hidden="true">${saved(e) ? 'Saved' : 'Save'}</span><span class="sr">${esc(`Save ${e.title}`)}</span></button></span>`;
       // An event's club opens it in Clubs (only where the directory exists, i.e. Miami's Canvas).
@@ -269,7 +279,7 @@
       const at = (e) => (e.allDay ? 'All day' : clock(new Date(e.start))), where = (e) => [e.org && org(e.org), e.place && esc(e.place)].filter(Boolean).join(', ');
       const kl = new Map(C.KINDS.map((k) => [k.k, k.label])), tags = (e) => e.kinds.map((k) => `<span>${esc(kl.get(k))}</span>`).join('');
       // Banners: big 16:9 photo, title, day and time, place. Compact: square thumbnail (or name tile), title, time and place, tags.
-      const ban = (e) => `<li class="ban">${img(e.photo)}${title(e)}<span class="meta">${esc(`${md(e.start)}, ${at(e)}`)}${e.more ? ` (${e.more + 1} days)` : ''}</span>${e.place ? `<span class="meta">${esc(e.place)}</span>` : ''}${acts(e)}</li>`;
+      const ban = (e) => `<li class="ban">${day(e, img(e.photo))}${title(e)}<span class="meta">${esc(`${md(e.start)}, ${at(e)}`)}${e.more ? ` (${e.more + 1} days)` : ''}</span>${e.place ? `<span class="meta">${esc(e.place)}</span>` : ''}${acts(e)}</li>`;
       const ev = (e) => `<li class="ev">${sq(e)}<span class="main">${title(e)}
           <span class="meta"><span class="et">${esc(at(e))}</span>${e.org || e.place ? `<span>${where(e)}</span>` : ''}${e.more ? ` <span>(${e.more + 1} days)</span>` : ''}</span>${e.kinds.length ? `<span class="meta tags">${tags(e)}</span>` : ''}${acts(e)}</span></li>`;
       // Miami's academic dates (exam week, breaks): "Mon, Dec 14", "Mon, Dec 14 – Mon, Jan 4", "Fri, Dec 11, 3:00 PM".
@@ -314,7 +324,7 @@
       function clubsHtml() {
         const cl = state.cl || [], chips = C.CLUB_KINDS.filter((k) => k !== 'Greek' && k !== 'Sports' && cl.some((c) => c.kinds.includes(k))), hits = C.findClubs(cl, state.clq, state.ckind);
         const card = (c) => { const m = C.nextMeeting(c, state.cev, t); // c.sp: a club sport (Sports view)
-          return shell(img(c.logo) || tile(c.name), c.name, `${meta(c.sp ? [c.sp.gender, c.sp.div].filter(Boolean).join(', ')
+          return shell(tile(c.name, img(c.logo)), c.name, `${meta(c.sp ? [c.sp.gender, c.sp.div].filter(Boolean).join(', ')
             : c.tag ? (c.tag === 'Business' ? 'Business frat' : c.tag === 'Professional' ? 'Professional frat' : `Professional frat, ${c.tag}`) : c.cats.join(', ') || c.type)}
             ${meta(m ? `${c.sp ? 'Next practice or game' : 'Next meeting'}: ${md(m.start)}, ${at(m)}${m.place ? `, ${m.place}` : ''}` : !c.quiet && 'No upcoming events listed')}
             ${more(c.mission, c.id, c.name)}${ext(`${C.MC}/student_community?club_id=${c.id}`, 'Open on Miami Central', c.name, `cl:${c.id}`)}`); };
@@ -336,7 +346,7 @@
         const gcard = (c) => {
           const i = state.ch.indexOf(c);
           const nums = [c.members && `${c.members} members`, c.gpa && `average GPA ${c.gpa}`, c.join && `${c.join} to join`].filter(Boolean).join(', ').replace(/^./, (x) => x.toUpperCase());
-          return shell(img(c.photo) || tile(c.name), c.name, `${meta([c.nick && `Known as ${c.nick}`, COUNCIL[c.council]].filter(Boolean).join(', '))}${meta(c.addr)}${meta(nums)}
+          return shell(tile(c.name, img(c.photo)), c.name, `${meta([c.nick && `Known as ${c.nick}`, COUNCIL[c.council]].filter(Boolean).join(', '))}${meta(c.addr)}${meta(nums)}
             ${meta(c.phil && `Philanthropy: ${c.phil}`)}${meta(c.founded && `Chapter founded ${c.founded}`)}${more(c.about, `g${i}`, c.name)}
             <span class="meta">${c.insta ? ext(c.insta, 'Instagram', c.name) : ''}${ext(`${C.CHAPTERS}#${c.council}`, "Open on Miami's page", c.name, `gch:${i}`)}</span>`);
         };
@@ -519,7 +529,7 @@
         </div>${side ? `<div class="side">${side}</div>` : ''}</div>
       </section>`;
       if (shadow.querySelector('.side')) shadow.querySelector('.side').scrollTop = top0;
-      restore(key);
+      restore(key); io.disconnect(); shadow.querySelectorAll('.ph img:not(.on)').forEach((i) => io.observe(i));
       const f = shadow.activeElement;
       if (f?.closest('.side')) f.scrollIntoView({ block: 'nearest' });
     }
@@ -569,8 +579,17 @@
         saveCache(); pushRemind(); render(); // ticked done: no reminder for it
       } catch (err) { delete state.saving[id]; state.error = `Couldn't save that to Canvas (${err.message}). Try again.`; render(); say(state.error); }
     });
-    // A photo Canvas's CSP (or the network) blocks is dropped for good: a thumbnail falls back to the name tile, a banner to the next standout.
-    shadow.addEventListener('error', (e) => { const src = e.target.closest?.('.ph') && e.target.getAttribute('src'); if (!src || state.badPh.has(src)) return; state.badPh.add(src); requestAnimationFrame(render); }, true);
+    // A photo that errors, or hasn't loaded 4 s after it scrolls near view, is skipped this load (kept in docket:badph, retried once another day):
+    // its tile stays, and a banner falls back to the next standout. One that loads fades in over its tile, and stays shown on re-renders.
+    const phFail = (i) => { const src = i.getAttribute('src'); if (!src || state.badPh.has(src) || state.okPh.has(src)) return; state.badPh.add(src); requestAnimationFrame(render);
+      phSave((s) => C.phFail(s, src, phDay())); };
+    const phT = new Map(); // src -> when it first came near view: a re-render doesn't restart its 4 s
+    const io = new IntersectionObserver((es) => es.forEach(({ isIntersecting: on, target: i, src = i.getAttribute('src') }) => { if (!on) return; io.unobserve(i);
+      if (!phT.has(src)) phT.set(src, Date.now());
+      setTimeout(() => i.isConnected && !i.classList.contains('on') && phFail(i), Math.max(0, phT.get(src) + 4000 - Date.now())); }), { rootMargin: '200px' });
+    shadow.addEventListener('error', (e) => { if (e.target.closest?.('.ph')) phFail(e.target); }, true);
+    shadow.addEventListener('load', (e) => { const src = e.target.closest?.('.ph') && e.target.getAttribute('src'); if (!src) return; state.okPh.add(src); e.target.classList.add('on');
+      phSave((s) => s[src] > 0 && (delete s[src], s)); }, true); // loaded after a strike: cleared
     // A search, filter, sort or load says what's shown now: the campus count line, else this week's events (the day chips' counts).
     const sayCount = () => queueMicrotask(() => { if (Object.keys(LISTS).some((k) => state[`${k}load`])) return; // after the handler's loads start; the last load says it
       const c = shadow.querySelector('.campus .cnt'), d = [...shadow.querySelectorAll('.cdays .n')];

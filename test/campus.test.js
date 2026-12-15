@@ -552,3 +552,17 @@ test('iter 64: a Miami Central midnight listing is all day on its Oxford date on
   const r = JSON.parse(require('node:child_process').execFileSync(process.execPath, ['-e', src], { env: { ...process.env, TZ: 'America/Los_Angeles' } }).toString());
   assert.deepEqual(r, [1, true, 2, 15, 0, false, 480]); // Tue Dec 15, once; 3 AM in Oxford (midnight in LA) stays timed; 480: it really ran in LA
 });
+
+test('failed photos: retried once on a later day, then dropped for good; bad storage reads as none; capped at 300', () => {
+  let s = C.phFail({}, 'a', 100);
+  assert.deepEqual([...C.phSkip(s, 100)], ['a'], 'not retried the same day');
+  assert.equal(C.phFail(s, 'a', 100).a, 100, 'failing twice the same day is still one strike');
+  assert.equal(C.phSkip(s, 101).size, 0, 'retried the next day');
+  s = C.phFail(s, 'a', 101);
+  assert.deepEqual([...C.phSkip(s, 500)], ['a'], 'failed again after the retry: dropped');
+  assert.equal(C.phFail(s, 'a', 600).a, 0);
+  for (const raw of [null, 'x', '[1]', '{"a":"1"}', '{"a":-1}', '5']) assert.deepEqual(C.phSeen(raw), {}, raw);
+  const big = Object.fromEntries(Array.from({ length: 310 }, (_, i) => [`u${i}`, 100]));
+  const r = C.phSeen(JSON.stringify(big));
+  assert.equal(Object.keys(r).length, 300); assert.ok(!('u0' in r) && 'u309' in r, 'keeps the newest');
+});

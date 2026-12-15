@@ -13,6 +13,11 @@
   const match = (e, q) => { const s = String(q ?? '').trim().toLowerCase(); return !s || [e.title, e.org, e.place].some((x) => String(x ?? '').toLowerCase().includes(s)); };
   // Standouts (the banners): up to n events from list() that have a photo not known broken, food provided first, then soonest.
   const standouts = (evs, n = 3, bad = new Set()) => evs.filter((e) => e.photo && !bad.has(e.photo)).sort((a, b) => b.kinds.includes('food') - a.kinds.includes('food') || a.start - b.start).slice(0, n);
+  // Failed photos, {url: day it failed (days since 1970), or 0 once it failed again on a later day: dropped for good}, the newest 300. phSkip: what not to try on day.
+  const phSeen = (raw) => { try { const o = JSON.parse(raw);
+    return Object.fromEntries(Object.entries(o && typeof o === 'object' && !Array.isArray(o) ? o : {}).filter(([, v]) => Number.isInteger(v) && v >= 0).slice(-300)); } catch { return {}; } };
+  const phSkip = (seen, day) => new Set(Object.keys(seen).filter((u) => seen[u] === 0 || seen[u] === day)); // dropped, or failed today; the rest get one more try
+  const phFail = (seen, url, day) => { const s = { ...seen }; delete s[url]; s[url] = seen[url] < day ? 0 : day; return s; }; // newest last
   const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
   const nextDay = (d) => { const x = startOfDay(d); x.setDate(x.getDate() + 1); return x; }; // the next calendar midnight (a DST day is 23 or 25 h)
   // Miami Central has no all-day flag: add() makes a 12:00 AM Oxford start with no end (or a midnight end) all day, on any laptop zone. Localist says all_day itself.
@@ -360,7 +365,7 @@
   };
 
   const api = { sportTags, IM_REC, IM_ICE, IML, CLUB_SPORTS, semOf, imOk: listOk(im), imRec, imIce, regOpen,
-    LOCALIST, DATES, MC, CLUBS, CLUB_KINDS: CLUB_KINDS.map(([k]) => k), clubs, clubsOk: listOk(club), findClubs, nextMeeting, CHAPTERS, GREEK, chapters, chaptersOk: listOk(chapter), proGreek, findGreek, dates, examWeek, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, thumb, match, standouts, notDates, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
+    LOCALIST, DATES, MC, CLUBS, CLUB_KINDS: CLUB_KINDS.map(([k]) => k), clubs, clubsOk: listOk(club), findClubs, nextMeeting, CHAPTERS, GREEK, chapters, chaptersOk: listOk(chapter), proGreek, findGreek, dates, examWeek, KINDS: KINDS.map(([k, label]) => ({ k, label })), https, photo, thumb, match, standouts, phSeen, phSkip, phFail, notDates, fromCache, fromSaved, savedCopy, savedKey, withSaved, fromLocalist, fromIcs, icsDate, list, load, toIcs, icsName };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Campus = api;
 })(typeof self !== 'undefined' ? self : globalThis);

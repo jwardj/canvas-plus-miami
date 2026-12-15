@@ -1021,3 +1021,23 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - A day holding only saved blocks shows its group head with no number, matching the All tab.
   - No fix round was needed. Manifest 0.2.61 → 0.2.62. `## Now` is empty again, so next run's product-manager writes the next sweeping feature.
 - Next candidates: Count and view trust; Finals map leftovers.
+
+## Iteration 69: No black squares, and name tiles that keep their text inside (2026-12-14 20:09)
+- Why: Josh's queue item 8 (his real-Canvas test, where Localist's image server hangs or 503s and photo boxes sat empty and dark), with item 7 (tile text spilling out of the 72px tile) riding along. The panel was skipped (N=69, queue item on top).
+- Shipped:
+  - Every photo spot starts as a designed tile: an event shows its day and date ("Mon" over "14"), a club, chapter or sport shows its name. The photo fades in over the tile only once it has loaded. One that hasn't loaded after 4 s counts as failed for this visit. You never see an empty box.
+  - A photo that fails is tried once more the next day, then dropped for good. If it loads on that retry, its strike is cleared. Banners whose photo fails are replaced only by standouts whose photo already loaded. When none have one, the banner row goes away in one step, with no reshuffling.
+  - Names like "Mini Soccer Tournament" and "Wiffle Ball Tournament" stay inside their tile, set a little smaller instead of breaking mid-word, at most 4 lines.
+- Checks:
+  - Tests 206→207, all pass. New: the retry/drop rule, covering same-day repeats, a fail on a later day, bad stored values and the 300 cap.
+  - ui-designer: PASS 4/4, slop 2. It accepted the 0.2 s fade, since it answers a network load, not entrance choreography, and is off under reduced motion.
+  - qa-expert: PASS 4/4. Escaping is unchanged and there's no new host. `docket:badph` holds only public photo URLs and day numbers.
+  - One fix round was applied for designer findings 1, 2 and 5 (banner churn, banner date tile scale, small-tile line height) and QA bugs A to E (observer leak, the 4 s restarting on re-render, a retry that loaded never clearing its strike, the day frozen at mount, two tabs overwriting each other). Re-verified by me: tests and screenshots, not by the reviewers again.
+- Screens: docs/screens/iter-69-light.png; docs/screens/iter-69-fail-light.png (`?photos=fail`); docs/screens/iter-69-im-dark.png; item 7 before and after in docs/screens/iter-69-im-before-after.png.
+- Decided without Josh:
+  - Visible-difference test: with the dev photos loading, the default view looks the same as before. The change shows in the state Josh actually hit (`?photos=fail` and `?photos=hang`: date tiles, no empty boxes, no banner row). Shipped on that basis.
+  - The `.sm` small size starts at a 10-character word, not 11 as the designer suggested: at 11, "Tournament" broke as "Tourname/nt". So "Basketball" is also set small.
+  - Compact event tiles repeat the day already in the day heading ("Mon 14" under "Monday, December 14"). Item 8 asks for the day and date, so it stays; showing the time instead is something to ask Josh about.
+  - src is 2023 lines, 23 over the ~2000 cap, so the next run is a simplification pass under the hard rule. Queue items 9 to 17 follow it.
+  - Manifest 0.2.62 → 0.2.63.
+- Next candidates: Simplification pass (src over the cap); then Josh's queue item 9 (Clubs opens fast).
