@@ -555,9 +555,9 @@
         ${then ? `<button type="button" data-act="skip" data-skip="${esc(top.id)}">Not now</button>` : ''}</p></div>` : '';
       const side = acadHtml(ad.filter((e) => !bd.includes(e)).slice(0, 3), t, bd.length > 0) + campusHtml(t);
       canvasSide?.(!state.cshow && !(state.error && !state.items.length)); // Canvas's own sidebar: back when the student asks, or when Docket has nothing to show (then no toggle)
-      app.innerHTML = `<section class="docket" aria-label="Docket: everything due">
+      app.innerHTML = `<section class="docket" aria-label="Canvas+ for Miami: everything due">
         <header>
-          <div><h2 class="mark">Docket</h2><div class="who">Unofficial student tool. Your Canvas data stays in this browser.</div></div>
+          <div><h2 class="mark">Canvas+ for Miami (Unofficial)</h2><div class="who">Unofficial student tool. Your Canvas data stays in this browser.</div></div>
           <div class="controls">
             <label class="find"><span class="sr">Search title or course</span><input type="search" data-act="q" value="${esc(state.q)}" placeholder="Search title or course" autocomplete="off" spellcheck="false"></label>
             <button type="button" data-act="settings" aria-expanded="${state.set}" aria-controls="dk-set">${GEAR}Settings</button>
@@ -799,8 +799,8 @@
     sideHide?.(false);
     const shadow = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
     shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><section class="docket" aria-label="Docket">
-      <header><h2 class="mark">Docket</h2><div class="controls"><button type="button">Refresh</button></div></header>
-      <p class="error" role="alert" style="margin-bottom:14px">Docket couldn't load. Refresh the page to try again.</p>
+      <header><h2 class="mark">Canvas+ for Miami (Unofficial)</h2><div class="controls"><button type="button">Refresh</button></div></header>
+      <p class="error" role="alert" style="margin-bottom:14px">Canvas+ couldn't load. Refresh the page to try again.</p>
     </section>`;
     shadow.querySelector('button').addEventListener('click', () => location.reload());
   }

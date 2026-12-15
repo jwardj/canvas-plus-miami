@@ -422,7 +422,7 @@
   const courseFilter = (saved, courses) => (courses.includes(saved) && saved[0] !== '~' ? saved : '');
   const loadError = (e, hasList) => (e.status === 401 ? 'Canvas signed you out. Reload the page and sign in to update this list.'
     : hasList ? `Couldn't update from Canvas (${e.message}). Showing the last saved list.`
-      : `Docket couldn't load your Canvas work (${e.message}). Refresh to try again.`);
+      : `Canvas+ couldn't load your Canvas work (${e.message}). Refresh to try again.`);
 
   // ---- Instructors: who to email about a course ----
   const EMAIL = /^[a-z0-9._+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i; // goes into mailto: hrefs, so nothing but address characters
