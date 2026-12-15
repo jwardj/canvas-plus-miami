@@ -24,7 +24,7 @@
   const pts0 = (i) => num(i.points) || 0, ptsOf = (l) => r2(l.reduce((s, i) => s + pts0(i), 0));
   const pos = (v) => { const n = typeof v === 'number' || typeof v === 'string' ? num(v) : null; return Number.isInteger(n) && n > 0 ? n : null; };
   const isObj = (x) => x && typeof x === 'object', plain = (v) => (isObj(v) && !Array.isArray(v) ? v : {}); // plain: stored maps
-  const hex = (c) => (/^#[0-9a-f]{3,8}$/i.test(c) ? c : null); // a course colour goes into style
+  const hex = (c) => (typeof c === 'string' && /^#([0-9a-f]{3}){1,2}$/i.test(c) ? c : null); // a course colour goes into style: #abc or #aabbcc
   function normalize(p, courses = {}, colors = {}) {
     const pl = p.plannable || {}, sub = p.submissions || {}, override = p.planner_override;
     const date = (v) => (v && !isNaN(new Date(v)) ? new Date(v) : null); // unparseable: "No due date"
@@ -218,16 +218,29 @@
   }
   const span = (a, b) => { const x = clk(new Date(a)), y = clk(new Date(b)); return `${x.slice(-2) === y.slice(-2) ? x.replace(/\s*[AP]\.?M\.?$/i, '') : x}–${y}`; };
 
-  // ---- Study first: exam courses against a target letter, from Canvas's current score. ponytail: plain 90/80/70/60 lines; /courses has no scheme.
-  const LINES = { A: 90, B: 80, C: 70, D: 60 };
-  const target = (v) => (['A', 'B', 'C'].includes(v) ? v : 'B');
+  const PALETTE = ['#2F6FD0', '#D35F0B', '#2E8540', '#8250DF', '#C2378F', '#008A8A', '#9A7B00', '#7A6A5E']; // course colours: >=3.35:1 on #fff and #1c1a17, 0.1 apart, no red
+  const oklab = (h) => { const x = h.length === 4 ? h.replace(/\w/g, '$&$&') : h, [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(x.substr(i, 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    const [l, m, s] = [[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]].map(([p, q, w]) => Math.cbrt(p * r + q * g + w * b));
+    return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s]; };
+  // {id: colour}: Canvas's own, unless one in `canvas` is missing or two sit closer than 0.08 in OKLab; then PALETTE in course id order.
+  // A pick (PALETTE only) wins and leaves the automatic pool. Ids not in `canvas` (courses with nothing listed) don't judge; they take a free palette colour.
+  function courseColors(ids, canvas = {}, picks = {}) {
+    const cs = [...new Set(ids.map(String))].sort((a, b) => a - b || a.localeCompare(b)), got = cs.filter((id) => Object.hasOwn(canvas, id)).map((id) => hex(canvas[id]) && oklab(canvas[id]));
+    const mix = got.some((x, i) => !x || got.some((y, j) => j > i && y && Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) < 0.08));
+    const out = Object.fromEntries(cs.map((id) => [id, PALETTE.includes(picks[id]) ? picks[id] : !mix && hex(canvas[id])]).filter((e) => e[1]));
+    const free = PALETTE.filter((h) => !Object.values(out).includes(h)), pool = free.length ? free : PALETTE; let n = 0;
+    cs.forEach((id) => { out[id] ??= pool[n++ % pool.length]; });
+    return out;
+  }
+
+  // ---- Study first: exam courses against a B (80), from Canvas's current score. ponytail: a plain 80 line; /courses has no scheme.
   const themeOf = (v) => (v === 'dark' || v === 'system' ? v : 'light'); // docket:theme, per device: anything else is Light, as Canvas is
   // Grades strip: Canvas's current grade per course, its latest graded item ("Problem set 12, 18/20") and how many were graded since the last visit.
   const gradeRows = (cs, items, graded = []) => cs.map((c) => { const l = items.filter((i) => i.courseId === c.id && i.graded && i.got != null && i.points).sort((a, b) => (b.due || 0) - (a.due || 0))[0];
     return { id: c.id, code: c.code, color: c.color, grade: c.grade, pct: c.score == null ? '' : `${(Math.round(c.score * 10) / 10).toFixed(1)}%`,
       last: l ? `${dropCode(l.title)}, ${r2(l.got)}/${r2(l.points)}` : '', fresh: graded.filter((i) => i.courseId === c.id).length }; });
-  function studyFirst(items, now = new Date(), aim = 'B') {
-    const line = LINES[target(aim)], per = new Map();
+  function studyFirst(items, now = new Date()) {
+    const line = 80, per = new Map();
     for (const e of live(items).filter((i) => !i.done && isExam(i) && !past(i, now) && examCountdown(i, now) && dayDiff(i.due, now, isEv(i)) < 14).sort(byDue)) {
       const k = e.courseId ?? e.id, cur = per.get(k);
       if (!cur || (isEv(cur) && !isEv(e) && (dayDiff(e.due, cur.due) === 0 || examName(e).toLowerCase() === examName(cur).toLowerCase()))) per.set(k, e);
@@ -235,8 +248,8 @@
     const risk = (e) => (e.score == null ? Infinity : (e.score < line ? 0 : 1e3) + Math.abs(e.score - line));
     return [...per.values()].sort((a, b) => risk(a) - risk(b) || byDue(a, b));
   }
-  function perCourse(items, now = new Date(), aim = 'B', n = 7, keep = null) {
-    const ex = studyFirst(items, now, aim), by = new Map();
+  function perCourse(items, now = new Date(), n = 7, keep = null) {
+    const ex = studyFirst(items, now), by = new Map();
     for (const it of items) if (it.courseId != null && it.type !== 'announcement') { if (!by.has(it.courseId)) by.set(it.courseId, { id: it.courseId, code: it.course, items: [] }); by.get(it.courseId).items.push(it); }
     const rank = (c) => { const i = ex.findIndex((e) => e.courseId === c.id); return i < 0 ? ex.length : i; };
     return [...by.values()].map((c) => { const s = c.items.find((i) => i.score != null), left = c.items.filter((i) => work(i) && !old(i, now));
@@ -512,7 +525,7 @@
     return out.join('');
   }
 
-  const api = { counted, dayPlan, blockTitle, span, ownParse, ownValid, ownItems, isOwn, studySlots, picks, reason, fullAt, titleHead, fill, nextExam, views, detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, board, runsUntil, dateOf, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, heaviest, dayIds, summary, headline, progress, examsOpen, dayAt, examName, gradeRows, studyFirst, target, themeOf, courseMap, old, closed, stamp, clock, esc, statusText, r2, ptsOf, examWhere, search, neighbors, stale, overlay, json, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, remindValid, plain, reminders, nextReminder, dueText };
+  const api = { counted, dayPlan, blockTitle, span, ownParse, ownValid, ownItems, isOwn, studySlots, picks, reason, fullAt, titleHead, fill, nextExam, views, detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, board, runsUntil, dateOf, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, heaviest, dayIds, summary, headline, progress, examsOpen, dayAt, examName, gradeRows, studyFirst, PALETTE, courseColors, themeOf, courseMap, old, closed, stamp, clock, esc, statusText, r2, ptsOf, examWhere, search, neighbors, stale, overlay, json, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, remindValid, plain, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

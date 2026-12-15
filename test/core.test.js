@@ -511,7 +511,7 @@ test('qa37 #1: courses sharing a short code stay separate, by course id', () => 
   const keys = opts.map((o) => o.key);
   assert.equal(D.courseFilter('ECE 306', keys), ''); // an old stored short code degrades to All courses
   assert.equal(D.courseFilter('106', keys), '106');
-  const pc = D.perCourse(its, now, 'B').filter((c) => c.code === 'ECE 306');
+  const pc = D.perCourse(its, now).filter((c) => c.code === 'ECE 306');
   assert.deepEqual(pc.map((c) => [c.id, c.left]), [[103, 2], [106, 1]]);
   assert.deepEqual(pc.map((c) => [c.week.done, c.week.total, c.late]), [[1, 3, 0], [1, 2, 1]]); // the lab's overdue prelab is in its week (iter 45), and no "Week cleared" while it's late
   // qa37 fix: the section label is searchable; an old-fold item counts against "Week cleared".
@@ -520,7 +520,7 @@ test('qa37 #1: courses sharing a short code stay separate, by course id', () => 
   assert.equal(D.search(its, '287 A', shown).length, 0); // no collision: the section isn't shown, so not searched
   const oldie = { id: 'assignment:1', type: 'assignment', title: 'Old lab', courseId: 9, course: 'X 100', due: new Date(+now - 41 * D.DAY), done: false };
   const fin = { ...oldie, id: 'assignment:2', title: 'Done lab', due: new Date(+now - D.DAY), done: true };
-  const x = D.perCourse([oldie, fin], now, 'B')[0];
+  const x = D.perCourse([oldie, fin], now)[0];
   assert.deepEqual([x.week.done, x.week.total, x.late, x.old, x.left], [1, 1, 0, 1, 0]);
   assert.equal(D.section('ECE 306 L FS26'), 'L');
   assert.equal(D.section('ECE 306 FS26'), null);
@@ -770,17 +770,11 @@ test('courseMap: Canvas current score and letter from the student enrollment, nu
   assert.equal(its.find((i) => i.title.startsWith('Midterm 2')).score, 91.2);
 });
 
-test('target: A, B or C, anything else is B', () => {
-  assert.equal(D.target('C'), 'C'); assert.equal(D.target(null), 'B');
-});
-
-test('studyFirst: open exams in 14 days, one per course, under the target first, then closest, no score last', () => {
+test('studyFirst: open exams in 14 days, one per course, under a B first, then closest, no score last', () => {
   const m = D.courseMap(F.rawCourses), its = F(now).map((p) => D.normalize(p, m, F.colors));
-  const order = (aim) => D.studyFirst(its, now, aim).map((e) => e.course);
+  const order = () => D.studyFirst(its, now).map((e) => e.course);
   const P = ['Personal', 'Personal', 'Personal']; // the three personal finals: no score, after the hidden course by date
-  assert.deepEqual(order('B'), ['ECE 287', 'ECE 345', 'ECE 304', 'ECE 306', ...P]); // under: 1.4, 25; above: 11.2; hidden last
-  assert.deepEqual(order('A'), ['ECE 287', 'ECE 345', 'ECE 304', 'ECE 306', ...P]); // under: 11.4, 35; above: 1.2
-  assert.deepEqual(order('C'), ['ECE 345', 'ECE 287', 'ECE 304', 'ECE 306', ...P]); // under: 15; above: 8.6, 21.2
+  assert.deepEqual(order(), ['ECE 287', 'ECE 345', 'ECE 304', 'ECE 306', ...P]); // under: 1.4, 25; above: 11.2; hidden last
   const ex = (title, due, extra = {}) => ({ id: title, title, type: 'quiz', due, course: 'X', courseId: 1, score: 80, ...extra });
   assert.equal(D.studyFirst([ex('Final exam', new Date(2026, 11, 26, 9))], now).length, 0); // 15 days out
   assert.equal(D.studyFirst([ex('Final exam', new Date(2026, 11, 14, 9), { done: true })], now).length, 0);

@@ -4,7 +4,7 @@
   const { esc, clock } = D; // one escaper and one clock, shared with docket.js
   const TYPE = { quiz: 'Quiz', discussion_topic: 'Discussion', wiki_page: 'Page', calendar_event: 'Event', planner_note: 'Note', assessment_request: 'Peer review' };
   const GEAR = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="8" cy="8" r="6" stroke-width="3" stroke-dasharray="2.36"/><circle cx="8" cy="8" r="3.5" stroke-width="2.5"/></svg>';
-  const FALLBACK = ['#2F6FB3', '#7A4FA0', '#2E8A6A', '#B5651D', '#A3366B', '#4F6B7A'];
+  const CNAMES = ['Blue', 'Orange', 'Green', 'Purple', 'Magenta', 'Teal', 'Gold', 'Brown']; // D.PALETTE's names, for the colour picker
 
   // ev: a calendar event's midnight is the start of its day (12:00 AM), not the end of the one before. md: "Mon, Dec 14".
   const wdFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short' }), md = (d) => new Date(d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
@@ -44,12 +44,13 @@
     const state = { open: {}, items: [], course: localStorage.getItem('docket:course') || '', at: 0, error: '', loading: true, saving: {}, saved: {},
       cev: [], cdates: [], cat: 0, cerr: '', cpartial: '', mpartial: false, cloading: false, cday: null, kind: localStorage.getItem('docket:kind') || '', call: false, q: '', cq: '', cshow: localStorage.getItem('docket:canvas-side') === '1', remind: false, keep: new Set(), badPh: new Set(badPh0), okPh: new Set(), people: [], pat: 0, popen: {}, copied: '', plans: {}, planKey: null, walk: null, weekAll: false, peek: null, view: 'all', skip: [], mday: '',
       cv: 'events', clq: '', cl: null, clerr: '', clload: false, ckind: '', cn: 30, copen: new Set(), gk: false, gkind: '', gsort: 'az', ch: null, cherr: '', chload: false,
-      sp: false, st: 'club', sem: '', set: false }; // set: the Settings menu is open; cv: the campus column's Events | Clubs; cl: the club list; gk: Greek life on, ch: its chapters; sp: Sports on, st: its tab, sem: picked semester // skip: "Not now" ids this session, in the order skipped
+      sp: false, st: 'club', sem: '', set: false, cc: {}, cpk: null }; // set: the Settings menu is open; cc: course id -> colour (D.courseColors), cpk: the course whose colour picker is open; cv: the campus column's Events | Clubs; cl: the club list; gk: Greek life on, ch: its chapters; sp: Sports on, st: its tab, sem: picked semester // skip: "Not now" ids this session, in the order skipped
     let det = new Map(); // Peek: item id -> null (loading), {d} or {err}; a new map on every load and sign-out
     // Reads one item's details into the map current when it starts, so an answer that lands after a refresh never fills the new map.
     const fetchDet = (it) => { const m = det; if (!detail || !D.detailUrl(it) || m.has(it.id)) return;
       m.set(it.id, null); detail(it).then((d) => m.set(it.id, { d }), () => m.set(it.id, { err: true })).then(() => { if (m === det && state.peek === it.id) { render(); if (m.get(it.id).err) say(shadow.querySelector('.peek .error').textContent); } }); };
-    const colorOf = (it) => (D.isOwn(it) ? 'var(--ink-2)' : it.color) || FALLBACK[Math.abs(String(it.courseId ?? it.course).split('').reduce((h, c) => h * 31 + c.charCodeAt(0), 7)) % FALLBACK.length];
+    const colorOf = (it) => state.cc[it.courseId] || 'var(--ink-2)'; // own to-dos, Personal and groups: no course colour
+    const picks = () => D.plain(D.json(userKey('colors') && localStorage.getItem(userKey('colors')), {})); // {course id: palette colour}, this device; never sent to Canvas
 
     localStorage.removeItem('docket:v1'); // the item cache used to live here; it now ends with the tab
     // Stale-while-revalidate, but only for the same Canvas user: the cache waits for user() and is dropped on any mismatch.
@@ -407,11 +408,13 @@
           ${fold(byCourse.get(String(c.id)))}</li>`).join('')}</ul></section>`;
     }
 
-    // Grades: a compact tile per course under the headline; a tile opens that course's grades in Canvas.
+    // Grades: a compact tile per course under the headline; a tile opens that course's grades in Canvas. Its swatch opens the 8 palette colours.
+    const swatch = (r, id = esc(r.id), open = state.cpk === String(r.id), pk = picks()) => `<button type="button" class="sw" data-sw="${id}" data-k="sw:${id}" aria-label="${esc(`${r.code} colour`)}" aria-expanded="${open}" aria-controls="dk-cp-${id}"></button>
+      ${open ? `<div class="cpk" id="dk-cp-${id}" role="group" aria-label="${esc(`${r.code} colour`)}">${D.PALETTE.map((h, i) => `<button type="button" data-cp="${id}" data-col="${h}" data-k="cp:${id}:${i}" aria-label="${esc(`${r.code} colour: ${CNAMES[i]}`)}" aria-pressed="${r.color === h}" style="--c:${h}"></button>`).join('')}${D.PALETTE.includes(pk[r.id]) ? `<button type="button" class="ics" data-cp="${id}" data-col="" data-k="cp:${id}:x">Default</button>` : ''}</div>` : ''}`;
     function gradesHtml(cs, t) {
       const rows = D.gradeRows(cs.filter((c) => c.first), state.items, state.seen ? D.since(state.items.filter((i) => !D.isOwn(i)), state.seen, t).graded : []);
       return rows.length ? `<section class="grades" aria-labelledby="dk-gr"><h3 id="dk-gr">Grades</h3><ul>${rows.map((r) => `<li style="--c:${esc(r.color)}"><a data-k="${esc(`gr:${r.id}`)}" href="${esc(`/courses/${encodeURIComponent(r.id)}/grades`)}">
-        <span class="gt"><span class="gc">${esc(r.code)}</span> <span>${r.grade || r.pct ? `<b>${esc(r.grade || '')}</b> ${esc(r.pct)}` : 'Not shown'}</span></span>${r.fresh || r.last ? `<span class="gx">${r.fresh ? `<span class="gn">+${r.fresh} new</span> ` : ''}${esc(r.last)}</span>` : ''}</a></li>`).join('')}</ul></section>` : '';
+        <span class="gt"><span class="gc">${esc(r.code)}</span> <span>${r.grade || r.pct ? `<b>${esc(r.grade || '')}</b> ${esc(r.pct)}` : 'Not shown'}</span></span>${r.fresh || r.last ? `<span class="gx">${r.fresh ? `<span class="gn">+${r.fresh} new</span> ` : ''}${esc(r.last)}</span>` : ''}</a>${userKey('colors') ? swatch(r) : ''}</li>`).join('')}</ul></section>` : '';
     }
     const utilHtml = (t, status) => `<div class="remind"><p><span><span class="status">${esc(status && !status.endsWith('…') ? `${status}.` : status)}</span> <button type="button" data-act="refresh" ${state.loading ? 'aria-disabled="true"' : ''}>Refresh</button>${canvasSide && !(state.error && !state.items.length) ? ` <button type="button" data-act="cside">${state.cshow ? 'Hide' : 'Show'} Canvas sidebar</button>` : ''}</span></p>${remindHtml(t)}</div>`;
     function remindHtml(t) {
@@ -447,6 +450,7 @@
     function render() {
       const t = now();
       const courses = D.courseOpts(state.items); labels = courseLabels();
+      state.cc = D.courseColors(state.items.filter((i) => i.courseId != null).map((i) => i.courseId).concat(state.people.map((c) => c.id)), Object.fromEntries(state.items.map((i) => [i.courseId, i.color])), picks());
       // A saved course that's gone (or blank, or an old short-code string) is All courses. Wait for a list before judging, so loading doesn't wipe it.
       if (state.course && (state.at || !state.course.trim()) && D.courseFilter(state.course, courses.map((c) => c.key)) !== state.course) { state.course = ''; localStorage.removeItem('docket:course'); }
       const items = state.course ? state.items.filter((i) => D.courseKey(i) === state.course) : state.items;
@@ -491,9 +495,9 @@
       const key = shadow.activeElement && keyOf(shadow.activeElement); // only move focus that was already in the panel
       const top0 = shadow.querySelector('.side')?.scrollTop || 0; // the campus column keeps its scroll
       // The bar counts every course through finals' last exam day (else 7 days); a tick fills its segment at once.
-      const pc = listed ? D.perCourse(ticking(state.items), t, 'B', fall ? Math.max(7, fall.row.length) : 7, new Set([...state.keep, ...Object.keys(state.saving)])).map((c) => ({ ...c, code: labels.get(String(c.id)) ?? c.code })) : [], inList = new Set(pc.map((c) => String(c.id)));
+      const pc = listed ? D.perCourse(ticking(state.items), t, fall ? Math.max(7, fall.row.length) : 7, new Set([...state.keep, ...Object.keys(state.saving)])).map((c) => ({ ...c, code: labels.get(String(c.id)) ?? c.code })) : [], inList = new Set(pc.map((c) => String(c.id)));
       const cs = pc.concat(listed ? state.people.filter((c) => !inList.has(String(c.id))).map((c) => ({ id: c.id, code: labels.get(String(c.id)) ?? c.code, score: null })) : [])
-        .map((c) => ({ ...c, color: colorOf(c.first || { courseId: c.id }) })); // instructors but nothing listed: a block with just the fold, no filter
+        .map((c) => ({ ...c, color: colorOf({ courseId: c.id }) })); // instructors but nothing listed: a block with just the fold, no filter
       const card = top ? `<div class="now" role="group" aria-labelledby="dk-now"><p class="nt" id="dk-now">Do this now: <b>${esc(D.isExam(top) ? D.examName(top) : D.dropCode(top.title))}</b></p>
         <p class="nw">${esc(`${lab(top)}${top.points ? `, ${+top.points} pts` : ''}. ${D.reason(top, t, ps.exam.get(top))}.`)}</p>
         <p class="na">${top.url ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(top.url)}">Open<span class="sr"> ${esc(top.title)}</span></a></span>` : ''}
@@ -598,7 +602,7 @@
         const l = [...shadow.querySelectorAll(sel)], n = l[(l.indexOf(e.target) + (e.key === 'ArrowRight' ? 1 : l.length - 1)) % l.length];
         e.preventDefault(); if (tab) view(n.dataset.act.slice(5)); else { l.forEach((b) => { b.tabIndex = b === n ? 0 : -1; }); n.focus(); } }
       if (e.key === 'Escape' && state.walk && e.target.closest?.('.walk')) { e.preventDefault(); closeWalk(); }
-      if (e.key === 'Escape' && state.set && !e.defaultPrevented) { e.preventDefault(); state.set = false; render(); by('act', 'settings').focus(); }
+      if (e.key === 'Escape' && (state.set || state.cpk != null) && !e.defaultPrevented) { e.preventDefault(); const [k, v] = state.set ? ['act', 'settings'] : ['sw', state.cpk]; state.set = false; state.cpk = null; render(); by(k, v)?.focus(); } // Settings or a colour picker
       if (e.key === 'Escape' && state.peek && !e.defaultPrevented) { e.preventDefault(); closePeek(); }
       if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && state.peek && e.target.closest?.('.peek') && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) { // Peek steps through the rows
         const ids = [...shadow.querySelectorAll('.work input[data-id]')].map((b) => b.dataset.id), n = ids[ids.indexOf(state.peek) + (e.key === 'ArrowDown' ? 1 : -1)];
@@ -656,6 +660,9 @@
       if (act === 'all') { state.course = ''; state.weekAll = false; localStorage.removeItem('docket:course'); render(); shadow.querySelector('.fb [tabindex="0"]')?.focus(); }
       if (act === 'week-all') { state.weekAll = true; render(); const r = shadow.querySelectorAll('.g-week > ul > .row')[5]; (r?.querySelector('a.title') || r?.querySelector('input'))?.focus(); }
       if (act === 'call') { state.call = true; render(); shadow.querySelectorAll('.events .ev')[10]?.querySelector('a, button')?.focus(); } // first newly shown event: its title, else its first link
+      const sw = e.target.closest?.('[data-sw]')?.dataset.sw, pc = e.target.closest?.('[data-cp]'); // a Grades swatch toggles its picker; a colour is kept per Canvas user
+      if (sw != null) { state.cpk = state.cpk === sw ? null : sw; render(); }
+      if (pc) { const id = pc.dataset.cp, p = { ...picks(), [id]: pc.dataset.col || undefined }; try { localStorage.setItem(userKey('colors'), JSON.stringify(p)); } catch { /* storage full: unchanged */ } state.cpk = null; render(); by('sw', id)?.focus(); }
       const cf = e.target.closest?.('[data-cf]')?.dataset.cf; // a segment of the bar: filter to its course, again for all courses
       if (cf != null) { state.course = state.course === cf ? '' : cf; state.weekAll = false; localStorage.setItem('docket:course', state.course); render(); say(state.course ? `Showing ${labels.get(cf) ?? 'one course'} only` : 'Showing all courses'); }
       const cp = e.target.closest?.('[data-copy]');

@@ -2,7 +2,7 @@
 // so the dev page always looks current. No real student data lives in this repo.
 (function (root) {
   const courses = { 101: { code: 'ECE 287' }, 102: { code: 'ECE 304' }, 103: { code: 'ECE 306' }, 104: { code: 'ECE 345' }, 105: { code: 'ENG 313' }, 106: { code: 'ECE 306', section: 'L' } };
-  const colors = { course_101: '#2F6FB3', course_102: '#2E8A6A', course_103: '#B5651D', course_104: '#7A4FA0', course_105: '#A3366B', course_106: '#4F6B7A' };
+  const colors = { course_101: '#008400', course_102: '#0B874B', course_103: '#0076B8', course_104: '#254284', course_105: '#177B63', course_106: '#1770AB' }; // Canvas-default-like greens and blues, too close: Docket's palette takes over
   const at = (now, days, h, m = 0) => { const d = new Date(now); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.toISOString(); };
   // ponytail: Eastern midnight as EST (05:00Z); fixtures are December, add EDT if they ever move.
   const eastern = (now, days) => { const d = new Date(now); d.setDate(d.getDate() + days); return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 5)).toISOString(); };

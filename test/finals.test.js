@@ -361,7 +361,7 @@ test('iter 49: Done lists every done item (far out and undated too) plus rows ti
 
 test('iter 49: perCourse counts each course through the last exam day when finals pass n', () => {
   const its = [hw('a', 1, 1, 9, { done: true }), hw('b', 1, 9, 9)];
-  assert.deepEqual([D.perCourse(its, now).find((c) => c.id === 1).week.total, D.perCourse(its, now, 'B', 10).find((c) => c.id === 1).week.total], [1, 2]);
+  assert.deepEqual([D.perCourse(its, now).find((c) => c.id === 1).week.total, D.perCourse(its, now, 10).find((c) => c.id === 1).week.total], [1, 2]);
 });
 
 test('iter 49 fix: a course segment is solid only when its counted work is done and nothing is late or old; nothing counted is empty', () => {
@@ -481,7 +481,7 @@ test('iter 52: days() carries each day\'s exam blocks (a running take-home on da
 test('iter 52 fix: late work ticked this session stays in progress (the planner override sets no submittedAt)', () => {
   const t = at(1, 12), late = hw('late', 1, -10, 9), tick = { ...late, done: true };
   assert.deepEqual([D.progress([late], t).total, D.progress([tick], t).total, D.progress([tick], t, 7, new Set(['late'])).done], [1, 0, 1]);
-  assert.deepEqual(D.perCourse([tick], t, 'B', 7, new Set(['late']))[0].week, D.progress([tick], t, 7, new Set(['late']))); // ui.js passes keep + saving ids
+  assert.deepEqual(D.perCourse([tick], t, 7, new Set(['late']))[0].week, D.progress([tick], t, 7, new Set(['late']))); // ui.js passes keep + saving ids
 });
 
 test('iter 52 fix: a map day stands for its work, its exams and their quizzes (a take-home running since yesterday keeps its quiz on day 0)', () => {

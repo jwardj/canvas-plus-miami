@@ -1130,3 +1130,24 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - The strip sits in the left column under the headline, as the item suggests. Tiles keep `perCourse`'s order (exam risk, then code). A target letter wasn't kept anywhere: the old `docket:target` value is no longer read in the UI, and Study first ranks against a B.
   - The roles ran as general-purpose agents told to read their role files. One fix round, done directly. Manifest 0.2.66 → 0.2.67.
 - Next candidates: Josh's queue item 12 (Course colours worth keeping); item 13 (Miami's academic dates).
+
+## Iteration 74: Course colours worth keeping (2026-12-14 21:30)
+- Why: Josh's queue item 12, from his real-Canvas test: "All of mine by default are all green and blue. Nobody would want to keep it that way." Panel skipped (N=74, queue item on top).
+- Shipped:
+  - When Canvas's course colours are too close to tell apart (two within 0.08 in OKLab) or one is missing, Docket uses its own 8 colours instead: blue, orange, green, purple, magenta, teal, gold, brown. They go out in course order, and none is red, so a course never looks overdue. Canvas colours that are already distinct are kept.
+  - Every Grades tile has a colour square. Click it to pick from the 8 colours, and every row, map chip, Today block, finish-bar segment and course block changes with it. Picks stay on this device for your Canvas login (`docket:colors:<uid>`), and nothing is written to Canvas. A picked colour leaves the automatic pool, so two courses never end up with the same one.
+  - Dev fixtures now use Canvas-style greens and blues, like Josh's real account, so screenshots show the palette taking over.
+- Checks:
+  - Tests 217/217. New `test/colors.test.js` checks: close colours replaced in id order, a distinct set kept, missing or non-string colours, cycling past 8, picks winning, no twin after a pick, a course with nothing listed. It also checks every palette colour is at least 3:1 on #fff and on #1c1a17 (lowest is 3.35) and at least 0.08 apart (closest pair 0.101).
+  - src 1997→2017 lines (214,464 bytes). That is over the ~2000 cap. The builder offset most of the colour code by removing dead code: the Study-first target `LINES`/`target()`/`aim` parameter (unused since "Aim for" went in iter 73), three merged heading rules, the duplicate `.gx` rule, and one Esc handler. It found nothing more to cut honestly.
+  - ui-designer: checks 1 to 4 PASS, slop 2, no new slop. Fixes done: squares 18→24px (target size), and the selected outline no longer hides under the focus ring.
+  - qa-expert: checks 2 and 3 PASS; 1 and 4 FAIL. All fixed in one round, with tests. Bug 1: a course with nothing listed (instructors only) counted as "missing" and threw out good Canvas colours; such courses no longer decide the rule and take a free palette colour. Bug 2: a pick could duplicate another course's colour. Bug 3: a non-string colour from a tampered cache crashed render; `hex()` now checks the type. Bug 5: "Default" showed for a junk stored value.
+  - a11y: each square is a native button ("ECE 345 colour", aria-expanded/controls); the palette buttons are named ("ECE 345 colour: Magenta") with aria-pressed; Esc closes and returns focus. Not checked with a real keyboard or screen reader.
+- Screens: docs/screens/iter-74-light.png, -dark.png, -narrow.png; picker open: docs/screens/iter-74-picker-light.png (`?colors=2`).
+- Decided without Josh:
+  - "Canvas's defaults" is decided by distance alone, not a hard-coded list of Canvas default hex values. I couldn't verify that list, and close greens and blues trip the 0.08 rule anyway.
+  - The picker lives only on Grades tiles, so a course with no listed work (no tile) has no swatch yet. The tour (item 16) will point at the tile square.
+  - Calendar exams outside your Canvas courses (Personal events such as "CHM 141 Final") used to get a colour hashed from their name. Now they're neutral grey, like own to-dos, because they aren't a course.
+  - Accepted 2017 lines, 17 over the cap, rather than packing lines. Next run should fold in a ~20-line cut, as iter 72 did.
+  - New dev flag `?colors=1|2` (opens the first picker; `2` also picks Magenta), listed in CLAUDE.md. The roles ran as general-purpose agents told to read their role files. I did the fix round directly. Manifest 0.2.67 → 0.2.68.
+- Next candidates: Josh's queue item 13 (Miami's academic dates); item 14 (Break mode).
