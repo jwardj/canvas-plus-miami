@@ -529,7 +529,21 @@
   // "Preview a busy week": the sample week (src/sample.js) as mount's sample source. Reads only S: no network, no storage, nothing sent to Canvas.
   const sampleSource = (S) => ({ load: async (now) => merge(S(now), S.missing(now), courseMap(S.rawCourses), S.colors), detail: async (it) => S.details[it.title] || {},
     people: () => Object.entries(S.users).map(([id, us]) => ({ id: +id, code: S.courses[id].code, section: S.courses[id].section || 'A', people: people(us, S.syllabi[id]) })) });
-  const api = { sampleSource, counted, dayPlan, blockTitle, span, ownParse, ownValid, ownItems, isOwn, studySlots, picks, reason, fullAt, titleHead, fill, nextExam, views, detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, board, runsUntil, dateOf, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, heaviest, dayIds, summary, headline, progress, examsOpen, dayAt, examName, gradeRows, studyFirst, PALETTE, courseColors, themeOf, courseMap, old, closed, stamp, clock, esc, statusText, r2, ptsOf, examWhere, search, neighbors, stale, overlay, json, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, remindValid, plain, reminders, nextReminder, dueText };
+  // First-run tour (ui.js): per stop, [where, sentence] pairs in order; the first whose CSS matches on screen is the stop's area and copy.
+  const TOUR = [[['.brk', 'During break, the top line says when the next term starts.'], ['.work > .sum', "The top line counts what's due this week across your courses."]],
+    [['.now', 'Do this now is the one thing to start first, and why it comes first.']], [['.map', 'The next 14 days, one column each; pick a day to see only its work.']],
+    [['#dk-view', 'Tick a box to mark it done; that tick is the only thing Docket sends to Canvas.']],
+    [['#dk-view .row', 'Click a title to peek at it; Ask TA or Ask professor there starts an email or Canvas message.']],
+    [['.grades:has(.sw)', "Grades by course; click a course's colour square to change its colour."], ['.grades', 'Grades by course, with your current letter and percent.']],
+    [['.acad', "Miami's next dates, plus the deadlines for the parts of term you tick."]],
+    [['.campus', "What's on at Miami this week; Clubs has every club, with Greek life and Sports inside it."]],
+    [['[data-act="settings"]', 'Settings has the theme, the busy-week preview and this tour again.']]];
+  // The stop at or after i (dir -1: at or before) with an area on screen (has(css)), and its place among those: {i, k, n}; null when none is left.
+  function tourStep(has, i, dir = 1) {
+    const on = TOUR.map((_, j) => j).filter((j) => TOUR[j].some(([q]) => has(q))), at = dir > 0 ? on.find((j) => j >= i) : on.findLast((j) => j <= i);
+    return at == null ? null : { i: at, k: on.indexOf(at) + 1, n: on.length };
+  }
+  const api = { TOUR, tourStep, sampleSource, counted, dayPlan, blockTitle, span, ownParse, ownValid, ownItems, isOwn, studySlots, picks, reason, fullAt, titleHead, fill, nextExam, views, detailUrl, loadDetail, detail, clean, finalsIn, closeWord, dropCode, examPairs, examQuiz, overdueLine, examCountdown, finals, board, runsUntil, dateOf, examWhen, ymd, ymdDate, plannable, planDays, prunePlans, planSet, perCourse, unplanned, DAY, startOfDay, dueDay, dayDiff, syllabusEmail, people, fixCourse, ask, askMail, inboxUrl, loadInstructors, normalize, merge, relative, groups, days, isExam, countdown, heaviest, dayIds, summary, headline, progress, examsOpen, dayAt, examName, gradeRows, studyFirst, PALETTE, courseColors, themeOf, courseMap, old, closed, stamp, clock, esc, statusText, r2, ptsOf, examWhere, search, neighbors, stale, overlay, json, snapshot, since, nextLink, shortCode, loadCanvas, setDoneCanvas, userId, okAt, readCache, courseFilter, courseKey, courseOpts, section, loadError, remindList, remindSave, remindValid, plain, reminders, nextReminder, dueText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Docket = Object.assign(root.Docket || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

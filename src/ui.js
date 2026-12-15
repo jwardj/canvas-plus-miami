@@ -36,7 +36,7 @@
     host.dataset.theme = D.themeOf(host.dataset.theme || localStorage.getItem('docket:theme')); // Light unless picked in Settings (the dev page's ?theme= wins)
     const shadow = host.attachShadow({ mode: 'open' });
     // link added once: no restyle flash per render. The status span lives outside .app so re-renders never replace it (and re-announce).
-    shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><div class="app"></div><span class="sr" role="status" aria-live="polite"></span>`;
+    shadow.innerHTML = `<link rel="stylesheet" href="${esc(css)}"><div class="app"></div><span class="sr" role="status" aria-live="polite"></span><div class="tour-hole" hidden></div><div class="tour" role="dialog" aria-modal="true" aria-labelledby="dk-tour-t" hidden></div>`;
     const app = shadow.querySelector('.app'), say = (m) => { shadow.querySelector('[role="status"]').textContent = m; };
     // Failed photos, kept across days (campus.js phFail); re-read on every change, so tabs merge. f: the change, or nothing to save.
     const phDay = () => Math.round(D.startOfDay(new Date()) / D.DAY), phSeen = () => (C ? C.phSeen(localStorage.getItem('docket:badph')) : {});
@@ -147,6 +147,7 @@
         state.loadErr = e; state.error = D.loadError(e, state.items.length > 0);
       }
       state.loading = false; render(); if (state.error || asked) say(state.error || 'List updated from Canvas');
+      acadP.then(() => tourAt < 0 && !state.demo && !state.set && state.cpk == null && !state.peek && !state.walk && !shadow.activeElement && userKey('tour') && !localStorage.getItem(userKey('tour')) && tourGo(0)); // first load per Canvas user, once Miami dates are in, unless the student is already busy in Docket (then a later load)
     }
     // "Preview a busy week": the sample week in memory only. Canvas is never read or written, nothing is saved (no user id: no per-user keys), a reload ends it.
     const real = { load, setDone, user, detail };
@@ -155,7 +156,7 @@
       gen++; det = new Map(); Object.assign(state, { demo: on, set: false, items: [], at: 0, uid: null, error: '', loadErr: null, saved: {}, saving: {}, keep: new Set(), peek: null, walk: null, mday: null,
         seen: null, seenKey: null, plans: {}, planKey: null, spans: null, mpartial: false, course: on ? '' : localStorage.getItem('docket:course') || '', people: on ? sample.people() : [], pat: 0, puid: null });
       if (!on) readCache();
-      refresh(); say(on ? 'Showing sample data' : 'Back to my Canvas'); by('act', on ? 'demo-off' : 'settings')?.focus();
+      const p = refresh(); say(on ? 'Showing sample data' : 'Back to my Canvas'); by('act', on ? 'demo-off' : 'settings')?.focus(); return p;
     }
     // Baseline: written on the first ever load (or when unreadable), then advanced only by Dismiss; per Canvas user id, read every load.
     async function seenBaseline() {
@@ -549,7 +550,7 @@
           <div class="controls">
             <label class="find"><span class="sr">Search title or course</span><input type="search" data-act="q" value="${esc(state.q)}" placeholder="Search title or course" autocomplete="off" spellcheck="false"></label>
             <button type="button" data-act="settings" aria-expanded="${state.set}" aria-controls="dk-set">${GEAR}Settings</button>
-            <div class="set" id="dk-set" role="group" aria-label="Settings"${state.set ? '' : ' hidden'}><p id="dk-set-h">Theme</p>${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']].map(([k, l]) => `<label><input type="radio" name="theme" value="${k}" data-k="theme:${k}"${host.dataset.theme === k ? ' checked' : ''}> ${l}</label>`).join('')}${sample ? `<p>Preview</p><button type="button" data-act="demo">${state.demo ? 'Back to my Canvas' : 'Preview a busy week'}</button>` : ''}</div>
+            <div class="set" id="dk-set" role="group" aria-label="Settings"${state.set ? '' : ' hidden'}><p id="dk-set-h">Theme</p>${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']].map(([k, l]) => `<label><input type="radio" name="theme" value="${k}" data-k="theme:${k}"${host.dataset.theme === k ? ' checked' : ''}> ${l}</label>`).join('')}${sample ? `<p>Preview</p><button type="button" data-act="demo">${state.demo ? 'Back to my Canvas' : 'Preview a busy week'}</button>` : ''}<p>Tour</p><button type="button" data-act="tour">Show the tour again</button></div>
           </div>
         </header>
         ${state.demo ? '<section class="demo" aria-label="Sample data"><p><b>Sample data, nothing here is yours.</b> A made-up busy week. Ticks and plans here aren\'t saved or sent to Canvas.</p><button type="button" data-act="demo-off">Back to my Canvas</button></section>' : ''}
@@ -568,7 +569,34 @@
       restore(key); io.disconnect(); shadow.querySelectorAll('.ph img:not(.on)').forEach((i) => io.observe(i));
       const f = shadow.activeElement;
       if (f?.closest('.side')) f.scrollIntoView({ block: 'nearest' });
+      place();
     }
+    // First-run tour: a fixed hole whose shadow dims the rest, and a step box, both outside .app (inert meanwhile) so renders keep them. tourAt: D.TOUR's index, -1 when off.
+    let tourAt = -1, tourKey = null; // tourKey: kept from when the Canvas user was known, so a tour finished in the preview still counts
+    const tourHit = (i) => D.TOUR[i].map(([q, t]) => [shadow.querySelector(q), t]).find(([el]) => el) || [];
+    function tourGo(i, dir = 1) {
+      const st = D.tourStep((q) => shadow.querySelector(q), i, dir), bx = shadow.querySelector('.tour');
+      if (!st) return tourEnd();
+      const [el, text] = tourHit(st.i), last = st.k === st.n; tourAt = st.i; tourKey = userKey('tour') || tourKey; app.inert = true;
+      bx.innerHTML = `<p id="dk-tour-t">${esc(text)}</p><p class="tc" id="dk-tour-n">${st.k} of ${st.n}</p><p class="tb">${el.matches('.brk') && sample && !state.demo ? '<button type="button" data-act="tour-demo">Preview a busy week</button>' : ''}
+        ${st.k > 1 ? '<button type="button" data-act="tour-back">Back</button>' : ''}<span class="go-wrap"><button type="button" class="go" data-act="tour-next" aria-describedby="dk-tour-t dk-tour-n">${last ? 'Done' : 'Next'}</button></span>${last ? '' : '<button type="button" data-act="tour-skip">Skip</button>'}</p>`;
+      bx.hidden = false; el.scrollIntoView({ block: el.getBoundingClientRect().height > innerHeight * 0.6 ? 'start' : 'center' }); place(); bx.querySelector('[data-act="tour-next"]').focus({ preventScroll: true });
+    }
+    function tourEnd() { // done, skipped or Esc: kept per Canvas user (never in a preview-only tour), focus back on Settings
+      tourAt = -1; app.inert = false; shadow.querySelector('.tour').hidden = true; try { if (tourKey) localStorage.setItem(tourKey, '1'); } catch { /* storage full: it shows again next load */ }
+      tourKey = null; render(); by('act', 'settings')?.focus();
+    }
+    function place() { // the hole follows its area through renders, scrolls and resizes; the box goes below it, else above, else inside its top edge
+      const h = shadow.querySelector('.tour-hole'), bx = shadow.querySelector('.tour'), [el] = tourAt >= 0 ? tourHit(tourAt) : [];
+      shadow.querySelectorAll('.tour-on').forEach((x) => x !== el && x.classList.remove('tour-on'));
+      h.hidden = !el; if (!el) return tourAt >= 0 && tourGo(tourAt); // its area left: the next one still on screen, or the end
+      const r = el.getBoundingClientRect(), bh = bx.offsetHeight; el.classList.add('tour-on');
+      Object.assign(h.style, { top: `${r.top - 6}px`, left: `${r.left - 6}px`, width: `${r.width + 12}px`, height: `${r.height + 12}px` });
+      const top = r.bottom + 12 + bh <= innerHeight - 16 ? r.bottom + 12 : r.top - 12 - bh >= 16 ? r.top - 12 - bh : Math.min(innerHeight - bh - 16, Math.max(16, r.top + 12));
+      Object.assign(bx.style, { top: `${top}px`, left: `${Math.max(16, Math.min(r.left, innerWidth - bx.offsetWidth - 16))}px` });
+    }
+    for (const t of [window, shadow]) t.addEventListener('scroll', place, true); // capture: the campus column scrolls on its own
+    window.addEventListener('resize', place);
 
     // Focus is kept by data-act or row id, never by index, so it can't land on another item's checkbox.
     const by = (k, v) => [...shadow.querySelectorAll(`[data-${k}]`)].find((x) => x.dataset[k] === v), box = (id) => by('id', id);
@@ -636,7 +664,9 @@
     const typed = (el, v) => { if (el.dataset.act === 'q') state.q = v; else if (el.dataset.act === 'clq') { state.clq = v; state.cn = 30; } else { state.cq = v; state.cday = null; state.call = false; state.cn = 30; } render(); };
     function cview(k) { state.cv = k; state.cn = 30; state.cday = null; state.call = false; render(); if (k === 'clubs') loadList('cl'); by('act', `cv-${k}`)?.focus(); }
     for (const ev of ['input', 'compositionend']) shadow.addEventListener(ev, (e) => { if (/^c?l?q$/.test(e.target.dataset.act) && !e.isComposing) typed(e.target, e.target.value); }); // no re-render mid-IME
-    shadow.addEventListener('keydown', (e) => { if (e.key === 'Escape' && /^c?l?q$/.test(e.target.dataset.act) && e.target.value) { e.preventDefault(); typed(e.target, ''); }
+    shadow.addEventListener('keydown', (e) => { if (tourAt >= 0 && e.key === 'Escape') { e.preventDefault(); return tourEnd(); } // the tour: Esc skips, Tab stays in its box
+      if (tourAt >= 0 && e.key === 'Tab') { const b = [...shadow.querySelectorAll('.tour button')]; e.preventDefault(); return b.at((b.indexOf(e.target) + (e.shiftKey ? -1 : 1)) % b.length)?.focus(); }
+      if (e.key === 'Escape' && /^c?l?q$/.test(e.target.dataset.act) && e.target.value) { e.preventDefault(); typed(e.target, ''); }
       if (e.key === 'Enter' && e.target.dataset.act === 'q' && by('act', 'own-add')) { e.preventDefault(); by('act', 'own-add').click(); } // no match: Enter adds it
       // Roving tabindex: arrows move along the view tabs (and select) or the bar (Enter or Space presses).
       const tab = e.target.getAttribute?.('role') === 'tab', sel = tab ? '[role="tab"]' : e.target.closest?.('.fb') ? '.fb button' : null;
@@ -686,6 +716,10 @@
       if (act.startsWith('view-')) view(act.slice(5));
       if (act === 'cside') { state.cshow = !state.cshow; try { localStorage.setItem('docket:canvas-side', state.cshow ? '1' : ''); } catch { /* storage blocked: this page only */ } render(); }
       if (act.startsWith('demo')) demoMode(!state.demo);
+      if (act === 'tour') { state.set = false; render(); tourGo(0); } // Settings: from the first stop
+      if (act === 'tour-next' || act === 'tour-back') tourGo(tourAt + (act === 'tour-next' ? 1 : -1), act === 'tour-next' ? 1 : -1);
+      if (act === 'tour-skip') tourEnd();
+      if (act === 'tour-demo') demoMode(true).then(() => tourGo(tourAt + 1)); // break: on over the sample week
       if (act === 'refresh') { state.weekAll = false; refresh(true); refreshCampus(true); }
       if (act.startsWith('cv-')) cview(act.slice(3));
       if (act.startsWith('ck-')) { const k = act.slice(3); state.ckind = state.ckind === k ? '' : k; state.gk = state.sp = false; state.cn = 30; render(); sayCount(); }
@@ -732,8 +766,8 @@
     // Keep up with the clock: rows cross midnight, "Updated" ages. render() restores focus by key, so a tick doesn't move it.
     setInterval(() => shadow.activeElement?.tagName === 'SELECT' || render(), 60e3); // don't close an open select (Do on, Sort, Show)
     document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (D.stale(state.at, now()) && !state.loading) refresh(); else render(); refreshCampus(); });
+    const acadP = Promise.resolve(acad?.().then((l) => { state.acad = l; render(); }, () => {})); // the calendar failing shows nothing: the rest of the column is unaffected
     render(); refresh(); refreshCampus();
-    acad?.().then((l) => { state.acad = l; render(); }, () => {}); // the calendar failing shows nothing: the rest of the column is unaffected
     return { refresh };
   }
 

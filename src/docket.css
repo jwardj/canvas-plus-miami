@@ -292,4 +292,12 @@ button.ics[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
   .row { grid-template-columns: 20px 3px 1fr auto; }
   .pts { display: none; }
 }
+/* First-run tour: the hole's shadow dims everything but its area; place() puts the box beside it. No motion. */
+.tour-hole { position: fixed; z-index: 1000; pointer-events: none; outline: 3px solid var(--focus); box-shadow: 0 0 0 100vmax rgb(0 0 0 / .6); }
+.tour { position: fixed; z-index: 1001; width: min(380px, calc(100vw - 32px)); padding: 14px 18px; border: 1px solid var(--ink-2); background: var(--bg); color: var(--ink); }
+.tour p { margin: 0 0 10px; }
+.tour .tc { color: var(--ink-2); font-size: 13px; }
+.tour .tb { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+.tour .go { border: 0; }
+.tour-on .sw { outline: 3px solid var(--focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }

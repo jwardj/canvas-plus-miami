@@ -76,6 +76,7 @@
   if (q.get('remind') === 'on') localStorage.setItem('docket:remind', '1');
   const remind = { get: async () => localStorage.getItem('docket:remind') === '1', set: async (on) => localStorage.setItem('docket:remind', on ? '1' : ''), push: (items) => pushes.push(items) };
   let tick = null; const dirClubs = () => Campus.clubs(DocketFixture.clubPage()).map((c, i) => ({ ...c, logo: c.logo && pic(i) }));
+  if (q.has('tour')) localStorage.removeItem('docket:tour:dev'); else localStorage.setItem('docket:tour:dev', '1');
   try { Docket.mount(host, {
     remind,
     canvasSide: Docket.canvasSide(), // ?side=1 starts with it shown (as if remembered)
@@ -127,6 +128,8 @@
   // ?cq=pizza types into the campus events search once the events are in (for screenshots).
   if (q.get('cq')) (function cq() { const b = host.shadowRoot?.querySelector(`[data-act="${q.get('view') ? 'clq' : 'cq'}"]`); if (!b) return setTimeout(cq, 50); b.value = q.get('cq'); b.dispatchEvent(new Event('input', { bubbles: true })); })();
   if (q.get('demo')) tap('[data-act="demo"]'); // ?demo=1: Preview a busy week
+  // ?tour=1: the first-run tour, as on a first load (Docket starts it); ?tour=N then presses Next N-1 times. Without ?tour it's marked done, so screenshots stay unchanged.
+  let tn = +q.get('tour') || 0; const tnext = () => --tn > 0 && tap('.tour:not([hidden]) [data-act="tour-next"]', tnext); tnext();
   if (q.get('settings')) host.shadowRoot?.querySelector('[data-act="settings"]')?.click();
   // ?colors=1 opens the first Grades tile's colour picker; ?colors=2 also picks its Magenta (dropped on the next load without ?keep).
   if (q.get('colors')) tap('[data-sw]', () => q.get('colors') === '2' && tap('[data-cp][data-col="#C2378F"]', () => tap('[data-sw]')));

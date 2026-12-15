@@ -1237,3 +1237,32 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - `src/ui.js`, `dev/fixtures.js` and `dev/index.html` were CRLF in git and are LF now. Use `git diff --ignore-cr-at-eol` to see the real change.
   - Roles ran as general-purpose agents given their role files. No ride-along `## Next` items: the race fix took the fix round. Manifest 0.2.70 → 0.2.71.
 - Next candidates: Josh's queue item 16 (First-run tour); item 17 ("For you" by major).
+
+## Iteration 79: First-run tour (2026-12-15 02:03)
+- Why: Josh's queue item 16 ("A tutorial mode when you first load up the tool... this is where you check your classes, this is where you can talk to your teachers"). The review panel was skipped because N=79 and a queue item was on top.
+- Shipped:
+  - The tour runs on the first load for each Canvas user. Each stop dims everything except one area and shows one sentence, "N of 9", and Back / Next (filled red, like Open) / Skip, with Done on the last stop. The box sits right under its area, or above it when there's no room below. Stops, in order: the headline (or the break card), Do this now, the 14-day map, the list ("that tick is the only thing Docket sends to Canvas"), Peek and Ask TA/professor, Grades and the colour squares (they get outlined), Miami dates and part-of-term ticks, the campus column, and Settings. A stop whose area isn't on screen is skipped and left out of the count.
+  - Settings has "Show the tour again". On a break day the first stop offers "Preview a busy week": the tour turns on the sample week and carries on over it.
+  - Done, Skip and Esc save `docket:tour:<uid>` in the Canvas page's localStorage. The tour never starts on its own in the preview. Started from the break card, it still saves under the real user.
+- Checks:
+  - Tests 228/228 (226 before). New `test/tour.test.js` covers the stop order, skipping missing stops going forward and back, the count, and the copy: one sentence each, no "!", no emoji, no "For you".
+  - ui-designer: checks 1 to 4 PASS, slop 2→2, none added. Four fixes were made: the box moved from the window corner to next to its area; the highlight class is cleared between stops; Next/Done has `aria-describedby` so the new sentence is read; one sentence per stop.
+  - qa-expert: checks 1 and 5 FAIL at first, 2 to 4 PASS. All 5 bugs were fixed in one round:
+    - Skipping from the break-day preview never saved, so the tour repeated. The key is now captured while the user is known.
+    - The dim didn't block clicks, so a tick behind it could write to Canvas. `.app` is now `inert` during the tour.
+    - The tour could start over an open Settings menu, colour picker or Peek, or while you were typing. It now waits for a later load.
+    - If a stop's area disappeared mid-step, the box was left pointing at nothing. It now moves on.
+    - The outline from an earlier stop stayed on later ones.
+  - a11y: the box is `role="dialog"` with `aria-modal`, labelled by its sentence. Focus moves to Next on each stop, Tab stays inside, Esc skips, and focus goes back to Settings. There is no motion (instant scroll, no transitions). Not checked with a real screen reader. A real mouse click on the inert page wasn't checked either, only a script `.click()`.
+  - src: 2242→2298 lines, still over the ~2000 cap. The builder found no honest cut.
+- Screens:
+  - docs/screens/iter-79-tour-light.png (stop 1), iter-79-tour-dark.png (stop 4), iter-79-tour-narrow.png (stop 6, 500px), iter-79-tour-break-light.png (break day with "Preview a busy week").
+  - Without `?tour` the page is unchanged: docs/screens/iter-79-light.png, -dark.png, -narrow.png.
+- Decided without Josh:
+  - Nine stops, not 6-8, because item 16 names nine areas.
+  - The Peek stop points at the first row instead of opening Peek, so the tour changes no state.
+  - In the preview (no colour squares) the Grades stop says "Grades by course, with your current letter and percent." instead.
+  - The dev page marks the tour done unless `?tour=N` is given, so the regular screenshots don't change.
+  - `scripts/shot.js` (Edge `--screenshot`) comes out blank on a page the tour has scrolled, so the dark stop-4 shot was taken with a scratch headless script outside the repo. Fixing shot.js is left open.
+  - The roles ran as general-purpose agents given their role files. Manifest 0.2.71 → 0.2.72.
+- Next candidates: Josh's queue item 17 ("For you" by major); after that the src simplification pass (2298 lines).
