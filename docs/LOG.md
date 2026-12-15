@@ -1303,7 +1303,7 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - ui-designer: checks 1, 3 and 5 PASS. Slop 1→1, no must-fix.
   - qa-expert: checks 1-4 PASS. Two minor issues, both fixed: a failed profile read hid the feature for the rest of the page, and user B in the same tab didn't see the tip after user A dismissed it. One nit not taken: the menu's fixed 20em text width at 500px. It matches the menu's other sections.
   - a11y: native links and buttons; Dismiss announces and moves focus to the map. Not checked with a screen reader.
-  - src: 2323 → 2340 lines (still over the cap).
+  - src: 2323 → 2343 lines (still over the cap).
 - Screens: docs/screens/iter-81-light.png (tip under the map), iter-81-settings-light.png, iter-81-settings-dark.png, iter-81-settings-narrow.png, iter-81-dark.png, iter-81-narrow.png (500px, the tip).
 - Decided without Josh:
   - Copy link copies the `webcal://` address, since it works in Apple Calendar and most others.
@@ -1312,5 +1312,5 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - The roles ran as general-purpose agents given their role files. I did the fix round directly. Manifest 0.2.73 → 0.2.74.
   - Store screenshots now show the tip line wherever they show the map. They weren't retaken this run.
 - **Josh, please try:** the Google Calendar link on your real account (Settings → Google Calendar). Runs never sign in to Google or Outlook, so the subscribe step itself is untested.
-- Next candidates: the src simplification pass (2340 lines, over the cap); Count and view trust.
+- Next candidates: the src simplification pass (2343 lines, over the cap); Count and view trust.
 - Josh's queue: items 1 to 18 have all shipped.
