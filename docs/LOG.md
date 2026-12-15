@@ -1151,3 +1151,11 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - Accepted 2017 lines, 17 over the cap, rather than packing lines. Next run should fold in a ~20-line cut, as iter 72 did.
   - New dev flag `?colors=1|2` (opens the first picker; `2` also picks Magenta), listed in CLAUDE.md. The roles ran as general-purpose agents told to read their role files. I did the fix round directly. Manifest 0.2.67 → 0.2.68.
 - Next candidates: Josh's queue item 13 (Miami's academic dates); item 14 (Break mode).
+
+## Iteration 75: Miami's academic dates, not shipped (2026-12-14 21:36)
+- Why: Josh's queue item 13. Panel skipped (queue item on top).
+- Shipped: nothing. The usage limit hit mid-build, so the partial work is stashed as `stash@{0}` ("iter 75 partial: Miami academic dates").
+- In the stash: `Campus.acad` parses Miami's real 2026-2027 page (Fall 18 key dates/6 parts, Winter 7/1, Spring 18/6, Summer 9/6), plus `acadDays` (sentences), `acadAuto` (pre-ticks parts from course dates), `acadOk`, a synthetic `acadPage()` fixture, and course `span` from Canvas `start_at`/`end_at`. Not done: bg.js fetch (7-day cache), content.js/ui.js block replacing the ticker, manifest host, CLAUDE.md/store docs, tests. 5 existing tests failed with it applied (unchecked), and there's a parser bug: Winter's "Classes end" (Jan 22) parsed as Jan 4.
+- Checks: tests on the clean tree pass.
+- Decided without Josh: year pages are computed from the date (this year, then next year at both the top level and future-calendars/) instead of reading the index page, which saves a fetch.
+- Next candidates: finish item 13 from the stash (`git stash pop`); item 14 (Break mode).
