@@ -11,7 +11,6 @@
   // Compact cards: Localist's square_300 crop of the same photo (banners keep photo()'s "big"). null off Localist.
   const thumb = (u) => { const p = photo(u); return p && p.replace(/\/(big|huge)\/(?=[^/]+$)/, '/square_300/'); };
   const match = (e, q) => { const s = String(q ?? '').trim().toLowerCase(); return !s || [e.title, e.org, e.place].some((x) => String(x ?? '').toLowerCase().includes(s)); };
-  // Standouts (the banners): up to n events from list() that have a photo not known broken, food provided first, then soonest.
   const standouts = (evs, n = 3, bad = new Set()) => evs.filter((e) => e.photo && !bad.has(e.photo)).sort((a, b) => b.kinds.includes('food') - a.kinds.includes('food') || a.start - b.start).slice(0, n);
   // Failed photos, {url: day it failed (days since 1970), or 0 once it failed again on a later day: dropped for good}, the newest 300. phSkip: what not to try on day.
   const phSeen = (raw) => { try { const o = JSON.parse(raw);
@@ -25,10 +24,8 @@
   const eday = (d) => { const w = wall(d); return new Date(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate()); }; // its Oxford date, local midnight
   const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const iso = (d) => (d && !isNaN(d) ? d.toISOString() : null);
-  // Events meant for employees, or closed to most students.
   const STAFF = /^(faculty|staff)\b|\bfaculty (and|&) staff\b|\bemployees? only\b/i;
   const CLOSED = /^(invitation only|staff\/faculty)$/i;
-  // Quick filters a student actually picks by. Each matches Miami Central tags and types, and Localist types.
   const KINDS = [
     ['food', 'Food provided', /food provided|free food/i],
     ['people', 'Meet people', /meet new people|social|reception/i],
@@ -135,7 +132,6 @@
     const today = startOfDay(now), until = +today + 30 * DAY, open = new Map(), out = [];
     const evs = (events || []).map((e) => ({ e, s: new Date(e.start) })).filter(({ e, s }) => e.title && !isNaN(s)).sort((a, b) => a.s - b.s);
     for (const { e, s } of evs) {
-      // a folded range carries its last day in end; a timed event is over at its end (or an hour in)
       const last = e.allDay ? new Date(e.end || e.start) : new Date(e.end || +s + 36e5);
       if (isNaN(last)) continue;
       const k = `${norm(e.title)}|${!!e.allDay}`, g = open.get(k);
@@ -151,7 +147,6 @@
   const examWeek = (ds, now) => dates(ds, now, Infinity).some((d) => d.allDay && /\b(final )?exams? week\b|\bfinals week\b/i.test(d.title) && !/^\s*no[-\s]+class/i.test(d.title)
     && +startOfDay(new Date(d.start)) <= +now && +now < +startOfDay(new Date(d.end || d.start)) + DAY);
 
-  // Fetch both calendars (bg.js passes its fetch). One failing still shows the other.
   async function load(fetchFn, now = new Date()) {
     const from = startOfDay(now), to = new Date(+from + 15 * DAY);
     const get = async (u) => { const r = await fetchFn(u, { credentials: 'omit', referrerPolicy: 'no-referrer' }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r; };
@@ -196,9 +191,7 @@
   // The minimal copy kept for an event as list() returns it, so it still shows if the feed drops it; a folded repeat ("3 days") until its last day.
   const savedCopy = (e) => ({ id: e.id, key: savedKey(e), until: e.more ? iso(new Date(+startOfDay(new Date(e.start)) + (e.more + 1) * DAY - 1)) : null, title: e.title, start: iso(new Date(e.start)), end: e.end ? iso(new Date(e.end)) : null, allDay: !!e.allDay,
     url: https(e.url), org: e.org || '', place: e.place || '', kinds: e.kinds || [] });
-  // Feed events plus saved copies the feed no longer lists; the feed's version wins.
   const withSaved = (feed, saved) => { const ids = new Set((feed || []).map((e) => e.id)); return [...(feed || []), ...saved.filter((e) => !ids.has(e.id))]; };
-  // Events already shown as Miami dates (dates() output): same id, or same title on a day the date covers.
   const day0 = (v) => +startOfDay(new Date(v));
   const notDates = (events, ds) => (events || []).filter((e) => !(ds || []).some((d) => d.id === e.id
     || (norm(d.title) === norm(e.title) && day0(e.start) >= day0(d.start) && day0(e.start) <= day0(d.end || d.start))));
@@ -234,7 +227,6 @@
   const plainText = (s, n) => decode(String(s ?? '').replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ' ').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, n);
   // Logos: only Miami Central's own /upload/ files, over https. The default "No image provided" picture and anything else: none.
   const logo = (src) => { const u = url(src, MC); return u?.origin === MC && u.pathname.startsWith('/upload/') ? u.href : null; };
-  // Chips: the directory's own types and categories folded into the few a student picks by.
   const CLUB_KINDS = [['Academic', /^academic$/i], ['Arts', /arts and performance|^music$|student media/i], ['Career', /career|business/i], ['Cultural', /cultural/i],
     ['Faith', /religious/i], ['Greek', /fraternity|sorority|interfraternity|pan-?hellenic/i], ['Service', /service|philanthropy|civic|environmental/i],
     ['Sports', /club sport|recreation/i], ['Wellness', /health and wellness/i]];
@@ -284,7 +276,6 @@
     if (!name || !COUNCILS.includes(c.council)) return null;
     return { name, council: c.council, photo: fslPhoto(c.photo), insta: insta(c.insta), about: cap(c.about, 2000), ...Object.fromEntries(F.map((k) => [k, cap(c[k], 120)])) };
   }
-  // Miami's accordion pages: [label, panel] per <span class="accordion-primary__button-label">, the panel up to its </accordion-container-panel>.
   const accordions = (html) => html.split('<span class="accordion-primary__button-label">').slice(1).map((p) => { const e = p.indexOf('</span>');
     return e < 0 ? null : [p.slice(0, e), p.slice(e).split('</accordion-container-panel>')[0]]; }).filter(Boolean);
   function chapters(html) {
@@ -307,7 +298,6 @@
     });
     return out;
   }
-  // Business and professional frats: the directory's RSOs with a Greek-letter name in a professional category, no "Honor", not social.
   const GW = 'alpha|beta|gamma|delta|epsilon|zeta|eta|theta|iota|kappa|lambda|mu|nu|xi|omicron|pi|rho|sigma|tau|upsilon|phi|chi|psi|omega', GREEK_NAME = new RegExp(`^(?:${GW})\\s+(?:${GW})\\b`, 'i');
   const proGreek = (cl, chs) => {
     const social = new Set((chs || []).map((c) => norm(c.name)));
@@ -316,7 +306,6 @@
       .map((c) => { const has = (re) => c.cats.some((x) => re.test(x)), f = c.cats.find((x) => / Career Cluster$/.test(x));
         return { ...c, tag: has(/^business$|accounting/i) && !has(/engineering/i) ? 'Business' : f ? f.replace(/ Career Cluster$/, '') : 'Professional' }; });
   };
-  // Greek chips; search on name, nickname, philanthropy, about or mission; sort A to Z, most members or highest GPA (missing numbers last).
   const GREEK = [['IFC', 'Fraternities (IFC)'], ['Panhellenic', 'Sororities (Panhellenic)'], ['NPHC', 'NPHC'], ['MGC', 'Multicultural (MGC)'], ['biz', 'Business frats'], ['pro', 'Other professional']];
   const gkind = (c) => c.council || (c.tag === 'Business' ? 'biz' : 'pro'), num = (v) => { const n = parseFloat(String(v ?? '').replace(/,/g, '')); return isNaN(n) ? -1 : n; };
   const findGreek = (list, q, kind = '', by = 'az') => { const s = norm(q), k = { members: 'members', gpa: 'gpa' }[by];

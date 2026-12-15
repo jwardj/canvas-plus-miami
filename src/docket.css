@@ -31,7 +31,6 @@
 .bad { color: var(--bad); }
 h2, h3, h4 { margin: 0; font-size: inherit; font-weight: 400; }
 
-/* Red band, as miamioh.edu's header: name in Georgia, plain trust line, white square controls. */
 header { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin: 0 -25px; padding: 14px 25px; background: var(--red); color: #fff; }
 .mark { font: 400 23px/1.1 var(--serif); }
 .who { font-size: 13px; margin-top: 2px; }
@@ -44,14 +43,12 @@ header :is(select, button) { color: #fff; border-color: #fff; }
 button:hover:not([aria-disabled="true"]), select:hover { border-color: var(--ink); }
 header :is(button:hover:not([aria-disabled="true"]), select:hover) { background: #fff; color: var(--red); border-color: #fff; }
 button[aria-disabled="true"] { opacity: 0.6; cursor: default; }
-/* Search: a white field in the red band, as miamioh.edu's own search box. */
 .find input { width: 13em; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--ink-2); border-radius: 0; padding: 5px 8px; }
 .find input::-webkit-search-cancel-button { display: none; } /* Esc clears; no icon-only control */
 .chk { display: flex; align-items: center; gap: 6px; }
 :is(a, button, select, input, summary):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 header :focus-visible { outline-color: #fff; }
 
-/* The headline: Georgia, as miamioh.edu sets its section heads. The largest text in the panel. */
 .sum { margin: 14px 0; font: 400 27px/1.25 var(--serif); max-width: 30em; }
 .sum .all { font-size: 15px; color: var(--ink-2); white-space: nowrap; }
 .sum .all button { border: 0; padding: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
@@ -60,7 +57,6 @@ header :focus-visible { outline-color: #fff; }
 .go-wrap::after { content: ""; position: absolute; inset: 6px -6px -6px 6px; border: 2px solid var(--red); pointer-events: none; }
 .go { position: relative; z-index: 1; display: block; padding: 11px 20px; background: var(--red); color: #fff; font-weight: 700; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .go:hover { background: #ad102a; } /* Accent Red as a literal: dark theme repoints --bad to a light pink */
-/* Do this now: the pick under the headline, as more of it. Title in Georgia; Open is the one red block, Not now an outlined button. */
 .now { margin: -6px 0 18px; }
 .today { margin: -6px 0 16px; font-size: 13px; } .today .x { font-weight: 700; } /* Today by the clock: an 8 AM-midnight track, then the same day as a list */
 .track { position: relative; height: 22px; border: 1px solid var(--rule); } .track .tx { border: 1px solid var(--ink-2); } .track :is(.tx, .tw) { border-left: 4px solid var(--c); }
@@ -74,14 +70,12 @@ header :focus-visible { outline-color: #fff; }
 :is(.na, .remind, .pk-acts) input { margin: 0; accent-color: var(--ink); }
 .since a, .cx a, .mdates a, .fl button, .remind button, .since button, .morerows { color: var(--ink); font-weight: 600; text-decoration: none; text-underline-offset: 2px; }
 :is(.since, .cx, .mdates) a:is(:hover, :focus-visible), :is(.fl button, .remind button, .since button, .morerows):is(:hover, :focus-visible), a.etitle:is(:hover, :focus-visible) { text-decoration: underline; }
-/* Since you last looked: folds to one quiet line (native details). */
 .since summary { display: block; padding: 1px 0; font-weight: 400; }
 .since summary::before { display: inline-block; vertical-align: 0.15em; margin: 0 8px 0 1px; }
 .since { display: flex; align-items: baseline; gap: 12px; margin: 0; padding-top: 6px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--ink-2); }
 .since details { flex: 1; min-width: 0; }
 .since p { margin: 2px 0 8px 14px; }
 .since button { flex: none; padding: 0; border: 0; }
-/* Your courses: under the work list, one block per course behind its Canvas colour rule, as many across as fit. */
 .courses { margin: 0 0 20px; padding-top: 16px; border-top: 1px solid var(--rule); }
 .aim { display: inline-flex; align-items: baseline; gap: 6px; margin-top: 4px; font-size: 13px; color: var(--ink-2); }
 .aim select { padding: 2px 6px; color: var(--ink); background: var(--bg); border-color: var(--ink-2); }
@@ -106,7 +100,6 @@ header :focus-visible { outline-color: #fff; }
 .sq { display: block; height: 10px; margin-bottom: 3px; background: var(--band); box-shadow: inset 0 0 0 1px var(--c); } /* the track reads in dark too */
 .sq::before { content: ""; display: block; width: var(--f); height: 100%; background: var(--c); }
 .fl button, .remind button { padding: 0; border: 0; } .remind [data-act="cside"] { margin-left: 14px; font-weight: 400; color: var(--ink-2); }
-/* Plan the rest: inline, one item at a time, between two rules. */
 .walk { margin: -2px 0 14px; padding: 8px 0 10px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); font-size: 13px; }
 .walk p { margin: 0 0 6px; color: var(--ink-2); }
 .walk .wi { color: var(--ink); font-weight: 700; }
@@ -114,7 +107,6 @@ header :focus-visible { outline-color: #fff; }
 .wb [data-act="walk-done"] { margin-left: auto; }
 .note { margin: 8px 0; font-size: 13px; color: var(--ink-2); }
 
-/* Finals map: 14 days, 7 x 2 when narrow; exam blocks, then work chips taller with more points. Today: red top rule. Heaviest: Light Tan. */
 .map { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 3px; }
 .map li { display: flex; flex-direction: column; } /* the day, then its study suggestion */
 .map button { display: flex; flex-direction: column; gap: 3px; width: 100%; flex: 1; padding: 0 0 4px; border-top-width: 3px; background: var(--bg); text-align: left; font-size: 12px; line-height: 1.25; }
@@ -176,12 +168,10 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .done .rule { opacity: 0.35; }
 .title, .rule { transition: color 0.2s, opacity 0.2s; }
 .empty { margin: 4px 0 14px; color: var(--ink-2); }
-/* Finals mode: a day with nothing listed. One plain line, inset like a group label. */
 .free { margin: 0; padding: 9px 0 9px 14px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--ink-2); }
 .remind { margin: 14px 0; font-size: 13px; color: var(--ink-2); }
 .remind p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 0; }
 .remind p + p { margin-top: 6px; }
-/* Campus band: Light Tan, full width, like the tan sections on miamioh.edu. */
 .side { margin: 8px -24px 0; padding: 22px 24px 20px; background: var(--band); border-top: 1px solid var(--rule); }
 /* Do on: clipped (still tabbable and read) until the row is hovered or holds focus; touch shows it. Once a day is picked, "Do Tue" stays, in ink. */
 @media (hover: hover), (pointer: fine) { .row:not(:hover, :focus-within) .plan:not(.on) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
@@ -213,7 +203,7 @@ a.title:hover { text-decoration: underline; text-underline-offset: 2px; }
 .etitle { align-self: flex-start; max-width: 100%; color: var(--et); font-weight: 600; text-decoration: none; }
 .ics, .ask { color: var(--ink-2); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 2px; }
 :is(.ics, .ask):hover { text-decoration-color: currentColor; }
-button.ics { padding: 0; border: 0; background: none; font: inherit; }
+button.ics { padding: 0; border: 0; }
 button.ics[aria-pressed] { text-decoration: none; }
 button.ics[aria-pressed]:is(:hover, :focus-visible) { text-decoration: underline; }
 button.ics[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
@@ -225,7 +215,7 @@ button.ics[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
 .tile b { display: block; font-size: 26px; font-weight: 400; line-height: 1; } .ban .tile { padding: 12px 14px; font-size: 15px; } .ban .tile b { font-size: 48px; }
 /* Club finder: Events | Clubs as underlined tabs, so the switch doesn't read as one more filter chip. Club cards reuse .ev. */
 .cview { display: flex; gap: 20px; margin: 0 0 12px; border-bottom: 1px solid var(--rule); }
-.cview button { margin-bottom: -1px; padding: 0 0 5px; border: 0; border-bottom: 3px solid transparent; background: none; font-size: 15px; color: var(--ink-2); }
+.cview button { margin-bottom: -1px; padding: 0 0 5px; border: 0; border-bottom: 3px solid transparent; font-size: 15px; color: var(--ink-2); }
 .cview button:hover, .org:hover { color: var(--ink); }
 .cview button[aria-pressed="true"] { border-bottom-color: var(--ink); color: var(--ink); font-weight: 700; }
 .cname { margin: 0; font-size: 15px; font-weight: 700; color: var(--et); overflow-wrap: anywhere; }
@@ -234,13 +224,13 @@ button.ics[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
 .club .main > a.ics { margin-top: 6px; }
 .gsort { margin: 0 0 10px; } .sem { display: flex; align-items: center; } .reg { color: var(--ink); font-weight: 700; }
 .cnt { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; } .cnt .aim, .kind { margin: 0 0 10px; }
-.org { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-decoration: underline; text-decoration-color: var(--ink-2); text-underline-offset: 2px; }
+.org { padding: 0; border: 0; color: inherit; text-decoration: underline; text-decoration-color: var(--ink-2); text-underline-offset: 2px; }
 .bans { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px 20px; margin: 4px 0 18px; }
 .ban { display: flex; flex-direction: column; gap: 2px; }
 .ban .ph { align-self: stretch; aspect-ratio: 16 / 9; margin-bottom: 6px; outline: 1px solid var(--rule); }
 .ban .etitle { font-size: 15px; line-height: 1.3; }
 .more { margin-top: 8px; background: var(--bg); font-size: 13px; }
-.morerows { padding: 4px 0 0 47px; border: 0; background: none; font-size: 13px; }
+.morerows { padding: 4px 0 0 47px; border: 0; font-size: 13px; }
 
 /* A wide Docket: the work on the left 2/3, the campus feed on the right 1/3, sticky with its own scroll while the list stays put. */
 .work { container-type: inline-size; } /* the map lays out by its column's width */

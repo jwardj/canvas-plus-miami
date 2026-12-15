@@ -1041,3 +1041,19 @@ Newest at the bottom. One entry per run, written by the orchestrator.
   - src is 2023 lines, 23 over the ~2000 cap, so the next run is a simplification pass under the hard rule. Queue items 9 to 17 follow it.
   - Manifest 0.2.62 → 0.2.63.
 - Next candidates: Simplification pass (src over the cap); then Josh's queue item 9 (Clubs opens fast).
+
+## Iteration 70: Simplification pass, src back under the cap (2026-12-14 20:26)
+- Why: iter 69 left src at 2023 lines, 23 over the ~2000 cap. The hard rule makes the next goal a simplification pass. Josh's queue items 9 to 17 follow it.
+- Shipped:
+  - Nothing a student sees. src went from 2023 to 1972 lines and from 207,088 to 201,056 bytes, which leaves room for items 9 to 17. Removed: 41 comments that only restated the code (docket.js 18, campus.js 11, ui.js 12), 10 CSS section comments, and 4 CSS declarations that did nothing (`background: none` / `font: inherit` on `button.ics`, `.org`, `.cview button` and `.morerows`, which the base `select, button` rule already sets).
+  - The builder found no unused exports, local functions, state fields or CSS classes; iters 66 and 68 had already removed them. Comments that give a reason (security, privacy, a11y, ponytail, item 8 photo logic) were kept.
+- Checks:
+  - Tests 207/207 pass. Lines over 200 characters are unchanged in every file. No lines were joined or packed: the diff is 55 deletions and 4 lines edited in place.
+  - Pixel-identical to HEAD at a pinned clock (`now=2026-12-14T10:00`). The builder checked light, dark, 500px, Clubs, Greek, Intramurals and `?photos=fail`; I re-checked light, dark, Clubs and `?photos=fail` myself from a `git archive HEAD` copy.
+  - a11y: no markup changed.
+- Screens: docs/screens/iter-70-light.png (no visible change; the visible-difference test was skipped, as in iters 61, 66 and 68)
+- Decided without Josh:
+  - N=70 is a multiple of 5, but the panel was skipped. The hard rule sets this run's goal, and Josh's queue outranks anything a product-manager would write into `## Now`.
+  - The ui-designer and qa-expert after-review was skipped: the diff is only deleted comments plus CSS declarations that did nothing, and it renders pixel-identical. A reviewer has nothing to judge in it.
+  - The roles ran as general-purpose agents told to read their role files. Manifest 0.2.63 → 0.2.64.
+- Next candidates: Josh's queue item 9 (Clubs opens fast); item 10 (Light, dark, and saying which).

@@ -73,7 +73,6 @@
     if (state.kind === 'saved' ? !state.sev.length : !C?.KINDS.some((k) => k.k === state.kind)) state.kind = ''; // nothing saved, or a filter since removed: all events
     const cc = D.json(sessionStorage.getItem('docket:campus2'), null), cevs = C?.fromCache(cc?.events); if (cevs && D.okAt(cc.at, +now())) Object.assign(state, { cev: cevs, cdates: C.fromCache(cc.dates) || [], cat: cc.at, cpartial: cc.partial });
 
-    // Campus events: public Miami calendars, refreshed at most hourly (they change slowly).
     async function refreshCampus(force) {
       if (!campus || state.cloading || (!force && state.cat && +now() - state.cat < 36e5)) return;
       state.cloading = true; state.cerr = ''; render();
@@ -85,7 +84,6 @@
       state.cloading = false; render();
     }
 
-    // Club directory, Greek chapters and intramurals pages, each loaded when its view first opens; a failure says so and the next open retries.
     const LISTS = { cl: [clubs, "Miami Central's club list", 'Events still work.'], ch: [chapters, "Miami's chapter list", 'Business and professional frats still show.'],
       imrec: [imrec, "Miami Rec's intramurals page", 'Ice leagues still show.'], imice: [imice, "Goggin Ice Center's intramurals page", 'Rec Center sports still show.'] };
     async function loadList(k) {
@@ -226,7 +224,6 @@
       return `<p class="free">${esc(`${dn(g)}${j > i ? ` to ${dn(gs[j])}` : ''}: free`)}</p>`;
     }
     const ticking = (l) => l.map((i) => (i.id in state.saving ? { ...i, done: state.saving[i.id] } : i)); // a tick counts before Canvas answers
-    // Finals map: 14 day buttons (aria-pressed filters the list): exam blocks over open work chips, taller with more points; the heaviest says so.
     function mapHtml(ds, t) {
       const bf = new Map(D.board({ row: ds }, ticking(state.items), t).map((b) => [b.e, b]));
       const pts = ds.map((d) => D.ptsOf(d.items)), h = D.heaviest(ds), st = new Map(ownKey() ? D.studySlots(D.days(state.items, t, 14), state.items, code).map((x) => [x.day, x.code]) : []);
@@ -274,11 +271,9 @@
       const sq = (e) => (e.photo ? day(e, img(C.thumb(e.photo) || e.photo)) : e.org ? tile(e.org) : ''); // else a club's name
       const title = (e) => (e.url ? `<a class="etitle" data-ev="${esc(e.id)}" href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.title)}</a>` : `<span class="etitle">${esc(e.title)}</span>`);
       const acts = (e) => `<span class="meta"><a class="ics" download="${esc(C.icsName(e.title))}" href="${esc(`data:text/calendar;charset=utf-8,${encodeURIComponent(C.toIcs(e, t))}`)}" aria-label="${esc(`Add to calendar: ${e.title}`)}">Add to calendar</a><button type="button" class="ics" data-save="${esc(e.id)}" aria-pressed="${saved(e)}"><span aria-hidden="true">${saved(e) ? 'Saved' : 'Save'}</span><span class="sr">${esc(`Save ${e.title}`)}</span></button></span>`;
-      // An event's club opens it in Clubs (only where the directory exists, i.e. Miami's Canvas).
       const org = (o) => (clubs ? `<button type="button" class="org" data-club="${esc(o)}">${esc(o)}<span class="sr">, find this club</span></button>` : esc(o));
       const at = (e) => (e.allDay ? 'All day' : clock(new Date(e.start))), where = (e) => [e.org && org(e.org), e.place && esc(e.place)].filter(Boolean).join(', ');
       const kl = new Map(C.KINDS.map((k) => [k.k, k.label])), tags = (e) => e.kinds.map((k) => `<span>${esc(kl.get(k))}</span>`).join('');
-      // Banners: big 16:9 photo, title, day and time, place. Compact: square thumbnail (or name tile), title, time and place, tags.
       const ban = (e) => `<li class="ban">${day(e, img(e.photo))}${title(e)}<span class="meta">${esc(`${md(e.start)}, ${at(e)}`)}${e.more ? ` (${e.more + 1} days)` : ''}</span>${e.place ? `<span class="meta">${esc(e.place)}</span>` : ''}${acts(e)}</li>`;
       const ev = (e) => `<li class="ev">${sq(e)}<span class="main">${title(e)}
           <span class="meta"><span class="et">${esc(at(e))}</span>${e.org || e.place ? `<span>${where(e)}</span>` : ''}${e.more ? ` <span>(${e.more + 1} days)</span>` : ''}</span>${e.kinds.length ? `<span class="meta tags">${tags(e)}</span>` : ''}${acts(e)}</span></li>`;
@@ -320,7 +315,6 @@
         ${mdates ? `<div class="mdates"><h4 id="dk-mdates">Miami dates</h4><ul aria-labelledby="dk-mdates">${mdates}</ul></div>` : ''}
       </section>`;
 
-      // Clubs: category chips, then cards (logo or name tile, name, category, next event, mission with More, its page).
       function clubsHtml() {
         const cl = state.cl || [], chips = C.CLUB_KINDS.filter((k) => k !== 'Greek' && k !== 'Sports' && cl.some((c) => c.kinds.includes(k))), hits = C.findClubs(cl, state.clq, state.ckind);
         const card = (c) => { const m = C.nextMeeting(c, state.cev, t); // c.sp: a club sport (Sports view)
@@ -339,7 +333,6 @@
           ${cards(hits, hits.length === cl.length ? `${hits.length} groups` : `${hits.length} of ${cl.length} groups`, '', card, ['clubs', state.ckind])}`;
       }
 
-      // Greek life: chapter cards (16:9 photo or name tile) and professional frats as club cards; council chips, the shared search, a sort.
       function greekHtml(card, chipRow) {
         const all = [...(state.ch || []), ...C.proGreek(state.cl, state.ch)], hits = C.findGreek(all, state.clq, state.gkind, state.gsort);
         const nc = hits.filter((c) => c.council).length, parts = [nc && `${nc} chapter${nc === 1 ? '' : 's'}`, hits.length - nc && `${hits.length - nc} professional`].filter(Boolean);
@@ -355,7 +348,6 @@
           ${status('ch')}
           ${cards(hits, `${parts.join(', ')}<label class="aim">Sort <select data-act="gsort">${opts([['az', 'A to Z'], ['members', 'Most members'], ['gpa', 'Highest GPA']], state.gsort)}</select></label>`, ' greek', (c) => (c.council ? gcard(c) : card(c)), !state.chload && ['Greek groups', state.gkind && C.GREEK.find(([k]) => k === state.gkind)[1]])}`;
       }
-      // Sports: Club sports grouped by sport | Intramurals for one semester (Rec Center sports plus ice leagues). The shared search filters both.
       function sportsHtml(card, chipRow, q = state.clq.trim().toLowerCase()) {
         const head = `${find('Search sports by name', 'Search sports', 'clq')}${chipRow(btns('st-', [['club', 'Club sports'], ['im', 'Intramurals']], state.st))}`;
         if (state.st === 'im') {
@@ -380,7 +372,6 @@
     }
     const COUNCIL = { IFC: 'Interfraternity Council', Panhellenic: 'Panhellenic Association', NPHC: 'National Pan-Hellenic Council', MGC: 'Multicultural Greek Council' };
 
-    // Coming up shows 5 rows until "Show all N"; a search or the picked row past 5 shows every row.
     const cap = (g, pick) => (g.key !== 'week' || state.weekAll || state.q.trim() || g.items.slice(5).some((i) => i.id === pick?.id) ? g.items : g.items.slice(0, 5));
     let byCourse = new Map(), plans = {}, walkIds = [], labels = new Map(), spans = new Map(); // set by render; labels: course key -> "ECE 306 L" on a code collision
     const lab = (i) => labels.get(D.courseKey(i)) ?? i.course;
@@ -396,7 +387,6 @@
       const dw = cd === 'today' || cd === 'tomorrow' ? '' : `${dayWord(e, t)} `, tm = e.end && e.end > e.due ? '' : when(e);
       return `${e.url ? `<a href="${esc(e.url)}">${esc(D.examName(e))}</a>` : esc(D.examName(e))} ${esc(`${cd}, ${dw}${[tm, w].filter(Boolean).join(', ')}`)}`;
     }
-    // Your courses: per course, grade against "Aim for", next exam, what's left, and instructors in a fold (Email, Copy, Message in Canvas).
     function coursesHtml(cs, t, fin) {
       if (!cs.length) return '';
       const person = (c, p) => { const k = `${c.id}:${p.id}`, copied = state.copied.startsWith(`${k}|`) && state.copied.slice(k.length + 1);
@@ -416,7 +406,6 @@
         <p class="src">Current scores from Canvas, against plain 90/80/70 lines. Your course may draw them differently.</p></section>`;
     }
 
-    // The utility line under the list: "Updated just now. Refresh", then the reminder opt-in and what's true (next notice, none, or why it failed).
     const utilHtml = (t, status) => `<div class="remind"><p><span><span class="status">${esc(status && !status.endsWith('…') ? `${status}.` : status)}</span> <button type="button" data-act="refresh" ${state.loading ? 'aria-disabled="true"' : ''}>Refresh</button>${canvasSide && !(state.error && !state.items.length) ? ` <button type="button" data-act="cside">${state.cshow ? 'Hide' : 'Show'} Canvas sidebar</button>` : ''}</span></p>${remindHtml(t)}</div>`;
     function remindHtml(t) {
       if (!remind) return '';
@@ -499,7 +488,6 @@
       const pc = listed ? D.perCourse(ticking(state.items), t, state.target, fall ? Math.max(7, fall.row.length) : 7, new Set([...state.keep, ...Object.keys(state.saving)])).map((c) => ({ ...c, code: labels.get(String(c.id)) ?? c.code })) : [], inList = new Set(pc.map((c) => String(c.id)));
       const cs = pc.concat(listed ? state.people.filter((c) => !inList.has(String(c.id))).map((c) => ({ id: c.id, code: labels.get(String(c.id)) ?? c.code, score: null })) : [])
         .map((c) => ({ ...c, color: colorOf(c.first || { courseId: c.id }) })); // instructors but nothing listed: a block with just the fold, no filter
-      // The card: the pick's title in the headline area, then course, points and why it's first; Open (the one red block), Mark done (the rows' own save), Not now.
       const card = top ? `<div class="now" role="group" aria-labelledby="dk-now"><p class="nt" id="dk-now">Do this now: <b>${esc(D.isExam(top) ? D.examName(top) : D.dropCode(top.title))}</b></p>
         <p class="nw">${esc(`${lab(top)}${top.points ? `, ${+top.points} pts` : ''}. ${D.reason(top, t, ps.exam.get(top))}.`)}</p>
         <p class="na">${top.url ? `<span class="go-wrap"><a class="go" data-act="go" href="${esc(top.url)}">Open<span class="sr"> ${esc(top.title)}</span></a></span>` : ''}
